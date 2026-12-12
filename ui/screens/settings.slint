@@ -1,6 +1,7 @@
 // Settings page: General, Safety (the limits this build always applies), Backup (one file out and
 // in), Performance (the background program's resources and the frame rate), Updates and About.
-import { AboutSlint, Button, CheckBox, ComboBox, Slider } from "std-widgets.slint";
+import { Button, CheckBox, ComboBox, Slider } from "../components/glass.slint";
+import { AboutSlint } from "std-widgets.slint";
 import { Theme } from "../theme/steel.slint";
 import { ListItem, Card, Units, Performance } from "../components/basics.slint";
 import { HomeState, Stat } from "home.slint";
@@ -37,8 +38,8 @@ component KeyField inherits Rectangle {
     height: 32px;
     border-radius: 6px;
     border-width: 1px;
-    border-color: root.waiting ? Theme.accent : Theme.line;
-    background: touch.has-hover ? Theme.hover : Theme.raised;
+    border-color: root.waiting ? Theme.accent : Theme.well-edge;
+    background: touch.has-hover ? Theme.glass-hover : Theme.glass;
     accessible-role: button;
     accessible-label: root.keys == "" ? "No shortcut, click to set one" : "Shortcut " + root.keys + ", click to change";
     touch := TouchArea {
@@ -101,7 +102,7 @@ component Value inherits Text {
 
 component Line inherits Rectangle {
     height: 1px;
-    background: Theme.line;
+    background: Theme.well-edge;
 }
 
 export component SettingsPage inherits Rectangle {
@@ -153,7 +154,7 @@ export component SettingsPage inherits Rectangle {
                 Rectangle { }
             }
         }
-        Rectangle { width: 1px; background: Theme.line; }
+        Rectangle { width: 1px; background: Theme.well-edge; }
 
         Rectangle {
         min-width: 600px;

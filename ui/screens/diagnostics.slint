@@ -34,7 +34,7 @@ component Bars inherits Rectangle {
     in property <[DiagSecond]> seconds;
     property <length> step: (root.width - 16px) / 60;
     property <length> tall: root.height - 16px;
-    background: Theme.raised;
+    background: Theme.glass;
     border-radius: 6px;
     for s[i] in root.seconds: Rectangle {
         x: 8px + (60 - root.seconds.length + i) * root.step;
@@ -51,7 +51,7 @@ component Spark inherits Rectangle {
     property <length> step: (root.width - 6px) / 60;
     property <length> tall: root.height - 6px;
     height: 28px;
-    background: Theme.raised;
+    background: Theme.glass;
     border-radius: 4px;
     for v[i] in root.seconds: Rectangle {
         x: 3px + (60 - root.seconds.length + i) * root.step;
@@ -117,8 +117,8 @@ export component DiagnosticsSection inherits VerticalLayout {
         height: 52px;
         border-radius: 8px;
         border-width: 1px;
-        border-color: Theme.line;
-        background: Theme.panel;
+        border-color: Theme.well-edge;
+        background: Theme.card;
         HorizontalLayout {
             padding-left: 12px;
             padding-right: 12px;

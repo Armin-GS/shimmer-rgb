@@ -1340,6 +1340,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     );
     // the tile under the mouse and when it came there: it plays from its first frame
     let mut hovered = (-1, std::time::Instant::now());
+    let mut glowed = std::time::Instant::now() - std::time::Duration::from_secs(2);
     preview.start(
         slint::TimerMode::Repeated,
         std::time::Duration::from_millis(33),
@@ -1425,6 +1426,13 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 return;
             }
             s.set_preview(canvas_image(&picture));
+            // the window's background light follows the lights, eased over 1.5 s
+            if glowed.elapsed() >= std::time::Duration::from_millis(1500) {
+                glowed = std::time::Instant::now();
+                let [l, m, r] = views::glow_colours(&picture);
+                let g = ui.global::<Glow>();
+                (g.set_left(l), g.set_middle(m), g.set_right(r));
+            }
             let lit = lit_leds(&mut setup_now.borrow_mut(), &layers, t, &mut canvas);
             colour_dots(&s.get_items(), |h, led| lit_at(&lit, h, led));
         },

@@ -1,6 +1,6 @@
 // First run: risk notice, other lighting apps, the device scan (only when asked) and what the
 // lights show first. Covers the whole window until it is finished.
-import { Button, CheckBox } from "std-widgets.slint";
+import { Button, CheckBox } from "../components/glass.slint";
 import { Theme } from "../theme/steel.slint";
 import { Card, Playing } from "../components/basics.slint";
 
@@ -12,7 +12,7 @@ component Mark inherits Rectangle {
     border-radius: 10px;
     background: root.ok ? Theme.verified : transparent;
     border-width: root.ok ? 0px : 2px;
-    border-color: Theme.line;
+    border-color: Theme.well-edge;
     accessible-role: text;
     accessible-label: root.ok ? "Yes" : "No";
     if root.ok: Path {
@@ -50,16 +50,16 @@ component Start inherits Rectangle {
     width: 120px;
     height: 104px;
     border-radius: Theme.card-radius;
-    background: root.active ? Theme.hover : touch.has-hover ? Theme.raised : transparent;
+    background: root.active ? Theme.glass-hover : touch.has-hover ? Theme.glass : transparent;
     border-width: 1px;
-    border-color: root.active ? Theme.accent-text : Theme.line;
+    border-color: root.active ? Theme.accent-text : Theme.well-edge;
     accessible-role: button;
     accessible-label: root.text;
     touch := TouchArea { clicked => { root.clicked(); } }
     VerticalLayout {
         padding: 12px;
         spacing: 10px;
-        Rectangle { height: 44px; border-radius: Theme.radius; background: root.look; border-width: 1px; border-color: Theme.line; }
+        Rectangle { height: 44px; border-radius: Theme.radius; background: root.look; border-width: 1px; border-color: Theme.well-edge; }
         Text { text: root.text; color: Theme.text-high; font-size: 13px; horizontal-alignment: center; }
     }
 }
@@ -103,7 +103,7 @@ export component FirstRun inherits Rectangle {
                         for name[i] in ["Before you start", "Other lighting apps", "Find devices", "First lighting"]: VerticalLayout {
                             width: (600px - 64px - 18px) / 4;
                             spacing: 6px;
-                            Rectangle { height: 4px; border-radius: 2px; background: i <= root.step ? Theme.accent-text : Theme.raised; }
+                            Rectangle { height: 4px; border-radius: 2px; background: i <= root.step ? Theme.accent-text : Theme.glass; }
                             Text { text: name; color: i == root.step ? Theme.text-high : Theme.text-low; font-size: 11px; }
                         }
                     }

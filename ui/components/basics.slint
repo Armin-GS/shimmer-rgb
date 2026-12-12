@@ -1,5 +1,5 @@
 // Small building blocks shared by the screens.
-import { LineEdit } from "std-widgets.slint";
+import { LineEdit } from "glass.slint";
 import { Theme } from "../theme/steel.slint";
 
 // The tooltip of the control under the mouse: the main window draws it over everything, below
@@ -26,19 +26,47 @@ export component NavItem inherits Rectangle {
     in property <string> text;
     in property <bool> active;
     callback clicked;
-    height: 36px;
-    border-radius: Theme.radius;
-    background: root.active ? Theme.hover : touch.has-hover ? Theme.raised : transparent;
+    // the page's icon, path commands on a 20 x 20 grid
+    in property <string> icon;
+    // a count beside the name (0: none)
+    in property <int> badge;
+    height: 38px;
+    border-radius: 19px;
+    background: root.active ? Theme.glass-hover : touch.has-hover ? Theme.glass : transparent;
+    drop-shadow-color: root.active ? Theme.shadow : transparent;
+    drop-shadow-blur: 10px;
+    drop-shadow-offset-y: 3px;
+    animate background { duration: 120ms; }
     accessible-role: button;
-    accessible-label: root.text;
+    accessible-label: root.text + (root.badge > 0 ? ", " + root.badge : "");
     touch := TouchArea {
         clicked => { root.clicked(); }
     }
+    if root.icon != "": Path {
+        x: 12px;
+        width: 17px;
+        height: 17px;
+        viewbox-width: 20;
+        viewbox-height: 20;
+        commands: root.icon;
+        stroke: root.active ? Theme.text-high : Theme.text-mid;
+        stroke-width: 1.4px;
+        fill: transparent;
+    }
+    if root.badge > 0: Rectangle {
+        x: parent.width - self.width - 10px;
+        width: max(20px, count.preferred-width + 10px);
+        height: 20px;
+        border-radius: 10px;
+        background: Theme.attention.with-alpha(0.16);
+        count := Text { text: root.badge; color: Theme.attention; font-size: 12px; horizontal-alignment: center; vertical-alignment: center; }
+    }
     Text {
-        x: 10px;
+        x: root.icon != "" ? 41px : 12px;
         text: root.text;
         color: root.active ? Theme.text-high : Theme.text-mid;
         font-size: 14px;
+        font-weight: root.active ? 400 : 300;
         vertical-alignment: center;
     }
 }
@@ -55,8 +83,11 @@ export component ListItem inherits Rectangle {
     in property <string> level-label;
     callback clicked;
     height: max(50px, lines.preferred-height);
-    border-radius: 8px;
-    background: root.active ? Theme.hover : touch.has-hover ? Theme.raised : transparent;
+    border-radius: 13px;
+    background: root.active ? Theme.glass-hover : touch.has-hover ? Theme.glass : transparent;
+    drop-shadow-color: root.active ? Theme.shadow : transparent;
+    drop-shadow-blur: 10px;
+    drop-shadow-offset-y: 3px;
     accessible-role: button;
     accessible-label: root.text + (root.level > 0 ? ", " + root.level-label : "") + (root.mark == "" ? "" : ", " + root.mark-label);
     touch := TouchArea {
@@ -94,11 +125,23 @@ export component ListItem inherits Rectangle {
     }
 }
 
+// A frosted glass panel: a faint fill, a light top edge and a soft shadow beneath.
 export component Card inherits Rectangle {
-    background: Theme.panel;
-    border-color: Theme.line;
+    background: Theme.card;
+    border-color: Theme.well-edge;
     border-width: 1px;
     border-radius: Theme.card-radius;
+    drop-shadow-color: Theme.shadow;
+    drop-shadow-blur: 30px;
+    drop-shadow-offset-y: 10px;
+    Rectangle {
+        y: 0;
+        height: 1px;
+        x: Theme.card-radius;
+        width: parent.width - 2 * self.x;
+        background: @linear-gradient(90deg, transparent 0%, Theme.edge 25%, Theme.edge 75%, transparent 100%);
+    }
+    @children
 }
 
 // A preset colour to click: a thin upright bar, named in its tooltip.
@@ -111,7 +154,7 @@ export component Swatch inherits Rectangle {
     border-radius: 3px;
     background: root.colour;
     border-width: touch.has-hover ? 2px : 1px;
-    border-color: touch.has-hover ? Theme.text-high : Theme.line;
+    border-color: touch.has-hover ? Theme.text-high : Theme.well-edge;
     accessible-role: button;
     accessible-label: root.name;
     touch := TouchArea {
@@ -194,10 +237,11 @@ export component IconButton inherits Rectangle {
     callback clicked;
     width: 32px;
     height: 32px;
-    border-radius: Theme.radius;
-    border-width: 1px;
-    border-color: Theme.line;
-    background: touch.has-hover && root.enabled ? Theme.hover : Theme.raised;
+    border-radius: 16px;
+    background: touch.has-hover && root.enabled ? Theme.glass-hover : Theme.glass;
+    drop-shadow-color: root.enabled && !touch.pressed ? Theme.shadow : transparent;
+    drop-shadow-blur: 10px;
+    drop-shadow-offset-y: 3px;
     accessible-role: button;
     accessible-label: root.label;
     accessible-enabled: root.enabled;
@@ -231,9 +275,10 @@ export component Chip inherits Rectangle {
     height: 30px;
     min-width: row.preferred-width;
     border-radius: 15px;
-    border-width: 1px;
-    border-color: root.active ? Theme.accent : touch.has-hover ? Theme.text-mid : Theme.line;
-    background: root.active ? Theme.hover : transparent;
+    background: root.active ? Theme.glass-on : touch.has-hover ? Theme.glass-hover : Theme.glass;
+    drop-shadow-color: Theme.shadow;
+    drop-shadow-blur: 10px;
+    drop-shadow-offset-y: 3px;
     accessible-role: button;
     accessible-label: root.text;
     touch := TouchArea { clicked => { root.clicked(); } }
@@ -279,10 +324,13 @@ export component HoldButton inherits Rectangle {
     preferred-width: self.min-width;
     horizontal-stretch: 0;
     height: 32px;
-    border-radius: Theme.radius;
-    border-width: 1px;
-    border-color: touch.pressed && root.enabled ? Theme.danger : Theme.line;
-    background: touch.has-hover && root.enabled ? Theme.hover : Theme.raised;
+    border-radius: 16px;
+    border-width: touch.pressed && root.enabled ? 1px : 0;
+    border-color: Theme.danger;
+    background: touch.has-hover && root.enabled ? Theme.glass-hover : Theme.glass;
+    drop-shadow-color: Theme.shadow;
+    drop-shadow-blur: 10px;
+    drop-shadow-offset-y: 3px;
     property <bool> tip-on;
     accessible-role: button;
     accessible-label: root.text;
@@ -293,7 +341,7 @@ export component HoldButton inherits Rectangle {
         x: 0;
         width: 0;
         height: parent.height;
-        border-radius: Theme.radius;
+        border-radius: 16px;
         background: Theme.danger.with-alpha(0.45);
     }
     states [
@@ -334,7 +382,7 @@ export component HoldButton inherits Rectangle {
         y: (root.height - self.height) / 2;
         width: tip-text.preferred-width + 20px;
         height: 28px;
-        background: Theme.raised;
+        background: Theme.glass;
         border-color: Theme.danger;
         border-width: 1px;
         border-radius: Theme.radius;
@@ -386,10 +434,13 @@ export component TimedButton inherits Rectangle {
     property <float> left: root.running ? Math.max(0, 1 - (animation-tick() - root.started) / root.length) : 0;
     min-width: max(label.preferred-width, stop-label.preferred-width + 18px) + 28px;
     height: 32px;
-    border-radius: Theme.radius;
-    border-width: 1px;
-    border-color: root.running ? Theme.accent : Theme.line;
-    background: root.primary && !root.running && root.enabled ? Theme.accent : touch.has-hover && root.enabled ? Theme.hover : Theme.raised;
+    border-radius: 16px;
+    border-width: root.running ? 1px : 0;
+    border-color: Theme.accent-text.with-alpha(0.5);
+    background: root.primary && !root.running && root.enabled ? Theme.glass-on : touch.has-hover && root.enabled ? Theme.glass-hover : Theme.glass;
+    drop-shadow-color: Theme.shadow;
+    drop-shadow-blur: 10px;
+    drop-shadow-offset-y: 3px;
     clip: true;
     accessible-role: button;
     accessible-label: root.running ? "Stop " + root.text : root.text;

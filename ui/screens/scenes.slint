@@ -3,7 +3,7 @@
 // with a box for each layer area or part of a game effect; the side panel lists the layers with
 // their parts and holds the settings of the one chosen. Running a scene replaces the running
 // effect; scenes can be saved to a file and added from one; the schedule runs them by name.
-import { Button, CheckBox, ComboBox, Slider, LineEdit, ScrollView } from "std-widgets.slint";
+import { Button, CheckBox, ComboBox, Slider, LineEdit, ScrollView } from "../components/glass.slint";
 import { LayoutItem, LedDots } from "layout.slint";
 import { Theme } from "../theme/steel.slint";
 import { Setting, EffectList, EffectSettings, EffectState, EventDemo, ParamView } from "effects.slint";
@@ -218,7 +218,7 @@ component SceneCanvas inherits Rectangle {
             root.dy = 0;
         }
     }
-    background: Theme.panel;
+    background: Theme.card;
     border-color: Theme.text-low;
     border-width: 1px;
     border-radius: 4px;
@@ -245,7 +245,7 @@ component SceneCanvas inherits Rectangle {
         height: 2 * self.hh * root.mm;
         border-radius: 6px;
         border-width: self.picked ? 2px : 1px;
-        border-color: self.picked ? Theme.accent : Theme.line;
+        border-color: self.picked ? Theme.accent : Theme.well-edge;
         background: self.picked ? #3E78B218 : transparent;
         accessible-role: button;
         accessible-label: item.name;
@@ -400,9 +400,9 @@ component LayerRow inherits Rectangle {
     in property <bool> chosen;
     height: 38px;
     border-radius: 6px;
-    background: root.chosen ? Theme.raised : Theme.window;
+    background: root.chosen ? Theme.glass-on : Theme.glass;
     border-width: 1px;
-    border-color: root.chosen ? Theme.accent : Theme.line;
+    border-color: root.chosen ? Theme.accent : Theme.well-edge;
     TouchArea { clicked => { SceneState.pick(0, root.index, 0, false); } }
     HorizontalLayout {
         padding-left: 6px;
@@ -451,7 +451,7 @@ component PartRow inherits Rectangle {
     in property <bool> chosen;
     height: 30px;
     border-radius: 6px;
-    background: root.chosen ? Theme.raised : transparent;
+    background: root.chosen ? Theme.glass : transparent;
     border-width: root.chosen ? 1px : 0px;
     border-color: Theme.accent;
     TouchArea { clicked => { SceneState.pick(1, root.layer, root.p.bit, false); } }
@@ -464,7 +464,7 @@ component PartRow inherits Rectangle {
             checked: root.p.on;
             toggled => { SceneState.set-layer-param(SceneState.selected, root.layer, root.p.index, self.checked ? 1 : 0, root.p.colour); }
         }
-        VerticalLayout { alignment: center; Rectangle { width: 10px; height: 10px; border-radius: 5px; background: root.p.colour; border-width: 1px; border-color: Theme.line; } }
+        VerticalLayout { alignment: center; Rectangle { width: 10px; height: 10px; border-radius: 5px; background: root.p.colour; border-width: 1px; border-color: Theme.well-edge; } }
         Text { text: root.p.label; color: root.p.on ? Theme.text-high : Theme.text-low; font-size: 12px; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
         Text { text: root.p.whole ? "Whole" : "Box"; color: Theme.text-mid; font-size: 11px; vertical-alignment: center; }
         VerticalLayout {
@@ -587,7 +587,7 @@ export component ScenesPage inherits Rectangle {
                 }
             }
         }
-        Rectangle { height: 1px; background: Theme.line; }
+        Rectangle { height: 1px; background: Theme.well-edge; }
 
         if !root.editing: VerticalLayout {
             padding: 28px;
@@ -637,12 +637,12 @@ export component ScenesPage inherits Rectangle {
                     wrap: word-wrap;
                 }
             }
-            Rectangle { width: 1px; background: Theme.line; }
+            Rectangle { width: 1px; background: Theme.well-edge; }
 
             // ── Side panel: layers and parts, then the chosen one ──
             Rectangle {
                 width: 400px;
-                background: Theme.panel;
+                background: Theme.card;
                 side := ScrollView {
                     width: parent.width;
                     height: parent.height;

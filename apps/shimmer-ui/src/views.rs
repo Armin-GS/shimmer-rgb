@@ -462,6 +462,25 @@ pub fn canvas_image(canvas: &Canvas) -> slint::Image {
     slint::Image::from_rgb8(buf)
 }
 
+/// The window's background light: the average colour of the canvas's left, middle and right
+/// thirds.
+pub fn glow_colours(canvas: &Canvas) -> [slint::Color; 3] {
+    let third = WIDTH / 3;
+    std::array::from_fn(|i| {
+        let mut sum = [0u32; 3];
+        for row in canvas.px.chunks_exact(WIDTH) {
+            for p in &row[i * third..(i + 1) * third] {
+                for (s, &c) in sum.iter_mut().zip(p) {
+                    *s += u32::from(c);
+                }
+            }
+        }
+        let n = (third * HEIGHT) as u32;
+        let [r, g, b] = sum.map(|s| (s / n) as u8);
+        slint::Color::from_rgb_u8(r, g, b)
+    })
+}
+
 /// What the schedule shows now, with the line Home shows under it: the rule that holds, else the
 /// period on; nothing while a change by hand holds them.
 pub fn scheduled(

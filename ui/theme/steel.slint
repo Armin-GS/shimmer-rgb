@@ -18,6 +18,17 @@ export global Theme {
     in-out property <color> danger: #F06A6A;
     // risk levels 1 to 5: green, blue, yellow, orange, red
     out property <[color]> levels: [#4FD1B4, #7DA9DA, #EADB6A, #E8913A, #D8433F];
-    out property <length> radius: 6px;
-    out property <length> card-radius: 10px;
+    // frosted glass, the same over every palette: a faint white fill for raised parts, brighter
+    // on hover and when chosen, a light top edge, a dark well under fields, and the soft shadow
+    out property <color> glass: #FFFFFF0C;
+    out property <color> glass-hover: #FFFFFF16;
+    out property <color> glass-on: #FFFFFF26;
+    out property <color> edge: #FFFFFF1C;
+    out property <color> well: #00000052;
+    out property <color> well-edge: #FFFFFF0A;
+    out property <color> shadow: #0000008C;
+    out property <color> card: #FFFFFF08;
+    out property <color> menu: #1A1C20F2;
+    out property <length> radius: 10px;
+    out property <length> card-radius: 18px;
 }

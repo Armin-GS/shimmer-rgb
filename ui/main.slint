@@ -13,11 +13,27 @@ import { FirstRun } from "screens/first-run.slint";
 import { InputsPage, InputsState } from "screens/inputs.slint";
 import { AutomaticPage, AutomaticState, RuleView } from "screens/automatic.slint";
 import { DiagState, DiagRow, DiagSecond } from "screens/diagnostics.slint";
-import { Button, ScrollView } from "std-widgets.slint";
+import { Button, ScrollView } from "components/glass.slint";
 import { Card, Units, Tips } from "components/basics.slint";
 import { ColourText } from "components/colours.slint";
 
 export { Theme, Units, ColourText, Tips, Performance, Shortcuts, PawnState, FoundState, FoundView, FoundGroup, HeaderView, ComponentRow, EffectState, EffectList, LayoutState, LayoutItem, LayoutDot, ScheduleState, PeriodView, SceneState, SceneView, LayerView, HomeState, InputsState, AutomaticState, RuleView, DiagState, DiagRow, DiagSecond }
+
+// The soft light behind every page: three colours of what the lights show, set by the glue while
+// Home or Layout draws the effect, and kept on the other pages.
+export global Glow {
+    in property <color> left: #3E78B2;
+    in property <color> middle: #7DA9DA;
+    in property <color> right: #4FD1B4;
+}
+
+// One soft round light, `size` across, centred where it is placed.
+component Light inherits Rectangle {
+    in property <color> colour;
+    in property <float> strength: 0.3;
+    background: @radial-gradient(circle, root.colour.with-alpha(root.strength) 0%, root.colour.with-alpha(root.strength * 0.4) 35%, transparent 70%);
+    animate background { duration: 1500ms; }
+}
 
 export component MainWindow inherits Window {
     title: "Shimmer RGB";
@@ -25,7 +41,7 @@ export component MainWindow inherits Window {
     preferred-height: 800px;
     min-height: 640px;
     // the navigation, its line and the widest page: the window never cuts a page off
-    min-width: 201px + pages.min-width;
+    min-width: 200px + pages.min-width;
     background: Theme.window;
     default-font-family: "Segoe UI Variable Text";
     icon: @image-url("icons/shimmer.png");
@@ -110,30 +126,44 @@ export component MainWindow inherits Window {
     in property <string> backup-note;
     in property <int> on-close;
 
+    Light { x: root.width * 0.55 - self.width / 2; y: -self.height * 0.35; width: 900px; height: 760px; colour: Glow.left; }
+    Light { x: root.width * 0.92 - self.width / 2; y: root.height * 0.42 - self.height / 2; width: 820px; height: 720px; colour: Glow.middle; strength: 0.34; }
+    Light { x: root.width * 0.42 - self.width / 2; y: root.height - self.height * 0.4; width: 860px; height: 700px; colour: Glow.right; strength: 0.24; }
+
     HorizontalLayout {
         Rectangle {
             width: 200px;
-            background: Theme.panel;
             VerticalLayout {
-                padding: 10px;
+                padding: 14px;
+                padding-top: 22px;
                 spacing: 4px;
                 HorizontalLayout {
-                    padding-left: 10px;
-                    height: 44px;
-                    Text { text: "Shimmer RGB"; color: Theme.text-high; font-size: 17px; font-weight: 600; vertical-alignment: center; }
+                    padding-left: 12px;
+                    height: 48px;
+                    Text { text: "shimmer"; color: Theme.text-high; font-size: 19px; font-weight: 400; vertical-alignment: center; vertical-stretch: 0; }
                 }
+                Rectangle { height: 10px; }
                 // the list sets the order; each page keeps its number
-                for p in [{ name: "Home", page: 0 }, { name: "Effects", page: 1 }, { name: "Layout", page: 2 }, { name: "Scenes", page: 3 }, { name: "Schedule", page: 4 }, { name: "Automatic", page: 8 }, { name: "Devices", page: 5 }, { name: "Inputs", page: 6 }, { name: "Settings", page: 7 }]: NavItem {
+                for p in [
+                    { name: "Home", page: 0, icon: "M 3 10 L 10 4 L 17 10 L 17 17 L 12 17 L 12 13 L 8 13 L 8 17 L 3 17 Z" },
+                    { name: "Effects", page: 1, icon: "M 10 2 L 12 7 L 17 8 L 13 12 L 14 18 L 10 15 L 6 18 L 7 12 L 3 8 L 8 7 Z" },
+                    { name: "Layout", page: 2, icon: "M 3 3 L 9 3 L 9 9 L 3 9 Z M 11 3 L 17 3 L 17 7 L 11 7 Z M 11 9 L 17 9 L 17 17 L 11 17 Z M 3 11 L 9 11 L 9 17 L 3 17 Z" },
+                    { name: "Scenes", page: 3, icon: "M 3 5 L 17 5 L 17 15 L 3 15 Z M 7 2 L 7 5 M 13 2 L 13 5" },
+                    { name: "Schedule", page: 4, icon: "M 10 3 A 7 7 0 1 0 10.01 3 Z M 10 6 L 10 10 L 13 12" },
+                    { name: "Automatic", page: 8, icon: "M 4 10 A 6 6 0 0 1 14 5.5 M 16 10 A 6 6 0 0 1 6 14.5 M 14 3 L 14 6 L 11 6 M 6 17 L 6 14 L 9 14" },
+                    { name: "Devices", page: 5, icon: "M 2 5 L 18 5 L 18 14 L 2 14 Z M 7 17 L 13 17" },
+                    { name: "Inputs", page: 6, icon: "M 3 12 L 6 12 L 8 6 L 11 16 L 13 10 L 17 10" },
+                    { name: "Settings", page: 7, icon: "M 10 7 A 3 3 0 1 0 10.01 7 Z M 10 2 L 10 5 M 10 15 L 10 18 M 2 10 L 5 10 M 15 10 L 18 10" },
+                ]: NavItem {
                     text: p.name;
+                    icon: p.icon;
                     active: root.page == p.page;
                     clicked => { root.page = p.page; }
                 }
                 Rectangle { }
                 Rectangle {
-                    background: Theme.raised;
-                    border-radius: Theme.radius;
                     VerticalLayout {
-                        padding: 10px;
+                        padding: 12px;
                         spacing: 4px;
                         Text { text: root.status; color: Theme.text-mid; font-size: 12px; overflow: elide; }
                         // the daemon's committed memory (docs/architecture.md, "Memory watchdog")
@@ -163,7 +193,6 @@ export component MainWindow inherits Window {
                 }
             }
         }
-        Rectangle { width: 1px; background: Theme.line; }
         VerticalLayout {
             if root.problem != "": Rectangle {
                 height: 44px;
@@ -322,10 +351,13 @@ export component MainWindow inherits Window {
         // one line up to 360 px, then wrapped
         width: Math.min(tip-text.preferred-width, 342px) + 18px;
         height: tip-text.preferred-height + 10px;
-        background: Theme.raised;
-        border-color: Theme.line;
+        background: Theme.menu;
+        border-color: Theme.edge;
         border-width: 1px;
-        border-radius: Theme.radius;
+        border-radius: 10px;
+        drop-shadow-color: Theme.shadow;
+        drop-shadow-blur: 14px;
+        drop-shadow-offset-y: 4px;
         opacity: 0;
         states [
             shown when Tips.text != "": {

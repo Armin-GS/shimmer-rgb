@@ -3,7 +3,7 @@
 // The selected rule is edited on the right. The background program runs the rules, so they work
 // with the window closed.
 
-import { Button, CheckBox, ComboBox, LineEdit, ScrollView, Slider } from "std-widgets.slint";
+import { Button, CheckBox, ComboBox, LineEdit, ScrollView, Slider } from "../components/glass.slint";
 import { Theme } from "../theme/steel.slint";
 import { HoldButton, IconButton } from "../components/basics.slint";
 import { ScheduleState } from "schedule.slint";
@@ -56,7 +56,7 @@ component KindIcon inherits Rectangle {
     width: 28px;
     height: 28px;
     border-radius: 6px;
-    background: Theme.hover;
+    background: Theme.glass-hover;
     Path {
         width: 16px;
         height: 16px;
@@ -77,8 +77,8 @@ component RuleRow inherits Rectangle {
     height: 56px;
     border-radius: 8px;
     border-width: 1px;
-    border-color: AutomaticState.selected == root.index ? Theme.accent : Theme.line;
-    background: AutomaticState.selected == root.index ? Theme.hover : Theme.panel;
+    border-color: AutomaticState.selected == root.index ? Theme.accent : Theme.well-edge;
+    background: AutomaticState.selected == root.index ? Theme.glass-hover : Theme.card;
     accessible-role: button;
     accessible-label: root.rule.title + (root.rule.holds ? ", holds now" : "");
     TouchArea { clicked => { AutomaticState.selected = root.index; } }
@@ -181,8 +181,8 @@ export component AutomaticPage inherits Rectangle {
         Rectangle {
             min-width: 340px;
             horizontal-stretch: 1;
-            background: Theme.panel;
-            border-color: Theme.line;
+            background: Theme.card;
+            border-color: Theme.well-edge;
             border-width: 1px;
             border-radius: Theme.card-radius;
             if !root.editing: VerticalLayout {

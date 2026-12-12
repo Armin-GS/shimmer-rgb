@@ -3,7 +3,7 @@
 // position, on a grid when Grid is on; pick several (Ctrl+click or a box) to move or turn them
 // together; light one LED to find it; a second spot for an LED seen in two places. Going back
 // fits the component's box to its LEDs.
-import { Button, ComboBox } from "std-widgets.slint";
+import { Button, ComboBox } from "../components/glass.slint";
 import { Theme } from "../theme/steel.slint";
 import { Field, Units } from "../components/basics.slint";
 import { LayoutState, LayoutItem, LayoutDot } from "layout.slint";
@@ -14,7 +14,7 @@ component Segment inherits Rectangle {
     in property <bool> active;
     callback clicked;
     min-width: label.preferred-width + 24px;
-    background: root.active ? Theme.hover : touch.has-hover ? Theme.raised : transparent;
+    background: root.active ? Theme.glass-hover : touch.has-hover ? Theme.glass : transparent;
     accessible-role: button;
     accessible-label: root.text;
     touch := TouchArea { clicked => { root.clicked(); } }
@@ -110,7 +110,7 @@ export component LedEditor inherits Rectangle {
             Rectangle {
                 border-radius: 6px;
                 border-width: 1px;
-                border-color: Theme.line;
+                border-color: Theme.well-edge;
                 clip: true;
                 HorizontalLayout {
                     Segment { text: "Snap to grid"; active: root.grid; clicked => { root.grid = !root.grid; } }
@@ -125,7 +125,7 @@ export component LedEditor inherits Rectangle {
             Rectangle {
                 border-radius: 6px;
                 border-width: 1px;
-                border-color: Theme.line;
+                border-color: Theme.well-edge;
                 clip: true;
                 HorizontalLayout {
                     Segment { text: "Ring"; active: root.item.shape == 0; clicked => { LayoutState.led-preset(root.item.header, root.item.index, 0); } }
@@ -135,7 +135,7 @@ export component LedEditor inherits Rectangle {
                 }
             }
         }
-        Rectangle { height: 1px; background: Theme.line; }
+        Rectangle { height: 1px; background: Theme.well-edge; }
 
         HorizontalLayout {
             // ── The component's LEDs ─────────────────────────────
@@ -161,8 +161,8 @@ export component LedEditor inherits Rectangle {
                     height: 2 * area.reach-y * area.mm;
                     border-radius: 6px;
                     border-width: 1px;
-                    border-color: Theme.line;
-                    background: Theme.panel;
+                    border-color: Theme.well-edge;
+                    background: Theme.card;
                     clip: true;
                     // grid lines through the centre, at least 8 px apart (every few steps when close)
                     property <float> gap: root.step * Math.ceil(8px / (root.step * area.mm));
@@ -173,13 +173,13 @@ export component LedEditor inherits Rectangle {
                             x: (area.reach-x + (i - frame.nx) * frame.gap) * area.mm;
                             width: 1px;
                             height: frame.height;
-                            background: Theme.line;
+                            background: Theme.well-edge;
                         }
                         for i in 2 * frame.ny + 1: Rectangle {
                             y: (area.reach-y + (i - frame.ny) * frame.gap) * area.mm;
                             height: 1px;
                             width: frame.width;
-                            background: Theme.line;
+                            background: Theme.well-edge;
                         }
                     }
                 }
@@ -289,12 +289,12 @@ export component LedEditor inherits Rectangle {
                     font-size: 12px;
                 }
             }
-            Rectangle { width: 1px; background: Theme.line; }
+            Rectangle { width: 1px; background: Theme.well-edge; }
 
             // ── The picked LEDs and all LEDs ──────────────────────
             Rectangle {
                 width: 240px;
-                background: Theme.panel;
+                background: Theme.card;
                 VerticalLayout {
                     padding: 18px;
                     spacing: 10px;
@@ -352,7 +352,7 @@ export component LedEditor inherits Rectangle {
                             wrap: word-wrap;
                         }
                     }
-                    Rectangle { height: 1px; background: Theme.line; }
+                    Rectangle { height: 1px; background: Theme.well-edge; }
                     Text { text: "All LEDs"; color: Theme.text-high; font-size: 15px; font-weight: 600; }
                     Button { text: "Pick all"; clicked => { LayoutState.pick(root.item.header, root.item.index, -1, 2); } }
                     Button { text: "Reverse direction"; clicked => { LayoutState.led-action(root.item.header, root.item.index, 0, 0); } }

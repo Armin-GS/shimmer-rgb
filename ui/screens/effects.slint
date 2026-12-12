@@ -1,7 +1,7 @@
 // Effects page: the built-in effects as tiles and
 // the settings of the one chosen. Choosing a tile runs it on the motherboard headers at once.
 // Search, the category chips and installing effects come with inputs (P4) and user effects (P5).
-import { Slider, Button, ScrollView, LineEdit, ComboBox, CheckBox } from "std-widgets.slint";
+import { Slider, Button, ScrollView, LineEdit, ComboBox, CheckBox } from "../components/glass.slint";
 import { Theme } from "../theme/steel.slint";
 import { Chip, IconButton, Playing, TimedButton } from "../components/basics.slint";
 import { ColourChoice } from "../components/colours.slint";
@@ -87,9 +87,9 @@ component Tile inherits Rectangle {
     height: 144px;
     horizontal-stretch: 1;
     border-radius: Theme.card-radius;
-    background: Theme.panel;
+    background: Theme.card;
     border-width: root.active ? 2px : 1px;
-    border-color: root.active ? Theme.accent : touch.has-hover ? Theme.text-mid : Theme.line;
+    border-color: root.active ? Theme.accent : touch.has-hover ? Theme.text-mid : Theme.well-edge;
     clip: true;
     accessible-role: button;
     accessible-label: root.tile.name;
@@ -343,12 +343,12 @@ export component EffectsPage inherits Rectangle {
                 }
             }
         }
-        Rectangle { width: 1px; background: Theme.line; }
+        Rectangle { width: 1px; background: Theme.well-edge; }
 
         // ── Settings of the chosen effect ────────────────────────
         Rectangle {
             width: 320px;
-            background: Theme.panel;
+            background: Theme.card;
             VerticalLayout {
                 padding: 18px;
                 spacing: 16px;

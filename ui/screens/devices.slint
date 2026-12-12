@@ -4,7 +4,7 @@
 import { Theme } from "../theme/steel.slint";
 import { ListItem, Card, HoldButton, TimedButton, IconButton, Chip } from "../components/basics.slint";
 import { ColourChoice } from "../components/colours.slint";
-import { LineEdit, SpinBox, ComboBox, Slider, Button, ScrollView, CheckBox, Switch } from "std-widgets.slint";
+import { LineEdit, SpinBox, ComboBox, Slider, Button, ScrollView, CheckBox, Switch } from "../components/glass.slint";
 
 export struct ComponentRow {
     name: string,
@@ -116,7 +116,7 @@ component FoundRow inherits Rectangle {
     in property <int> status;
     height: 52px;
     border-radius: 8px;
-    background: Theme.raised;
+    background: Theme.glass;
     HorizontalLayout {
         padding-left: 14px;
         padding-right: 14px;
@@ -186,8 +186,8 @@ component ReportButtons inherits Rectangle {
         width: 420px;
         height: panel.preferred-height;
         Rectangle {
-            background: Theme.panel;
-            border-color: Theme.line;
+            background: Theme.card;
+            border-color: Theme.well-edge;
             border-width: 1px;
             border-radius: Theme.card-radius;
             drop-shadow-blur: 12px;
@@ -216,7 +216,7 @@ component ReportButtons inherits Rectangle {
             Text { text: "Filled in for you"; color: Theme.text-mid; font-size: 12px; }
             Rectangle {
                 background: Theme.window;
-                border-color: Theme.line;
+                border-color: Theme.well-edge;
                 border-width: 1px;
                 border-radius: Theme.radius;
                 VerticalLayout {
@@ -603,7 +603,7 @@ export component DevicesPage inherits Rectangle {
                 Button { text: "All lights off"; clicked => { root.all-off(); } }
             }
         }
-        Rectangle { width: 1px; background: Theme.line; }
+        Rectangle { width: 1px; background: Theme.well-edge; }
 
         // ── An output ────────────────────────────────────────────
         // The page never gets narrower than its widest row, so nothing is cut off; the window minimum follows.
@@ -849,7 +849,7 @@ export component DevicesPage inherits Rectangle {
                 }
 
                 if root.header.source >= 4: Rectangle {
-                    background: Theme.panel;
+                    background: Theme.card;
                     border-width: 1px;
                     border-color: Theme.levels[root.header.level - 1];
                     border-radius: Theme.card-radius;

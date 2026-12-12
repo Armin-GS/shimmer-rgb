@@ -1,7 +1,7 @@
 // Home page: what is showing now with a live preview beside the scenes to switch to, the
 // background program's resources, and a tile for each device with its state. Problems show in
 // the window's notice line.
-import { Slider, Button, ScrollView } from "std-widgets.slint";
+import { Slider, Button, ScrollView } from "../components/glass.slint";
 import { Theme } from "../theme/steel.slint";
 import { Card, Chip, Performance, Tips } from "../components/basics.slint";
 import { HeaderView } from "devices.slint";
@@ -55,7 +55,7 @@ component DeviceTile inherits Rectangle {
         : "";
     height: 40px;
     border-radius: 8px;
-    background: touch.has-hover ? Theme.hover : Theme.raised;
+    background: touch.has-hover ? Theme.glass-hover : Theme.glass;
     accessible-role: button;
     accessible-label: root.h.name + (root.lit ? ", on" : root.h.on ? ", held back" : ", off") + (root.warning == "" ? "" : ", " + root.warning);
     touch := TouchArea { clicked => { root.clicked(); } }
@@ -140,7 +140,7 @@ export component HomePage inherits Rectangle {
                 }
             }
         }
-        Rectangle { height: 1px; background: Theme.line; }
+        Rectangle { height: 1px; background: Theme.well-edge; }
 
         // ── Cards ────────────────────────────────────────────────
         // each card as tall as its content; what is left stays under them
@@ -254,7 +254,7 @@ export component HomePage inherits Rectangle {
                             min-height: 40px;
                             vertical-stretch: 1;
                             border-radius: 6px;
-                            background: Theme.raised;
+                            background: Theme.glass;
                             HorizontalLayout {
                                 padding: 8px;
                                 spacing: 1px;

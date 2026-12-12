@@ -4,7 +4,7 @@
 // panel sets the same by number, the shape and the LED direction; Delete or the panel's Remove
 // takes it off the canvas, back to the tray. The bar picks, makes, renames
 // and deletes saved layouts and has Undo and Redo. Auto-arrange and zoom come later.
-import { Button, CheckBox, LineEdit, ComboBox, ScrollView } from "std-widgets.slint";
+import { Button, CheckBox, LineEdit, ComboBox, ScrollView } from "../components/glass.slint";
 import { Theme } from "../theme/steel.slint";
 import { Field, IconButton, Units, HoldButton, TimedButton, Playing } from "../components/basics.slint";
 import { EffectSettings, EffectState, EffectList } from "effects.slint";
@@ -321,7 +321,7 @@ export component LayoutPage inherits FocusScope {
                     checked <=> LayoutState.snap;
                 }
             }
-            Rectangle { height: 1px; background: Theme.line; }
+            Rectangle { height: 1px; background: Theme.well-edge; }
 
             // ── Canvas ───────────────────────────────────────────
             area := Rectangle {
@@ -337,7 +337,7 @@ export component LayoutPage inherits FocusScope {
                     y: area.top;
                     width: 640 * area.mm;
                     height: 400 * area.mm;
-                    background: Theme.panel;
+                    background: Theme.card;
                     border-color: Theme.text-low;
                     border-width: 1px;
                     border-radius: 4px;
@@ -395,7 +395,7 @@ export component LayoutPage inherits FocusScope {
                     border-radius: 6px;
                     background: self.chosen ? #3E78B218 : touch.has-hover ? #FFFFFF10 : transparent;
                     border-width: self.chosen ? 2px : 1px;
-                    border-color: self.chosen ? Theme.accent : Theme.line;
+                    border-color: self.chosen ? Theme.accent : Theme.well-edge;
                     accessible-role: button;
                     accessible-label: item.name;
                     touch := TouchArea {
@@ -491,7 +491,7 @@ export component LayoutPage inherits FocusScope {
                 padding-right: 16px;
                 Rectangle {
                     height: 64px;
-                    border-color: Theme.line;
+                    border-color: Theme.well-edge;
                     border-width: 1px;
                     border-radius: Theme.card-radius;
                     HorizontalLayout {
@@ -530,12 +530,12 @@ export component LayoutPage inherits FocusScope {
             }
             Rectangle { height: 16px; }
         }
-        Rectangle { width: 1px; background: Theme.line; }
+        Rectangle { width: 1px; background: Theme.well-edge; }
 
         // ── The selected component ───────────────────────────────
         Rectangle {
             width: 300px;
-            background: Theme.panel;
+            background: Theme.card;
             if !root.current.placed && !root.effect-shown: VerticalLayout {
                 padding: 18px;
                 alignment: start;

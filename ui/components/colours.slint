@@ -1,6 +1,6 @@
 // Colour choice: preset bars and a round swatch of the colour now, which opens a colour wheel
 // with red, green, blue and hex fields beside it; the check mark sends the colour made there.
-import { LineEdit, Slider } from "std-widgets.slint";
+import { LineEdit, Slider } from "glass.slint";
 import { Theme } from "../theme/steel.slint";
 import { IconButton, Swatch, Tips } from "basics.slint";
 
@@ -133,7 +133,7 @@ component Wheel inherits VerticalLayout {
             height: 32px;
             border-radius: Theme.radius;
             border-width: 1px;
-            border-color: Theme.line;
+            border-color: Theme.well-edge;
             clip: true;
             accessible-role: text;
             accessible-label: "Colour now " + ColourText.hex(root.colour) + ", new colour " + ColourText.hex(root.made);
@@ -205,8 +205,8 @@ export component ColourChoice inherits HorizontalLayout {
         width: 300px;
         height: wheel.preferred-height;
         Rectangle {
-            background: Theme.panel;
-            border-color: Theme.line;
+            background: Theme.card;
+            border-color: Theme.well-edge;
             border-width: 1px;
             border-radius: Theme.card-radius;
             drop-shadow-blur: 12px;

@@ -2,7 +2,7 @@
 // its lighting and brightness; the background program follows it. Periods can run past midnight
 // and are dragged on the week to move or resize them; each fades in as chosen and can be
 // previewed. The day view and choosing devices come later.
-import { Button, CheckBox, LineEdit, ComboBox, Slider } from "std-widgets.slint";
+import { Button, CheckBox, LineEdit, ComboBox, Slider } from "../components/glass.slint";
 import { Theme } from "../theme/steel.slint";
 import { HoldButton, TimedButton } from "../components/basics.slint";
 
@@ -77,7 +77,7 @@ component Block inherits Rectangle {
     width: Math.max(6px, root.row-width * (root.to - root.from) / 1440 - root.dl + root.dr);
     border-radius: 5px;
     clip: true;
-    background: root.p.lighting == 0 ? #0E0F11 : root.paused ? Theme.attention-fill : Theme.raised;
+    background: root.p.lighting == 0 ? #0E0F11 : root.paused ? Theme.attention-fill : Theme.glass;
     border-width: ScheduleState.selected == root.index ? 2px : 0px;
     border-color: Theme.accent;
     accessible-role: button;
@@ -231,7 +231,7 @@ export component SchedulePage inherits Rectangle {
                     }
                     row := Rectangle {
                         border-radius: 6px;
-                        background: Theme.panel;
+                        background: Theme.card;
                         border-width: 1px;
                         border-color: d == ScheduleState.today ? Theme.line : Theme.hover;
                         for p[i] in ScheduleState.periods: Block {
@@ -285,8 +285,8 @@ export component SchedulePage inherits Rectangle {
                     { title: "What wins", body: "Your change, then the schedule, then your own lighting. Where two periods meet, the one that started later." },
                 ]: Rectangle {
                     horizontal-stretch: 1;
-                    background: Theme.panel;
-                    border-color: Theme.line;
+                    background: Theme.card;
+                    border-color: Theme.well-edge;
                     border-width: 1px;
                     border-radius: Theme.card-radius;
                     VerticalLayout {
@@ -298,8 +298,8 @@ export component SchedulePage inherits Rectangle {
                 }
                 Rectangle {
                     horizontal-stretch: 1;
-                    background: Theme.panel;
-                    border-color: Theme.line;
+                    background: Theme.card;
+                    border-color: Theme.well-edge;
                     border-width: 1px;
                     border-radius: Theme.card-radius;
                     VerticalLayout {
@@ -315,12 +315,12 @@ export component SchedulePage inherits Rectangle {
                 }
             }
         }
-        Rectangle { width: 1px; background: Theme.line; }
+        Rectangle { width: 1px; background: Theme.well-edge; }
 
         // ── The selected period ──────────────────────────────────
         Rectangle {
             width: 290px;
-            background: Theme.panel;
+            background: Theme.card;
             VerticalLayout {
                 visible: !root.editing;
                 padding: 18px;
@@ -349,11 +349,12 @@ export component SchedulePage inherits Rectangle {
                         alignment: start;
                         for name[d] in ["M", "T", "W", "T", "F", "S", "S"]: Rectangle {
                             width: 30px;
-                            height: 28px;
-                            border-radius: 6px;
-                            background: root.current.days[d] ? Theme.selected : transparent;
-                            border-width: root.current.days[d] ? 0px : 1px;
-                            border-color: Theme.line;
+                            height: 30px;
+                            border-radius: 15px;
+                            background: root.current.days[d] ? Theme.accent.with-alpha(0.45) : Theme.glass;
+                            drop-shadow-color: Theme.shadow;
+                            drop-shadow-blur: 8px;
+                            drop-shadow-offset-y: 2px;
                             accessible-role: checkbox;
                             accessible-checked: root.current.days[d];
                             accessible-label: root.day-names[d];

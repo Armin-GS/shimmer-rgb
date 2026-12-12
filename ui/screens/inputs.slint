@@ -3,7 +3,7 @@
 // games (one row each, with Set up and Remove where a game needs a config file). A dot shows
 // whether an input runs now and pulses while it does; values show only while one runs.
 
-import { Button, ComboBox, ScrollView, Slider } from "std-widgets.slint";
+import { Button, ComboBox, ScrollView, Slider } from "../components/glass.slint";
 import { Theme } from "../theme/steel.slint";
 import { Card, HoldButton } from "../components/basics.slint";
 
@@ -90,7 +90,7 @@ component Meter inherits HorizontalLayout {
         Rectangle {
             height: 8px;
             border-radius: 4px;
-            background: Theme.raised;
+            background: Theme.glass;
             Rectangle {
                 x: 0;
                 width: parent.width * (root.on ? Math.clamp(root.value, 0, 1) : 0);
@@ -113,7 +113,7 @@ component GameRow inherits Rectangle {
     callback remove();
     height: 42px;
     border-radius: 8px;
-    background: Theme.raised;
+    background: Theme.glass;
     HorizontalLayout {
         padding-left: 12px;
         padding-right: 8px;
@@ -219,7 +219,7 @@ export component InputsPage inherits Rectangle {
                             height: 108px;
                             border-radius: 6px;
                             clip: true;
-                            background: Theme.raised;
+                            background: Theme.glass;
                             Image {
                                 width: parent.width;
                                 height: parent.height;
