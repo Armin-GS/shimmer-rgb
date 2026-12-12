@@ -103,6 +103,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     let blinking = Blinking::default();
     let headers = Rc::new(VecModel::from(header_views(&mut setup.borrow_mut(), &[])));
     ui.set_headers(headers.clone().into());
+    ui.set_device_counts(device_counts(&headers.iter().collect::<Vec<_>>()).into());
     set_targets(&ui, &mut setup.borrow_mut());
     set_counts(&ui, &setup.borrow());
 
@@ -1587,7 +1588,9 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             if let Err(e) = shimmer_config::save(&path, &*s) {
                 ui.set_problem(format!("Could not save the setup: {e}").into());
             }
-            headers.set_vec(header_views(&mut s, &blinking.lock().unwrap()));
+            let views = header_views(&mut s, &blinking.lock().unwrap());
+            ui.set_device_counts(device_counts(&views).into());
+            headers.set_vec(views);
             set_targets(&ui, &mut s);
             set_counts(&ui, &s);
             SCENES.with_borrow(|all| all.iter().for_each(|all| show_scenes(&ui, all)));

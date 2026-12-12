@@ -48,6 +48,8 @@ export component MainWindow inherits Window {
     icon: @image-url("icons/shimmer.png");
 
     in property <[HeaderView]> headers;
+    // how many devices each Devices list filter shows
+    in property <[int]> device-counts: [0, 0, 0, 0, 0];
     // an output is turned on: effects have something to run on
     in property <bool> devices-found;
     in property <int> network-count;
@@ -229,6 +231,7 @@ export component MainWindow inherits Window {
                     height: pages.content-height;
                     visible: root.page == 5;
                     headers: root.headers;
+                    filter-counts: root.device-counts;
                     network-count: root.network-count;
                     openrgb-state: root.openrgb-state;
                     lamps-count: root.lamps-count;

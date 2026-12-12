@@ -1248,6 +1248,18 @@ pub fn source(h: &shimmer_config::HeaderSetup) -> u8 {
 }
 
 /// Every header and network device, in the Devices list's order.
+/// How many devices each Devices list filter shows: all, on, off, needs testing, held back.
+pub fn device_counts(views: &[HeaderView]) -> [i32; 5] {
+    let n = |f: &dyn Fn(&HeaderView) -> bool| views.iter().filter(|h| f(h)).count() as i32;
+    [
+        views.len() as i32,
+        n(&|h| h.on),
+        n(&|h| !h.on),
+        n(&|h| h.untested),
+        n(&|h| (h.risk != "" || h.source >= 4) && !h.accepted),
+    ]
+}
+
 pub fn header_views(setup: &mut Setup, blinking: &[[u16; 3]]) -> Vec<HeaderView> {
     setup
         .numbers()

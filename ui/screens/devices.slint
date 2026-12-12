@@ -478,6 +478,19 @@ export component DevicesPage inherits Rectangle {
     changed number => { self.balanced = 0; }
 
     property <HeaderView> header: root.headers[max(0, root.selected - 10)];
+    // the list's search and filter (0 all, 1 on, 2 off, 3 needs testing, 4 problems: held back), and how
+    // many devices each filter shows, in that order
+    in property <[int]> filter-counts: [0, 0, 0, 0, 0];
+    property <string> query;
+    property <int> filter;
+    pure function shown(h: HeaderView) -> bool {
+        let name = h.name.to-lowercase();
+        let q = root.query.to-lowercase();
+        let held = (h.risk != "" || h.source >= 4) && !h.accepted;
+        return (q == "" || name.replace-all(q, "") != name)
+            && (root.filter == 0 || (root.filter == 1 && h.on) || (root.filter == 2 && !h.on)
+                || (root.filter == 3 && h.untested) || (root.filter == 4 && held));
+    }
     // what each source rank means, 1 to 5
     property <[string]> source-texts: [
         "Shimmer RGB sends what the maker's own software sends to this device.",
@@ -501,6 +514,22 @@ export component DevicesPage inherits Rectangle {
                 padding: 14px;
                 spacing: 6px;
                 Text { text: "Devices"; color: Theme.text-high; font-size: 20px; font-weight: 600; }
+                LineEdit {
+                    placeholder-text: "Search devices";
+                    text: root.query;
+                    edited(t) => { root.query = t; }
+                }
+                // the filters, two rows to fit the list's width
+                for row in [[0, 1, 2], [3, 4]]: HorizontalLayout {
+                    spacing: 6px;
+                    alignment: start;
+                    for k in row: Chip {
+                        playable: false;
+                        text: ["All", "On", "Off", "Testing", "Problems"][k] + "  " + root.filter-counts[k];
+                        active: root.filter == k;
+                        clicked => { root.filter = k; }
+                    }
+                }
                 devices := ScrollView {
                     vertical-stretch: 1;
                     VerticalLayout {
@@ -508,13 +537,21 @@ export component DevicesPage inherits Rectangle {
                         spacing: 6px;
                         alignment: start;
                         Text { text: "Network devices"; color: Theme.text-low; font-size: 12px; }
-                        for i in root.network-count: ListItem {
-                            text: root.headers[i].name;
-                            level: root.headers[i].level;
-                            level-label: root.source-texts[root.headers[i].source - 1];
-                            detail: !root.headers[i].on ? "Off" : root.headers[i].address == "" ? "No address yet" : root.headers[i].total + " LEDs · " + root.headers[i].address;
-                            active: root.selected == 10 + i;
-                            clicked => { root.selected = 10 + i; }
+                        // one block, so hidden devices leave no gaps
+                        VerticalLayout {
+                            for i in root.network-count: network-item := VerticalLayout {
+                                // hidden by the search or filter: no room and no gap
+                                property <bool> on: root.shown(root.headers[i]);
+                                padding-top: self.on && i > 0 ? 6px : 0px;
+                                if network-item.on: ListItem {
+                                    text: root.headers[i].name;
+                                    level: root.headers[i].level;
+                                    level-label: root.source-texts[root.headers[i].source - 1];
+                                    detail: !root.headers[i].on ? "Off" : root.headers[i].address == "" ? "No address yet" : root.headers[i].total + " LEDs · " + root.headers[i].address;
+                                    active: root.selected == 10 + i;
+                                    clicked => { root.selected = 10 + i; }
+                                }
+                            }
                         }
                         Button {
                             text: "Add network device";
@@ -542,13 +579,21 @@ export component DevicesPage inherits Rectangle {
                             font-size: 12px;
                             wrap: word-wrap;
                         }
-                        for i in root.openrgb-count: ListItem {
-                            text: root.headers[root.network-count + i].name;
-                            level: root.headers[root.network-count + i].level;
-                            level-label: root.source-texts[root.headers[root.network-count + i].source - 1];
-                            detail: !root.headers[root.network-count + i].on ? "Off" : root.headers[root.network-count + i].total + " LEDs";
-                            active: root.selected == 10 + root.network-count + i;
-                            clicked => { root.selected = 10 + root.network-count + i; }
+                        // one block, so hidden devices leave no gaps
+                        VerticalLayout {
+                            for i in root.openrgb-count: openrgb-item := VerticalLayout {
+                                // hidden by the search or filter: no room and no gap
+                                property <bool> on: root.shown(root.headers[root.network-count + i]);
+                                padding-top: self.on && i > 0 ? 6px : 0px;
+                                if openrgb-item.on: ListItem {
+                                    text: root.headers[root.network-count + i].name;
+                                    level: root.headers[root.network-count + i].level;
+                                    level-label: root.source-texts[root.headers[root.network-count + i].source - 1];
+                                    detail: !root.headers[root.network-count + i].on ? "Off" : root.headers[root.network-count + i].total + " LEDs";
+                                    active: root.selected == 10 + root.network-count + i;
+                                    clicked => { root.selected = 10 + root.network-count + i; }
+                                }
+                            }
                         }
                         if root.lamps-count > 0: HorizontalLayout {
                             spacing: 6px;
@@ -569,27 +614,43 @@ export component DevicesPage inherits Rectangle {
                             font-size: 12px;
                             wrap: word-wrap;
                         }
-                        for i in root.lamps-count: ListItem {
-                            text: root.headers[root.network-count + root.openrgb-count + i].name;
-                            level: root.headers[root.network-count + root.openrgb-count + i].level;
-                            level-label: root.source-texts[root.headers[root.network-count + root.openrgb-count + i].source - 1];
-                            detail: !root.headers[root.network-count + root.openrgb-count + i].on ? "Off" : root.headers[root.network-count + root.openrgb-count + i].total + " LEDs";
-                            active: root.selected == 10 + root.network-count + root.openrgb-count + i;
-                            clicked => { root.selected = 10 + root.network-count + root.openrgb-count + i; }
+                        // one block, so hidden devices leave no gaps
+                        VerticalLayout {
+                            for i in root.lamps-count: lamps-item := VerticalLayout {
+                                // hidden by the search or filter: no room and no gap
+                                property <bool> on: root.shown(root.headers[root.network-count + root.openrgb-count + i]);
+                                padding-top: self.on && i > 0 ? 6px : 0px;
+                                if lamps-item.on: ListItem {
+                                    text: root.headers[root.network-count + root.openrgb-count + i].name;
+                                    level: root.headers[root.network-count + root.openrgb-count + i].level;
+                                    level-label: root.source-texts[root.headers[root.network-count + root.openrgb-count + i].source - 1];
+                                    detail: !root.headers[root.network-count + root.openrgb-count + i].on ? "Off" : root.headers[root.network-count + root.openrgb-count + i].total + " LEDs";
+                                    active: root.selected == 10 + root.network-count + root.openrgb-count + i;
+                                    clicked => { root.selected = 10 + root.network-count + root.openrgb-count + i; }
+                                }
+                            }
                         }
                         if root.usb-count > 0: Text { text: "USB devices"; color: Theme.text-low; font-size: 12px; }
-                        for i in root.usb-count: ListItem {
-                            property <int> at: root.network-count + root.openrgb-count + root.lamps-count + i;
-                            text: root.headers[self.at].name;
-                            level: root.headers[self.at].level;
-                            level-label: root.source-texts[root.headers[self.at].source - 1];
-                            detail: !root.headers[self.at].on ? "Off" : root.headers[self.at].total + " LEDs";
-                            // a warning triangle: Risky until accepted; else a flask: the protocol is
-                            // not confirmed on this device yet
-                            mark: root.headers[self.at].risk != "" && !root.headers[self.at].accepted ? "M 8 1.5 L 14.5 14 L 1.5 14 Z M 8 6 L 8 9.5 M 8 11.5 L 8 12" : root.headers[self.at].untested ? "M 6 1.5 L 10 1.5 M 7 1.5 L 7 6 L 2.5 14.5 L 13.5 14.5 L 9 6 L 9 1.5 M 4.5 10.5 L 11.5 10.5" : "";
-                            mark-label: root.headers[self.at].risk != "" && !root.headers[self.at].accepted ? "risky, off until accepted" : "needs testing";
-                            active: root.selected == 10 + self.at;
-                            clicked => { root.selected = 10 + self.at; }
+                        // one block, so hidden devices leave no gaps
+                        VerticalLayout {
+                            for i in root.usb-count: usb-item := VerticalLayout {
+                                // hidden by the search or filter: no room and no gap
+                                property <bool> on: root.shown(root.headers[root.network-count + root.openrgb-count + root.lamps-count + i]);
+                                padding-top: self.on && i > 0 ? 6px : 0px;
+                                if usb-item.on: ListItem {
+                                    property <int> at: root.network-count + root.openrgb-count + root.lamps-count + i;
+                                    text: root.headers[self.at].name;
+                                    level: root.headers[self.at].level;
+                                    level-label: root.source-texts[root.headers[self.at].source - 1];
+                                    detail: !root.headers[self.at].on ? "Off" : root.headers[self.at].total + " LEDs";
+                                    // a warning triangle: Risky until accepted; else a flask: the protocol is
+                                    // not confirmed on this device yet
+                                    mark: root.headers[self.at].risk != "" && !root.headers[self.at].accepted ? "M 8 1.5 L 14.5 14 L 1.5 14 Z M 8 6 L 8 9.5 M 8 11.5 L 8 12" : root.headers[self.at].untested ? "M 6 1.5 L 10 1.5 M 7 1.5 L 7 6 L 2.5 14.5 L 13.5 14.5 L 9 6 L 9 1.5 M 4.5 10.5 L 11.5 10.5" : "";
+                                    mark-label: root.headers[self.at].risk != "" && !root.headers[self.at].accepted ? "risky, off until accepted" : "needs testing";
+                                    active: root.selected == 10 + self.at;
+                                    clicked => { root.selected = 10 + self.at; }
+                                }
+                            }
                         }
                         Text { text: "Other devices"; color: Theme.text-low; font-size: 12px; }
                         ListItem {

@@ -261,10 +261,9 @@ fn paint(layers: &[shimmer_api::Layer], points: &[Vec<[f32; 2]>]) -> (slint::Ima
 /// and the Scenes canvas with `scene`, their dots lit on the three ARGB headers (the board's
 /// when it has taken them over).
 fn show_setup(ui: &MainWindow, setup: &mut Setup, scene: &shimmer_api::Scene) {
-    ui.set_headers(ModelRc::new(VecModel::from(views::header_views(
-        setup,
-        &[],
-    ))));
+    let headers = views::header_views(setup, &[]);
+    ui.set_device_counts(views::device_counts(&headers).into());
+    ui.set_headers(ModelRc::new(VecModel::from(headers)));
     views::set_targets(ui, setup);
     views::set_counts(ui, setup);
     views::show_layout(ui, setup);
