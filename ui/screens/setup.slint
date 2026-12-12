@@ -1,0 +1,112 @@
+// Setup check page: is this PC set up for Shimmer RGB? One list, what to fix first, then what is
+// worth a look, then what is fine; each line that needs something has one button that does it.
+// The glue works the lines out when the page opens and on Check again, never in the background.
+import { Button, ScrollView } from "../components/glass.slint";
+import { Theme } from "../theme/steel.slint";
+import { Card } from "../components/basics.slint";
+
+export struct CheckLine {
+    // 0 to fix, 1 worth a look, 2 fine
+    level: int,
+    title: string,
+    detail: string,
+    // the button's label, empty for none
+    action: string,
+}
+
+export global SetupState {
+    in property <[CheckLine]> checks;
+    // lines to fix or worth a look, for the badge in the navigation
+    in property <int> count;
+    callback check();
+    // the button of a line was clicked
+    callback act(int);
+}
+
+component Group inherits Text {
+    color: Theme.text-low;
+    font-size: 12px;
+}
+
+component Line inherits Rectangle {
+    in property <CheckLine> c;
+    callback act;
+    min-height: row.preferred-height;
+    row := HorizontalLayout {
+        padding-top: 12px;
+        padding-bottom: 12px;
+        spacing: 14px;
+        VerticalLayout {
+            padding-top: 6px;
+            alignment: start;
+            Rectangle {
+                width: 8px;
+                height: 8px;
+                border-radius: 4px;
+                background: root.c.level == 0 ? Theme.danger : root.c.level == 1 ? Theme.attention : Theme.verified;
+            }
+        }
+        VerticalLayout {
+            spacing: 3px;
+            horizontal-stretch: 1;
+            Text { text: root.c.title; color: Theme.text-high; font-size: 14px; wrap: word-wrap; }
+            Text { text: root.c.detail; color: Theme.text-low; font-size: 13px; wrap: word-wrap; }
+        }
+        if root.c.action != "": VerticalLayout {
+            alignment: center;
+            Button { text: root.c.action; clicked => { root.act(); } }
+        }
+    }
+    Rectangle { y: 0; height: 1px; background: Theme.well-edge; }
+}
+
+export component SetupPage inherits Rectangle {
+    scroll := ScrollView {
+        VerticalLayout {
+            width: scroll.visible-width;
+            padding: 24px;
+            padding-left: 28px;
+            padding-right: 28px;
+            spacing: 14px;
+            alignment: start;
+            HorizontalLayout {
+                spacing: 12px;
+                VerticalLayout {
+                    spacing: 4px;
+                    horizontal-stretch: 1;
+                    Text { text: "Setup check"; color: Theme.text-high; font-size: 30px; font-weight: 300; }
+                    Text { text: "Is this PC set up for Shimmer RGB? Each problem comes with a fix."; color: Theme.text-low; font-size: 13px; wrap: word-wrap; }
+                }
+                VerticalLayout {
+                    alignment: end;
+                    Button { text: "Check again"; clicked => { SetupState.check(); } }
+                }
+            }
+            Card {
+                VerticalLayout {
+                    padding: 20px;
+                    padding-top: 14px;
+                    spacing: 0px;
+                    for title[g] in ["To fix", "Worth a look", "Fine"]: VerticalLayout {
+                        for c[i] in SetupState.checks: VerticalLayout {
+                            // each group's name sits above its first line
+                            if c.level == g && (i == 0 || SetupState.checks[i - 1].level != g): VerticalLayout {
+                                padding-top: i == 0 ? 0px : 18px;
+                                padding-bottom: 2px;
+                                Group {
+                                    text: title;
+                                    color: g == 0 ? Theme.danger : g == 1 ? Theme.attention : Theme.verified;
+                                }
+                            }
+                            if c.level == g: Line {
+                                c: c;
+                                act => { SetupState.act(i); }
+                            }
+                        }
+                    }
+                }
+            }
+            Text { text: "Checked when the page opens or on Check again; nothing runs in the background."; color: Theme.text-low; font-size: 12px; }
+        }
+    }
+}

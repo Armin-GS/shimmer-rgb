@@ -24,6 +24,11 @@ use views::*;
 type Blinking = Arc<Mutex<Vec<[u16; 3]>>>;
 
 thread_local! {
+    /// What each Setup check line's button does, in the page's order.
+    static SETUP_FIXES: std::cell::RefCell<Vec<Fix>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+thread_local! {
     /// The ids behind the Inputs page's output and display rows (`show_input_choices`).
     static CHOICES: RefCell<[Vec<String>; 2]> = RefCell::default();
     /// Adds outputs for OpenRGB zones, Dynamic Lighting arrays or USB devices (by address prefix)
@@ -446,7 +451,76 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         });
     });
     let (a, weak) = (api.clone(), ui.as_weak());
+    // Setup check: worked out at start (for the badge), when its page opens and on Check again
+    let wr = ui.as_weak();
+    let refresh = Rc::new(move |scan: bool| {
+        let Some(ui) = wr.upgrade() else { return };
+        if scan {
+            ui.invoke_check_conflicts();
+        }
+        let devices = ui
+            .get_headers()
+            .iter()
+            .map(|h| {
+                let held = (h.risk != "" || h.source >= 4) && !h.accepted;
+                (h.name.to_string(), h.on, held, h.untested)
+            })
+            .collect();
+        let checks = setup_checks(&CheckInput {
+            conflict: ui.get_conflict().to_string(),
+            start_at_login: ui.get_start_at_login(),
+            ram_lighting: ui.get_ram_lighting(),
+            pawnio: shimmer_platform::pawnio_installed(),
+            rising: ui.get_memory_rising(),
+            devices,
+        });
+        let g = ui.global::<SetupState>();
+        g.set_count(checks.iter().filter(|c| c.level < 2).count() as i32);
+        g.set_checks(
+            Rc::new(slint::VecModel::from(
+                checks
+                    .iter()
+                    .map(|c| CheckLine {
+                        level: i32::from(c.level),
+                        title: c.title.as_str().into(),
+                        detail: c.detail.as_str().into(),
+                        action: c.action.into(),
+                    })
+                    .collect::<Vec<_>>(),
+            ))
+            .into(),
+        );
+        SETUP_FIXES.with_borrow_mut(|f| *f = checks.iter().map(|c| c.fix).collect());
+    });
+    let r = refresh.clone();
+    ui.global::<SetupState>().on_check(move || r(true));
+    let (r, w) = (refresh.clone(), ui.as_weak());
+    ui.global::<SetupState>().on_act(move |i| {
+        let Some(ui) = w.upgrade() else { return };
+        match SETUP_FIXES.with_borrow(|f| f.get(i as usize).copied()) {
+            Some(Fix::CheckAgain) => {}
+            Some(Fix::InstallPawnio) => ui.global::<PawnState>().invoke_install(),
+            Some(Fix::StartAtLogin) => ui.invoke_set_start_at_login(true),
+            Some(Fix::OpenDevice(n)) => {
+                ui.set_device(10 + n as i32);
+                ui.set_page(5);
+                return;
+            }
+            Some(Fix::OpenPerformance) => {
+                ui.set_settings_section(3);
+                ui.set_page(7);
+                return;
+            }
+            Some(Fix::None) | None => return,
+        }
+        r(true);
+    });
+    refresh(false);
+    let r = refresh.clone();
     ui.on_page_changed(move |page| {
+        if page == 9 {
+            r(true);
+        }
         if page != 5 {
             a.send(Command::EndTest);
         }

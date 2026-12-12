@@ -7,6 +7,7 @@ import { Card, Chip, Performance, Tips } from "../components/basics.slint";
 import { HeaderView } from "devices.slint";
 import { LayoutState } from "layout.slint";
 import { SceneState } from "scenes.slint";
+import { SetupState } from "setup.slint";
 
 // The page state the glue reads and writes (`apps/shimmer-ui`).
 export global HomeState {
@@ -300,6 +301,25 @@ export component HomePage inherits Rectangle {
                         detail: "Dark while Windows turns it off";
                         checked: root.off-with-display;
                         toggled(on) => { root.set-off-with-display(on); }
+                    }
+                }
+            }
+            // what the Setup check page found, when it found something
+            if SetupState.count > 0: Card {
+                vertical-stretch: 0;
+                HorizontalLayout {
+                    padding: 16px;
+                    spacing: 12px;
+                    VerticalLayout {
+                        padding-top: 5px;
+                        alignment: start;
+                        Rectangle { width: 8px; height: 8px; border-radius: 4px; background: Theme.attention; }
+                    }
+                    VerticalLayout {
+                        spacing: 6px;
+                        horizontal-stretch: 1;
+                        Text { text: SetupState.count == 1 ? "1 thing worth a look" : SetupState.count + " things worth a look"; color: Theme.text-high; font-size: 14px; }
+                        Link { text: "Open Setup check"; clicked => { root.go(9); } }
                     }
                 }
             }

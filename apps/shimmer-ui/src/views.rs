@@ -462,6 +462,146 @@ pub fn canvas_image(canvas: &Canvas) -> slint::Image {
     slint::Image::from_rgb8(buf)
 }
 
+/// What the Setup check page reads: the state the window already has.
+#[derive(Default)]
+pub struct CheckInput {
+    /// another lighting app running, by name; empty for none
+    pub conflict: String,
+    pub start_at_login: bool,
+    pub ram_lighting: bool,
+    pub pawnio: bool,
+    /// the background program's memory rose over the last hour
+    pub rising: bool,
+    /// each device: name, on, held back (a risk or an experimental source not accepted), needs
+    /// testing
+    pub devices: Vec<(String, bool, bool, bool)>,
+}
+
+/// One line of the Setup check page.
+#[derive(Debug, PartialEq)]
+pub struct Check {
+    /// 0 to fix, 1 worth a look, 2 fine
+    pub level: u8,
+    pub title: String,
+    pub detail: String,
+    /// the button: its label (empty for none), what it does (`Fix`) and the device it opens
+    pub action: &'static str,
+    pub fix: Fix,
+}
+
+/// What a Setup check button does.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Fix {
+    None,
+    CheckAgain,
+    InstallPawnio,
+    StartAtLogin,
+    OpenDevice(usize),
+    OpenPerformance,
+}
+
+/// The Setup check lines, the most important first.
+pub fn setup_checks(i: &CheckInput) -> Vec<Check> {
+    let line = |level, title: String, detail: &str, action, fix| Check {
+        level,
+        title,
+        detail: detail.into(),
+        action,
+        fix,
+    };
+    let mut out = Vec::new();
+    if i.conflict.is_empty() {
+        out.push(line(
+            2,
+            "No other lighting app is running".into(),
+            "Shimmer RGB is the only app sending colours to your devices.",
+            "",
+            Fix::None,
+        ));
+    } else {
+        out.push(line(0, format!("{} is running", i.conflict), "Two apps sending to the same devices make colours flicker. Quit it, or turn off its lighting.", "Check again", Fix::CheckAgain));
+    }
+    if i.ram_lighting && !i.pawnio {
+        out.push(line(0, "RAM lighting needs PawnIO".into(), "A signed driver that lets Shimmer RGB reach the memory bus; Windows asks for permission once.", "Install PawnIO", Fix::InstallPawnio));
+    } else if i.ram_lighting {
+        out.push(line(
+            2,
+            "PawnIO is installed".into(),
+            "RAM lighting is available.",
+            "",
+            Fix::None,
+        ));
+    }
+    match (i.start_at_login, i.ram_lighting) {
+        (true, _) => out.push(line(
+            2,
+            "Starts at login with administrator rights".into(),
+            "The lights come on with the colours you set last, without opening the window.",
+            "",
+            Fix::None,
+        )),
+        (false, true) => out.push(line(
+            0,
+            "RAM lighting needs Start at login".into(),
+            "The memory bus is reached only by the background program started at login.",
+            "Turn it on",
+            Fix::StartAtLogin,
+        )),
+        (false, false) => out.push(line(
+            1,
+            "Does not start at login".into(),
+            "The lights come on only when you open Shimmer RGB.",
+            "Turn it on",
+            Fix::StartAtLogin,
+        )),
+    }
+    for (n, (name, on, held, untested)) in i.devices.iter().enumerate() {
+        if *held {
+            out.push(line(
+                1,
+                format!("{name} is held back"),
+                "It starts off until you accept its risk on the Devices page.",
+                "Open the device",
+                Fix::OpenDevice(n),
+            ));
+        } else if *on && *untested {
+            out.push(line(
+                1,
+                format!("{name} needs testing"),
+                "Tell us if every LED lit the right colour.",
+                "Open the device",
+                Fix::OpenDevice(n),
+            ));
+        }
+    }
+    let lit = i.devices.iter().filter(|d| d.1 && !d.2).count();
+    if lit > 0 {
+        let off = i.devices.len() - lit;
+        out.push(line(
+            2,
+            format!("{lit} device{} lit", if lit == 1 { "" } else { "s" }),
+            &if off == 0 {
+                "Every device found is on.".to_string()
+            } else {
+                format!("{off} turned off or held back.")
+            },
+            "",
+            Fix::None,
+        ));
+    }
+    if i.rising {
+        out.push(line(
+            1,
+            "Memory is growing".into(),
+            "The background program's memory rose over the last hour.",
+            "Open Performance",
+            Fix::OpenPerformance,
+        ));
+    }
+    out.sort_by_key(|c| c.level);
+    out
+}
+
 /// The window's background light: the average colour of the canvas's left, middle and right
 /// thirds.
 pub fn glow_colours(canvas: &Canvas) -> [slint::Color; 3] {
@@ -1313,6 +1453,36 @@ pub fn colour_text(ui: &MainWindow) {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn setup_check_puts_what_to_fix_first_and_counts_lit_devices() {
+        use super::{CheckInput, Fix, setup_checks};
+        let c = setup_checks(&CheckInput {
+            conflict: "OpenRGB".into(),
+            ram_lighting: true,
+            devices: vec![
+                ("Strip".into(), true, false, false),
+                ("Keyboard".into(), true, false, true),
+                ("Stick".into(), false, true, false),
+            ],
+            ..CheckInput::default()
+        });
+        let levels: Vec<u8> = c.iter().map(|c| c.level).collect();
+        assert_eq!(levels, [0, 0, 0, 1, 1, 2], "{c:#?}");
+        assert_eq!(c[0].title, "OpenRGB is running");
+        assert_eq!(
+            c[2].fix,
+            Fix::StartAtLogin,
+            "RAM lighting without Start at login is to fix"
+        );
+        assert_eq!(
+            c[3].fix,
+            Fix::OpenDevice(1),
+            "the untested keyboard that is on"
+        );
+        assert_eq!(c[4].fix, Fix::OpenDevice(2), "the held back stick");
+        assert_eq!(c[5].title, "2 devices lit");
+    }
     #[test]
     fn hex_codes_round_trip_and_bad_ones_keep_the_colour() {
         let old = slint::Color::from_rgb_u8(1, 2, 3);

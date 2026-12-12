@@ -591,6 +591,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             (1, "effects-screen"),
             (2, "layout-inches"),
             (6, "inputs"),
+            (9, "setup"),
             (7, "settings-performance"),
             (7, "settings-updates"),
             (2, "led-editor-picked"),
@@ -648,6 +649,34 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 let pump = items.iter().position(|i| i.name == "Pump").unwrap();
                 ui.global::<LayoutState>().set_selected(pump as i32);
                 ui.global::<LayoutState>().set_led(8);
+            }
+            if name == "setup" {
+                let checks = views::setup_checks(&views::CheckInput {
+                    conflict: "Armoury Crate".into(),
+                    start_at_login: true,
+                    ram_lighting: true,
+                    pawnio: true,
+                    devices: vec![
+                        ("Desk strip".into(), true, false, false),
+                        ("Razer BlackWidow 2019".into(), true, false, true),
+                        ("G.Skill Trident Z5 RGB, stick 1".into(), false, true, false),
+                        ("Desk keyboard".into(), true, false, false),
+                    ],
+                    ..Default::default()
+                });
+                let g = ui.global::<SetupState>();
+                g.set_count(checks.iter().filter(|c| c.level < 2).count() as i32);
+                g.set_checks(ModelRc::new(VecModel::from(
+                    checks
+                        .iter()
+                        .map(|c| CheckLine {
+                            level: i32::from(c.level),
+                            title: c.title.as_str().into(),
+                            detail: c.detail.as_str().into(),
+                            action: c.action.into(),
+                        })
+                        .collect::<Vec<_>>(),
+                )));
             }
             ui.set_page(page);
             // the first-run steps (the second with an app to close, the third after the scan) and the close note
