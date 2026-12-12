@@ -284,6 +284,12 @@ export component MainWindow inherits Window {
                     visible: root.page == 0;
                     devices-found: root.devices-found;
                     headers: root.headers;
+                    schedule-on: ScheduleState.on;
+                    rules-paused: AutomaticState.paused;
+                    off-with-display: root.off-with-display;
+                    set-schedule-on(on) => { ScheduleState.set-on(on); }
+                    set-rules-paused(p) => { AutomaticState.set-paused(p); }
+                    set-off-with-display(on) => { settings.set-off-with-display(on); }
                     go(page) => { root.page = page; }
                     open-device(i) => {
                         devices.selected = 10 + i;

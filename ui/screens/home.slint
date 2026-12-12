@@ -1,7 +1,7 @@
 // Home page: what is showing now with a live preview beside the scenes to switch to, the
 // background program's resources, and a tile for each device with its state. Problems show in
 // the window's notice line.
-import { Slider, Button, ScrollView } from "../components/glass.slint";
+import { Slider, Button, ScrollView, Switch } from "../components/glass.slint";
 import { Theme } from "../theme/steel.slint";
 import { Card, Chip, Performance, Tips } from "../components/basics.slint";
 import { HeaderView } from "devices.slint";
@@ -54,7 +54,10 @@ component DeviceTile inherits Rectangle {
         : root.h.untested ? "Needs testing: not yet confirmed on this device."
         : "";
     height: 40px;
-    border-radius: 8px;
+    border-radius: 13px;
+    drop-shadow-color: Theme.shadow;
+    drop-shadow-blur: 10px;
+    drop-shadow-offset-y: 3px;
     background: touch.has-hover ? Theme.glass-hover : Theme.glass;
     accessible-role: button;
     accessible-label: root.h.name + (root.lit ? ", on" : root.h.on ? ", held back" : ", off") + (root.warning == "" ? "" : ", " + root.warning);
@@ -101,11 +104,37 @@ component DeviceTile inherits Rectangle {
     }
 }
 
+// A switch in the Quick switches card: its name and what it does, the switch at the right.
+component Quick inherits HorizontalLayout {
+    in property <string> text;
+    in property <string> detail;
+    in property <bool> checked;
+    callback toggled(bool);
+    spacing: 10px;
+    VerticalLayout {
+        alignment: center;
+        horizontal-stretch: 1;
+        Text { text: root.text; color: Theme.text-high; font-size: 13px; overflow: elide; }
+        Text { text: root.detail; color: Theme.text-low; font-size: 12px; overflow: elide; }
+    }
+    Switch {
+        checked: root.checked;
+        toggled => { root.toggled(self.checked); }
+    }
+}
+
 export component HomePage inherits Rectangle {
     // an output is turned on
     in property <bool> devices-found;
     // every device, in the Devices list's order
     in property <[HeaderView]> headers;
+    // the quick switches: the schedule's and the Automatic page's own, and Settings' display one
+    in property <bool> schedule-on;
+    in property <bool> rules-paused;
+    in property <bool> off-with-display;
+    callback set-schedule-on(bool);
+    callback set-rules-paused(bool);
+    callback set-off-with-display(bool);
     // go to another page (indexes as in the navigation), or to a device on the Devices page
     callback go(int);
     callback open-device(int);
@@ -115,195 +144,205 @@ export component HomePage inherits Rectangle {
     property <length> tile-gap: 10px;
     property <int> tile-rows: Math.ceil(root.headers.length / 3);
 
-    VerticalLayout {
-        // ── Top bar ──────────────────────────────────────────────
-        Rectangle {
-            height: 56px;
-            HorizontalLayout {
-                padding-left: 24px;
-                padding-right: 20px;
-                spacing: 14px;
-                Text { text: "Home"; color: Theme.text-high; font-size: 24px; font-weight: 600; vertical-alignment: center; }
-                Rectangle { }
-                Text { text: "Brightness"; color: Theme.text-mid; font-size: 13px; vertical-alignment: center; }
-                bright := Slider {
-                    width: 160px;
-                    minimum: 0;
-                    maximum: 100;
-                    value: HomeState.brightness;
-                    changed(v) => { HomeState.set-brightness(v); }
-                }
-                Text { text: Math.round(bright.value) + "%"; width: 40px; color: Theme.text-high; font-size: 13px; vertical-alignment: center; font-family: "Cascadia Mono"; }
-                VerticalLayout {
-                    alignment: center;
-                    Button { text: "Lights off"; clicked => { HomeState.lights-off(); } }
-                }
-            }
-        }
-        Rectangle { height: 1px; background: Theme.well-edge; }
+    HorizontalLayout {
+        padding: 24px;
+        padding-top: 22px;
+        spacing: 18px;
 
-        // ── Cards ────────────────────────────────────────────────
-        // each card as tall as its content; what is left stays under them
-        GridLayout {
-            padding: 24px;
-            spacing: 20px;
-            vertical-stretch: 0;
-            Row {
-                // what shows now, at the canvas's own shape, and the scenes beside it
-                Card {
-                    colspan: 2;
-                    horizontal-stretch: 2;
-                    min-width: 560px;
-                    VerticalLayout {
-                        padding: 18px;
-                        spacing: 12px;
-                        HorizontalLayout {
-                            spacing: 12px;
-                            VerticalLayout {
-                                spacing: 2px;
-                                horizontal-stretch: 1;
-                                Text { text: "Now: " + HomeState.now; color: Theme.text-high; font-size: 17px; font-weight: 600; overflow: elide; }
-                                Text { text: HomeState.now-detail; color: Theme.text-mid; font-size: 13px; overflow: elide; }
-                            }
-                            Link { text: "Open layout"; clicked => { root.go(2); } }
-                        }
-                        HorizontalLayout {
-                            spacing: 18px;
-                            Rectangle {
-                                // 640 x 400 mm
-                                width: 288px;
-                                height: 180px;
-                                border-radius: 8px;
-                                background: Theme.window;
-                                clip: true;
-                                if LayoutState.previewing: Image {
-                                    width: parent.width;
-                                    height: parent.height;
-                                    source: LayoutState.preview;
-                                    image-fit: fill;
-                                }
-                                if !LayoutState.previewing: Text {
-                                    text: root.devices-found ? "No effect or scene is running: each device shows its colours from the Devices page." : "No device is turned on yet: turn one on on the Devices page.";
-                                    color: Theme.text-low;
-                                    font-size: 13px;
-                                    wrap: word-wrap;
-                                    horizontal-alignment: center;
-                                    width: parent.width - 40px;
-                                }
-                            }
-                            VerticalLayout {
-                                spacing: 8px;
-                                horizontal-stretch: 1;
-                                Text { text: "Scenes"; color: Theme.text-mid; font-size: 12px; }
-                                scenes := ScrollView {
-                                    vertical-stretch: 1;
-                                    VerticalLayout {
-                                        width: scenes.visible-width;
-                                        spacing: 8px;
-                                        alignment: start;
-                                        for scene[i] in SceneState.scenes: HorizontalLayout {
-                                            alignment: start;
-                                            Chip {
-                                                text: scene.name;
-                                                active: scene.name == SceneState.running;
-                                                clicked => {
-                                                    if self.active { SceneState.stop(); } else { SceneState.run(i); }
-                                                }
-                                            }
-                                        }
-                                        HorizontalLayout {
-                                            alignment: start;
-                                            Chip {
-                                                text: "+ New scene";
-                                                playable: false;
-                                                clicked => { SceneState.add(); SceneState.selected = SceneState.scenes.length - 1; root.go(3); }
-                                            }
-                                        }
-                                    }
-                                }
-                                Text {
-                                    text: SceneState.running != "" ? "Click the running scene to stop it." : SceneState.scenes.length == 0 ? "No scenes yet: make one with New scene." : "Click a scene to run it.";
-                                    color: Theme.text-low;
-                                    font-size: 12px;
-                                    wrap: word-wrap;
-                                }
-                            }
+        // ── What shows now, the canvas and the devices ───────────
+        VerticalLayout {
+            spacing: 16px;
+            horizontal-stretch: 1;
+            min-width: 560px;
+            HorizontalLayout {
+                spacing: 16px;
+                VerticalLayout {
+                    spacing: 2px;
+                    horizontal-stretch: 1;
+                    Text { text: HomeState.now-detail; color: Theme.text-low; font-size: 13px; overflow: elide; }
+                    Text { text: HomeState.now; color: Theme.text-high; font-size: 40px; font-weight: 300; overflow: elide; }
+                }
+            }
+            // the scenes to switch to; a long list scrolls sideways
+            scenes := ScrollView {
+                height: 40px;
+                content-width: chips.preferred-width;
+                content-height: self.visible-height;
+                chips := HorizontalLayout {
+                    spacing: 8px;
+                    padding-top: 2px;
+                    padding-bottom: 6px;
+                    alignment: start;
+                    for scene[i] in SceneState.scenes: Chip {
+                        text: scene.name;
+                        active: scene.name == SceneState.running;
+                        clicked => {
+                            if self.active { SceneState.stop(); } else { SceneState.run(i); }
                         }
                     }
-                }
-                // the background program's use, its memory over the last hour filling the rest
-                Card {
-                    min-width: 260px;
-                    horizontal-stretch: 1;
-                    VerticalLayout {
-                        padding: 18px;
-                        spacing: 12px;
-                        Text { text: "Resources"; color: Theme.text-high; font-size: 17px; font-weight: 600; }
-                        GridLayout {
-                            spacing: 12px;
-                            Row {
-                                Stat { label: "Memory"; value: HomeState.memory == "" ? "..." : HomeState.memory; }
-                                Stat { label: "CPU"; value: HomeState.cpu == "" ? "..." : HomeState.cpu; }
-                            }
-                            Row {
-                                Stat { label: "Growth over the last hour"; value: HomeState.growth; warn: HomeState.rising && Performance.warn-growth; }
-                                Stat { label: "Frame rate"; value: HomeState.fps == "" ? "..." : HomeState.fps; }
-                            }
-                        }
-                        graph := Rectangle {
-                            min-height: 40px;
-                            vertical-stretch: 1;
-                            border-radius: 6px;
-                            background: Theme.glass;
-                            HorizontalLayout {
-                                padding: 8px;
-                                spacing: 1px;
-                                alignment: end;
-                                for v in HomeState.history: Rectangle {
-                                    width: 3px;
-                                    Rectangle {
-                                        y: parent.height - self.height;
-                                        height: 2px + v * (parent.height - 2px);
-                                        background: HomeState.rising && Performance.warn-growth ? Theme.attention : Theme.accent;
-                                    }
-                                }
-                            }
-                        }
-                        Text { text: "Memory over the last hour, background program only"; color: Theme.text-mid; font-size: 12px; overflow: elide; }
+                    Chip {
+                        text: "+ New scene";
+                        playable: false;
+                        clicked => { SceneState.add(); SceneState.selected = SceneState.scenes.length - 1; root.go(3); }
                     }
                 }
             }
-            Row {
-                Card {
-                    colspan: 3;
-                    VerticalLayout {
-                        padding: 18px;
-                        spacing: 12px;
-                        alignment: start;
-                        HorizontalLayout {
-                            Text { text: "Devices"; color: Theme.text-high; font-size: 17px; font-weight: 600; horizontal-stretch: 1; }
-                            Link { text: "All devices"; clicked => { root.go(5); } }
+            // the canvas, playing what the lights show
+            Card {
+                vertical-stretch: 1;
+                min-height: 260px;
+                VerticalLayout {
+                    padding: 16px;
+                    spacing: 10px;
+                    HorizontalLayout {
+                        spacing: 10px;
+                        Text { text: "Canvas"; color: Theme.text-high; font-size: 15px; font-weight: 500; vertical-alignment: center; }
+                        Text {
+                            text: SceneState.running != "" ? "Click the running scene above to stop it." : SceneState.scenes.length == 0 ? "No scenes yet: make one with New scene." : "Click a scene above to run it.";
+                            color: Theme.text-low;
+                            font-size: 12px;
+                            vertical-alignment: center;
+                            horizontal-stretch: 1;
+                            overflow: elide;
                         }
-                        if root.headers.length == 0: Text {
-                            text: "No devices yet: the Devices page finds them.";
-                            color: Theme.text-mid;
+                        Link { text: "Open layout"; clicked => { root.go(2); } }
+                    }
+                    Rectangle {
+                        vertical-stretch: 1;
+                        border-radius: 12px;
+                        background: Theme.well;
+                        clip: true;
+                        if LayoutState.previewing: Image {
+                            // 640 x 400 mm, at the canvas's own shape
+                            width: Math.min(parent.width, parent.height * 1.6);
+                            height: self.width / 1.6;
+                            source: LayoutState.preview;
+                            image-fit: fill;
+                        }
+                        if !LayoutState.previewing: Text {
+                            text: root.devices-found ? "No effect or scene is running: each device shows its colours from the Devices page." : "No device is turned on yet: turn one on on the Devices page.";
+                            color: Theme.text-low;
                             font-size: 13px;
-                        }
-                        tiles := Rectangle {
-                            height: Math.max(0, root.tile-rows * (40px + root.tile-gap) - root.tile-gap);
-                            for h[i] in root.headers: DeviceTile {
-                                property <length> w: (tiles.width - 2 * root.tile-gap) / 3;
-                                x: Math.mod(i, 3) * (self.w + root.tile-gap);
-                                y: Math.floor(i / 3) * (40px + root.tile-gap);
-                                width: self.w;
-                                h: h;
-                                clicked => { root.open-device(i); }
-                            }
+                            wrap: word-wrap;
+                            horizontal-alignment: center;
+                            width: parent.width - 40px;
                         }
                     }
+                }
+            }
+            HorizontalLayout {
+                Text { text: "Devices"; color: Theme.text-high; font-size: 15px; font-weight: 500; horizontal-stretch: 1; }
+                Link { text: "All devices"; clicked => { root.go(5); } }
+            }
+            if root.headers.length == 0: Text {
+                text: "No devices yet: the Devices page finds them.";
+                color: Theme.text-mid;
+                font-size: 13px;
+            }
+            tiles := Rectangle {
+                height: Math.max(0, root.tile-rows * (40px + root.tile-gap) - root.tile-gap);
+                for h[i] in root.headers: DeviceTile {
+                    property <length> w: (tiles.width - 2 * root.tile-gap) / 3;
+                    x: Math.mod(i, 3) * (self.w + root.tile-gap);
+                    y: Math.floor(i / 3) * (40px + root.tile-gap);
+                    width: self.w;
+                    h: h;
+                    clicked => { root.open-device(i); }
                 }
             }
         }
-        Rectangle { }
+
+        // ── Brightness, quick switches and resources ─────────────
+        VerticalLayout {
+            width: 290px;
+            spacing: 16px;
+            Card {
+                vertical-stretch: 0;
+                VerticalLayout {
+                    padding: 16px;
+                    spacing: 10px;
+                    HorizontalLayout {
+                        Text { text: "Brightness"; color: Theme.text-high; font-size: 15px; font-weight: 500; vertical-alignment: center; horizontal-stretch: 1; }
+                        Text { text: Math.round(bright.value) + "%"; color: Theme.text-high; font-size: 24px; font-weight: 300; }
+                    }
+                    bright := Slider {
+                        minimum: 0;
+                        maximum: 100;
+                        value: HomeState.brightness;
+                        changed(v) => { HomeState.set-brightness(v); }
+                    }
+                    HorizontalLayout {
+                        alignment: end;
+                        Button { text: "Lights off"; clicked => { HomeState.lights-off(); } }
+                    }
+                }
+            }
+            Card {
+                vertical-stretch: 0;
+                VerticalLayout {
+                    padding: 16px;
+                    spacing: 12px;
+                    Text { text: "Quick switches"; color: Theme.text-high; font-size: 15px; font-weight: 500; }
+                    Quick {
+                        text: "Follow the schedule";
+                        detail: "Periods on the Schedule page";
+                        checked: root.schedule-on;
+                        toggled(on) => { root.set-schedule-on(on); }
+                    }
+                    Quick {
+                        text: "Automatic rules";
+                        detail: "Rules on the Automatic page";
+                        checked: !root.rules-paused;
+                        toggled(on) => { root.set-rules-paused(!on); }
+                    }
+                    Quick {
+                        text: "Lights off with the display";
+                        detail: "Dark while Windows turns it off";
+                        checked: root.off-with-display;
+                        toggled(on) => { root.set-off-with-display(on); }
+                    }
+                }
+            }
+            // the background program's use, its memory over the last hour below
+            if Performance.show-resources: Card {
+                vertical-stretch: 0;
+                VerticalLayout {
+                    padding: 16px;
+                    spacing: 10px;
+                    Text { text: "Resources"; color: Theme.text-high; font-size: 15px; font-weight: 500; }
+                    GridLayout {
+                        spacing: 10px;
+                        Row {
+                            Stat { label: "Memory"; value: HomeState.memory == "" ? "..." : HomeState.memory; }
+                            Stat { label: "CPU"; value: HomeState.cpu == "" ? "..." : HomeState.cpu; }
+                        }
+                        Row {
+                            Stat { label: "Last hour"; value: HomeState.growth; warn: HomeState.rising && Performance.warn-growth; }
+                            Stat { label: "Frame rate"; value: HomeState.fps == "" ? "..." : HomeState.fps; }
+                        }
+                    }
+                    Rectangle {
+                        height: 44px;
+                        border-radius: 8px;
+                        background: Theme.well;
+                        HorizontalLayout {
+                            padding: 6px;
+                            spacing: 1px;
+                            alignment: end;
+                            for v in HomeState.history: Rectangle {
+                                width: 3px;
+                                Rectangle {
+                                    y: parent.height - self.height;
+                                    height: 2px + v * (parent.height - 2px);
+                                    background: HomeState.rising && Performance.warn-growth ? Theme.attention : Theme.accent-text;
+                                }
+                            }
+                        }
+                    }
+                    Text { text: "Memory over the last hour, background program only"; color: Theme.text-low; font-size: 12px; overflow: elide; }
+                }
+            }
+            Rectangle { }
+        }
     }
 }
