@@ -7,7 +7,7 @@
 //! own lighting when its timeout runs out (`docs/hardware/wled.md`).
 
 use super::Follow;
-use super::{BLINK, BLINK_STEPS, FRAMES, IDENTIFY, TEST, frame_gap};
+use super::{BLINK, BLINK_STEPS, FRAMES, TEST, frame_gap, identify};
 use super::{lamps, openrgb, usb};
 use shimmer_api::{Command, Event};
 use shimmer_canvas::{Canvas, Samples};
@@ -186,7 +186,11 @@ impl Light {
                 ended = Some([u16::from(self.number), leds.start as u16, leds.len() as u16]);
                 self.blink = None;
             } else {
-                self.out[leds].fill(if *steps % 2 == 1 { IDENTIFY } else { [0; 3] });
+                if *steps % 2 == 1 {
+                    identify(&mut self.out[leds]);
+                } else {
+                    self.out[leds].fill([0; 3]);
+                }
             }
         }
         if let Some((leds, until)) = &self.test {
@@ -195,7 +199,7 @@ impl Light {
             } else {
                 let n = self.out.len();
                 self.out.fill([0; 3]);
-                self.out[leds.start.min(n)..leds.end.min(n)].fill(IDENTIFY);
+                identify(&mut self.out[leds.start.min(n)..leds.end.min(n)]);
             }
         }
         let dim = u32::from(brightness.min(100)) * u32::from(master.min(100));
@@ -781,7 +785,7 @@ mod tests {
         l.blink = Some((0..1, 2, now));
         l.follows = None;
         l.draw(0.0, 100, &mut canvas, now);
-        assert_eq!(l.out[0], IDENTIFY);
+        assert_eq!(l.out[0], [48, 48, 48], "one LED: white");
         assert_eq!(
             l.draw(0.0, 100, &mut canvas, now + BLINK),
             Some([4, 0, 1]),

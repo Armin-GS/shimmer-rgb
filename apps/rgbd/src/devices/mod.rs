@@ -17,8 +17,17 @@ use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, TryRecvError};
 use std::time::{Duration, Instant};
 
-/// LEDs lit by Identify and the LED finder show this colour.
-const IDENTIFY: [u8; 3] = [48, 48, 48];
+/// LEDs lit by Identify and the LED finder: the first white, the last red and the rest blue, so
+/// both ends of the strip show and which way it runs.
+fn identify(leds: &mut [[u8; 3]]) {
+    leds.fill([0, 0, 48]);
+    if let Some(last) = leds.last_mut() {
+        *last = [48, 0, 0];
+    }
+    if let Some(first) = leds.first_mut() {
+        *first = [48, 48, 48];
+    }
+}
 /// Identify: on and off every half second, eight times (8 s).
 const BLINK: Duration = Duration::from_millis(500);
 const BLINK_STEPS: u8 = 16;
@@ -246,6 +255,16 @@ fn listen(layers: &[shimmer_scenes::Layer]) {
 mod tests {
     use super::*;
     use std::sync::mpsc;
+
+    #[test]
+    fn identify_lights_the_first_led_white_and_the_last_red() {
+        let mut leds = [[9; 3]; 4];
+        super::identify(&mut leds);
+        assert_eq!(leds, [[48, 48, 48], [0, 0, 48], [0, 0, 48], [48, 0, 0]]);
+        let mut one = [[9; 3]; 1];
+        super::identify(&mut one);
+        assert_eq!(one, [[48, 48, 48]], "a single LED shows the start");
+    }
 
     #[test]
     fn meters_count_per_device_and_start_again_when_taken() {
