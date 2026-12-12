@@ -1844,6 +1844,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             {
                 let mut s = setup.borrow_mut();
                 (s.layout, s.layouts) = (next.layout.clone(), next.layouts.clone());
+                s.backup = next.backup.clone();
             }
             RESTORING.set(true);
             for n in next.numbers() {
@@ -1894,6 +1895,17 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 }
             });
         }
+    });
+    let c = change_layouts.clone();
+    ui.global::<LayoutState>().on_auto_arrange(move || {
+        c(&|s| {
+            s.back_up_layout(backup_label(s, "Auto-arrange"));
+            s.auto_arrange()
+        });
+    });
+    let c = change_layouts.clone();
+    ui.global::<LayoutState>().on_restore_backup(move |i| {
+        c(&|s| s.restore_backup(i.max(0) as usize, backup_label(s, "a restore")));
     });
     ui.global::<LayoutState>().on_delete_layout(move || {
         change_layouts(&|s| s.delete_layout());
@@ -2684,6 +2696,8 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             shimmer_config::save(&before, &current())?;
             {
                 let mut s = s.borrow_mut();
+                let label = backup_label(&s, "an import");
+                s.back_up_layout(label);
                 (s.layout, s.layouts) = (backup.setup.layout.clone(), backup.setup.layouts.clone());
             }
             // network devices as in the backup, then every component through the edit

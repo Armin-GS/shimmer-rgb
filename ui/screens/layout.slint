@@ -66,6 +66,11 @@ export global LayoutState {
     callback new-layout();
     callback rename-layout(string);
     callback delete-layout();
+    // the layout in use kept before Auto-arrange, an import or a restore replaced it, newest
+    // first; a restore puts one back
+    in property <[string]> backups;
+    callback auto-arrange();
+    callback restore-backup(int);
     // put an item on the canvas, at its centre
     callback place(int, int);
     // takes it off the canvas, back to the tray under it
@@ -304,6 +309,59 @@ export component LayoutPage inherits FocusScope {
                     confirmed => { LayoutState.delete-layout(); }
                 }
                 Rectangle { }
+                IconButton {
+                    label: "Auto-arrange: each device a row";
+                    commands: "M 2.5 2.5 L 6.5 2.5 L 6.5 6.5 L 2.5 6.5 Z M 9.5 2.5 L 13.5 2.5 L 13.5 6.5 L 9.5 6.5 Z M 2.5 9.5 L 6.5 9.5 L 6.5 13.5 L 2.5 13.5 Z M 9.5 9.5 L 13.5 9.5 L 13.5 13.5 L 9.5 13.5 Z";
+                    clicked => { LayoutState.auto-arrange(); }
+                }
+                backups := IconButton {
+                    label: "Backups: put the layout back as it was";
+                    enabled: LayoutState.backups.length > 0;
+                    commands: "M 2.5 8 C 2.5 4.96 4.96 2.5 8 2.5 C 11.04 2.5 13.5 4.96 13.5 8 C 13.5 11.04 11.04 13.5 8 13.5 C 6.2 13.5 4.6 12.65 3.6 11.3 M 2.5 4 L 2.5 8 L 6.5 8 M 8 5 L 8 8 L 10 9.5";
+                    clicked => { backup-menu.show(); }
+                }
+                backup-menu := PopupWindow {
+                    x: backups.x + backups.width - self.width;
+                    y: backups.y + backups.height + 4px;
+                    width: 320px;
+                    height: list.preferred-height;
+                    close-policy: close-on-click;
+                    Rectangle {
+                        border-radius: 12px;
+                        background: Theme.menu;
+                        border-width: 1px;
+                        border-color: Theme.edge;
+                        drop-shadow-color: Theme.shadow;
+                        drop-shadow-blur: 18px;
+                        drop-shadow-offset-y: 6px;
+                    }
+                    list := VerticalLayout {
+                        padding: 4px;
+                        Text {
+                            text: "Put the layout back as it was";
+                            color: Theme.text-low;
+                            font-size: 12px;
+                            height: 28px;
+                            vertical-alignment: center;
+                            x: 10px;
+                        }
+                        for name[i] in LayoutState.backups: Rectangle {
+                            height: 30px;
+                            border-radius: 8px;
+                            background: backup-touch.has-hover ? Theme.glass-hover : transparent;
+                            Text {
+                                x: 10px;
+                                width: parent.width - 20px;
+                                text: name;
+                                color: Theme.text-high;
+                                font-size: 13px;
+                                vertical-alignment: center;
+                                overflow: elide;
+                            }
+                            backup-touch := TouchArea { clicked => { LayoutState.restore-backup(i); } }
+                        }
+                    }
+                }
                 IconButton {
                     label: "Undo";
                     enabled: LayoutState.can-undo;

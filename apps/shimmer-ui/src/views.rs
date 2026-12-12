@@ -451,6 +451,20 @@ pub fn show_layout(ui: &MainWindow, setup: &mut Setup) {
             .collect::<Vec<slint::SharedString>>(),
     )));
     s.set_layout_index(at);
+    s.set_backups(ModelRc::new(VecModel::from(
+        setup
+            .backup
+            .iter()
+            .map(|b| b.name.as_str().into())
+            .collect::<Vec<slint::SharedString>>(),
+    )));
+}
+
+/// A layout backup's name: the layout and what replaced it when, as "Desk, before Auto-arrange
+/// at 14:05".
+pub fn backup_label(setup: &Setup, why: &str) -> String {
+    let (_, minute, _) = shimmer_platform::local_time();
+    format!("{}, before {why} at {}", setup.layout_name(), hhmm(minute))
 }
 
 /// The canvas as an image for the Layout page.

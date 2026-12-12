@@ -504,7 +504,14 @@ pub struct Setup {
     /// Every saved layout, the one in use as it was last stored (`store_layout`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub layouts: Vec<SavedLayout>,
+    /// The last `BACKUPS` layouts as they were before Auto-arrange, an import or a restore
+    /// replaced them, newest first, each named for the menu.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub backup: Vec<SavedLayout>,
 }
+
+/// How many layout backups are kept.
+pub const BACKUPS: usize = 10;
 
 /// One arrangement of the canvas: where each component sits.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -582,6 +589,13 @@ impl Setup {
         let Some(saved) = self.layouts.iter().find(|l| l.name == name).cloned() else {
             return false;
         };
+        self.apply_layout(&saved);
+        self.layout = saved.name;
+        true
+    }
+
+    /// Puts every component where `saved` has it (unplaced when it is not there).
+    fn apply_layout(&mut self, saved: &SavedLayout) {
         for h in &mut self.header {
             for i in 0..h.component.len() {
                 let name = &h.component[i].name;
@@ -597,8 +611,61 @@ impl Setup {
                 (c.place, c.spots, c.extra) = (p.place, p.spots, p.extra);
             }
         }
-        self.layout = saved.name;
+    }
+
+    /// Keeps the layout in use as the newest backup, named `label`; the oldest past `BACKUPS`
+    /// goes.
+    pub fn back_up_layout(&mut self, label: String) {
+        self.store_layout();
+        let mut saved = self
+            .layouts
+            .iter()
+            .find(|l| l.name == self.layout_name())
+            .cloned()
+            .unwrap_or_default();
+        saved.name = label;
+        self.backup.insert(0, saved);
+        self.backup.truncate(BACKUPS);
+    }
+
+    /// Puts the layout in use back as backup `i` has it, first keeping it as a backup named
+    /// `label`; false when there is no such backup.
+    pub fn restore_backup(&mut self, i: usize, label: String) -> bool {
+        let Some(saved) = self.backup.get(i).cloned() else {
+            return false;
+        };
+        self.back_up_layout(label);
+        self.apply_layout(&saved);
+        self.store_layout();
         true
+    }
+
+    /// Arranges the components on the canvas of each lit output: one output a row from top to
+    /// bottom, its components left to right, each centred in an equal share of the canvas; their
+    /// turn, size and LEDs stay. Returns whether there was one.
+    pub fn auto_arrange(&mut self) -> bool {
+        let rows: Vec<Vec<&mut Place>> = self
+            .header
+            .iter_mut()
+            .filter(|h| h.number >= FIRST_NETWORK && h.lit())
+            .map(|h| {
+                h.component
+                    .iter_mut()
+                    .filter(|c| !c.off_canvas)
+                    .filter_map(|c| c.place.as_mut())
+                    .collect::<Vec<_>>()
+            })
+            .filter(|r| !r.is_empty())
+            .collect();
+        let n = rows.len() as f32;
+        for (r, row) in rows.into_iter().enumerate() {
+            let m = row.len() as f32;
+            for (i, p) in row.into_iter().enumerate() {
+                p.x = 2.0 * Place::CENTRE.x * (i as f32 + 0.5) / m;
+                p.y = 2.0 * Place::CENTRE.y * (r as f32 + 0.5) / n;
+            }
+        }
+        n > 0.0
     }
 
     /// A new layout, a copy of the one in use, named "Layout 2" (or the next free number); it is
@@ -1494,6 +1561,38 @@ mod tests {
             ("Desk", vec!["Desk".to_string()])
         );
         assert_eq!(xs(&mut s), [None, Some(10.0), Some(20.0)]);
+    }
+
+    #[test]
+    fn auto_arrange_gives_each_output_a_row_and_backups_put_it_back() {
+        let mut s = Setup::default();
+        let part = |name: &str| Component {
+            name: name.into(),
+            leds: 8,
+            place: Some(Place::CENTRE),
+            ..Default::default()
+        };
+        let (a, b) = (FIRST_NETWORK, FIRST_NETWORK + 1);
+        s.header_mut(a).component = vec![part("Fan"), part("Strip")];
+        s.header_mut(b).component = vec![part("Pump")];
+        s.back_up_layout("before".into());
+        assert!(s.auto_arrange());
+        let at =
+            |s: &mut Setup, n: u8, i: usize| s.header_mut(n).component[i].place.map(|p| (p.x, p.y));
+        assert_eq!(at(&mut s, a, 0), Some((160.0, 100.0)));
+        assert_eq!(at(&mut s, a, 1), Some((480.0, 100.0)));
+        assert_eq!(at(&mut s, b, 0), Some((320.0, 300.0)));
+        assert!(s.restore_backup(0, "arranged".into()));
+        assert_eq!(at(&mut s, a, 1), Some((320.0, 200.0)), "back as it was");
+        assert_eq!(
+            s.backup[0].name, "arranged",
+            "the restore kept what it replaced"
+        );
+        for i in 0..20 {
+            s.back_up_layout(format!("{i}"));
+        }
+        assert_eq!((s.backup.len(), s.backup[0].name.as_str()), (BACKUPS, "19"));
+        assert!(!s.restore_backup(BACKUPS, String::new()));
     }
 
     #[test]
