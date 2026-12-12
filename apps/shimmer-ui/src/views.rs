@@ -525,6 +525,7 @@ pub fn show_rules(
 ) {
     let lightings = lighting_names(scenes);
     let g = ui.global::<AutomaticState>();
+    g.set_paused(s.rules_paused);
     let mut apps: Vec<String> =
         running.unwrap_or_else(|| g.get_apps().iter().map(|a| a.to_string()).collect());
     for r in &s.rule {
@@ -1346,6 +1347,7 @@ mod tests {
         let s = Schedule {
             on: true,
             hold_until_back: false,
+            rules_paused: false,
             period: vec![period],
             rule: vec![rule],
         };

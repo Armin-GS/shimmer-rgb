@@ -733,7 +733,7 @@ impl ScheduleRun {
         let on = s
             .rule
             .iter()
-            .position(|r| r.on && r.when.holds(&a.app, a.idle, a.locked));
+            .position(|r| !s.rules_paused && r.on && r.when.holds(&a.app, a.idle, a.locked));
         if on != self.rule.map(|(i, _)| i) {
             self.rule = on.map(|i| (i, now));
             if !s.hold_until_back {
@@ -749,7 +749,11 @@ impl ScheduleRun {
         self.rule = self.rule.and_then(|(i, at)| {
             old.rule
                 .get(i)
-                .and_then(|r| new.rule.iter().position(|n| n.on && n.when == r.when))
+                .and_then(|r| {
+                    new.rule
+                        .iter()
+                        .position(|n| !new.rules_paused && n.on && n.when == r.when)
+                })
                 .map(|j| (j, at))
         });
         self.period = if new.on {
@@ -829,11 +833,7 @@ impl ScheduleRun {
             && target
                 .zip(self.sent.as_ref())
                 .is_some_and(|(b, (_, v))| *v < b);
-        let wait = Duration::from_secs(if fading || s.rule.iter().any(|r| r.on) {
-            1
-        } else {
-            20
-        });
+        let wait = Duration::from_secs(if fading || s.rules_on() { 1 } else { 20 });
         self.preview.map_or(wait, |(_, until)| {
             wait.min(until.saturating_duration_since(now))
         })
@@ -890,7 +890,7 @@ fn run_schedule(
     let (mut run, mut state) = (ScheduleRun::default(), None);
     loop {
         let ((day, minute, second), now) = (shimmer_platform::local_time(), Instant::now());
-        let activity = if s.rule.iter().any(|r| r.on) {
+        let activity = if s.rules_on() {
             shimmer_platform::activity()
         } else {
             shimmer_platform::Activity::default()
@@ -1385,6 +1385,7 @@ mod tests {
         let mut s = Schedule {
             on: true,
             hold_until_back: false,
+            rules_paused: false,
             rule: Vec::new(),
             period: vec![p(600, 700, Lighting::Off), p(700, 800, Lighting::Own)],
         };
@@ -1447,6 +1448,7 @@ mod tests {
         let s = Schedule {
             on: true,
             hold_until_back: false,
+            rules_paused: false,
             rule: Vec::new(),
             period: vec![evening],
         };
@@ -1524,6 +1526,7 @@ mod tests {
         let s = Schedule {
             on: true,
             hold_until_back: false,
+            rules_paused: false,
             rule: vec![
                 rule(When::App("Game.exe".into()), Lighting::Off, 0),
                 rule(When::Idle(10), Lighting::Own, 10),
@@ -1590,6 +1593,17 @@ mod tests {
             Some(Some((Lighting::Own, 50))),
             "no app is in front while locked"
         );
+        let paused = Schedule {
+            rules_paused: true,
+            ..s.clone()
+        };
+        let mut run = ScheduleRun::default();
+        run.follow_rules(&paused, &at("Game.exe", 0), t);
+        assert_eq!(
+            (run.rule, run.wait(&paused, t)),
+            (None, Duration::from_secs(20)),
+            "paused rules never hold, and nothing looks every second"
+        );
     }
 
     #[test]
@@ -1617,6 +1631,7 @@ mod tests {
         let s = Schedule {
             on: true,
             hold_until_back: false,
+            rules_paused: false,
             period: vec![day],
             rule: vec![idle],
         };

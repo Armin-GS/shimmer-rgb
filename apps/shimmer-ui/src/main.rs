@@ -728,6 +728,8 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         }
     });
     let e = edit_schedule.clone();
+    auto.on_set_paused(move |p| e(&|s| s.rules_paused = p));
+    let e = edit_schedule.clone();
     auto.on_set_on(move |i, on| e(&|s| rule(s, i).into_iter().for_each(|r| r.on = on)));
     let e = edit_schedule.clone();
     auto.on_set_kind(move |i, kind| {

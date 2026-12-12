@@ -23,7 +23,7 @@ pub const EVENT_PIPE: &str = "shimmer-rgb-events";
 /// the daemon while it runs, whether a window is open or not.
 pub const CONTROL_PIPE: &str = "shimmer-rgb-control";
 /// Raised whenever a message changes shape.
-pub const API_VERSION: u32 = 53;
+pub const API_VERSION: u32 = 54;
 
 /// The Task Scheduler task that starts `rgbd` at logon with administrator rights; the UI starts
 /// it through the task too when it exists.

@@ -351,6 +351,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let schedule = shimmer_api::Schedule {
         on: true,
         hold_until_back: false,
+        rules_paused: false,
         rule: vec![
             shimmer_api::Rule {
                 on: true,

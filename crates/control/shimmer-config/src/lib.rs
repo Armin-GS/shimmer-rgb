@@ -1089,6 +1089,16 @@ pub struct Schedule {
     /// condition holds wins over the periods. They apply whether the periods are on or not.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub rule: Vec<Rule>,
+    /// The Automatic page's switch: while set no rule holds, and each keeps its own switch.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub rules_paused: bool,
+}
+
+impl Schedule {
+    /// Whether any rule can hold: the rules are not paused and one is on.
+    pub fn rules_on(&self) -> bool {
+        !self.rules_paused && self.rule.iter().any(|r| r.on)
+    }
 }
 
 /// Lighting shown while a condition holds.
@@ -1502,6 +1512,7 @@ mod tests {
         let s = Schedule {
             on: true,
             hold_until_back: false,
+            rules_paused: false,
             rule: Vec::new(),
             period: vec![
                 p("Focus", 540, 1080, weekdays),

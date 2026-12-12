@@ -35,6 +35,9 @@ export global AutomaticState {
     // program files of the apps with a window open now, for picking a rule's app
     in property <[string]> apps;
     in-out property <int> selected: -1;
+    // the page's switch: off pauses every rule, each keeping its own switch
+    in property <bool> paused;
+    callback set-paused(bool);
     callback add();
     callback delete(int);
     // rule, -1 up or 1 down
@@ -144,7 +147,13 @@ export component AutomaticPage inherits Rectangle {
             spacing: 10px;
             HorizontalLayout {
                 spacing: 12px;
-                Text { text: "Automatic"; color: Theme.text-high; font-size: 24px; font-weight: 600; vertical-alignment: center; horizontal-stretch: 1; }
+                Text { text: "Automatic"; color: Theme.text-high; font-size: 24px; font-weight: 600; vertical-alignment: center; }
+                CheckBox {
+                    text: "On";
+                    checked: !AutomaticState.paused;
+                    toggled => { AutomaticState.set-paused(!self.checked); }
+                }
+                Rectangle { horizontal-stretch: 1; }
                 Button {
                     text: "Add rule";
                     clicked => {
