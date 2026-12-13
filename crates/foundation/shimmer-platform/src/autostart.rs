@@ -49,9 +49,69 @@ pub fn run_login_task(name: &str) -> io::Result<()> {
     checked(schtasks(&["/Run", "/TN", name])?)
 }
 
-/// Runs `schtasks` with administrator rights (Windows asks the user once).
+/// Runs `schtasks` with administrator rights (Windows asks the user once); a failure carries
+/// what schtasks said, which comes back through a file this process made and holds, so it cannot
+/// be swapped for a link elsewhere.
 fn schtasks_elevated(args: &str) -> io::Result<()> {
-    crate::run_elevated(Path::new("schtasks.exe"), args)
+    use std::io::{Read, Seek};
+    use std::os::windows::fs::OpenOptionsExt;
+    use windows_sys::Win32::Storage::FileSystem::{FILE_SHARE_READ, FILE_SHARE_WRITE};
+    let path =
+        std::env::temp_dir().join(format!("shimmer-rgb-schtasks-{}.txt", std::process::id()));
+    let _ = std::fs::remove_file(&path);
+    let mut said = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create_new(true)
+        .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE)
+        .open(&path)?;
+    let cmd =
+        std::path::PathBuf::from(std::env::var_os("SystemRoot").unwrap_or("C:\\Windows".into()))
+            .join("System32\\cmd.exe");
+    let result = crate::run_elevated(
+        &cmd,
+        &format!(
+            "/d /c \"schtasks.exe {args} > \"{}\" 2>&1\"",
+            path.display()
+        ),
+    );
+    let mut text = Vec::new();
+    let _ = said.rewind().and_then(|_| said.read_to_end(&mut text));
+    drop(said);
+    let _ = std::fs::remove_file(&path);
+    let text = String::from_utf8_lossy(&text).trim().to_string();
+    result.map_err(|e| {
+        if text.is_empty() {
+            e
+        } else {
+            io::Error::other(text)
+        }
+    })
+}
+
+/// Writes `bytes` to the new file `path` and opens it again read only, sharing reading alone:
+/// Task Scheduler can read it, while nothing can change, rename or delete it until the handle
+/// closes. What it holds is checked against `bytes`, in case it was swapped in between.
+fn held_for_reading(path: &Path, bytes: &[u8]) -> io::Result<std::fs::File> {
+    use std::io::{Read, Write};
+    use std::os::windows::fs::OpenOptionsExt;
+    std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(path)?
+        .write_all(bytes)?;
+    let mut held = std::fs::OpenOptions::new()
+        .read(true)
+        .share_mode(windows_sys::Win32::Storage::FileSystem::FILE_SHARE_READ)
+        .open(path)?;
+    let mut back = Vec::new();
+    held.read_to_end(&mut back)?;
+    if back != bytes {
+        return Err(io::Error::other(
+            "The task file changed before Task Scheduler read it",
+        ));
+    }
+    Ok(held)
 }
 
 /// Creates (or replaces) the logon task `name` that starts `exe` with administrator rights, or
@@ -78,16 +138,7 @@ pub fn set_start_at_login(name: &str, exe: &Path, on: bool) -> io::Result<()> {
         .collect();
     let file = std::env::temp_dir().join(format!("shimmer-rgb-task-{}.xml", std::process::id()));
     let _ = std::fs::remove_file(&file);
-    // a new file, held open while the task is made so nothing can change or swap it (read only)
-    let mut held = {
-        use std::os::windows::fs::OpenOptionsExt;
-        std::fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .share_mode(windows_sys::Win32::Storage::FileSystem::FILE_SHARE_READ)
-            .open(&file)?
-    };
-    std::io::Write::write_all(&mut held, &bytes)?;
+    let held = held_for_reading(&file, &bytes)?;
     let result = schtasks_elevated(&format!(
         "/Create /TN \"{name}\" /XML \"{}\" /F",
         file.display()
@@ -129,6 +180,26 @@ fn task_xml(user: &str, exe: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_held_task_file_can_be_read_by_another_reader_but_not_changed() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let path =
+            std::env::temp_dir().join(format!("shimmer-held-test-{}.xml", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        let held = super::held_for_reading(&path, b"task").unwrap();
+        // a reader that shares reading only, as Task Scheduler opens it
+        let reader = std::fs::OpenOptions::new()
+            .read(true)
+            .share_mode(windows_sys::Win32::Storage::FileSystem::FILE_SHARE_READ)
+            .open(&path);
+        assert!(reader.is_ok());
+        drop(reader);
+        assert!(std::fs::OpenOptions::new().write(true).open(&path).is_err());
+        assert!(std::fs::remove_file(&path).is_err());
+        drop(held);
+        std::fs::remove_file(&path).unwrap();
+    }
+
     #[test]
     fn task_names_the_user_and_escapes_the_path() {
         let xml = super::task_xml(r"PC\Sam", r"C:\Tools & Apps\rgbd.exe");
