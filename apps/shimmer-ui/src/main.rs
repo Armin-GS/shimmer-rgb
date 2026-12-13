@@ -962,6 +962,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             g.set_boxes(Rc::new(VecModel::from(boxes)).into());
             g.set_pills(Rc::new(VecModel::from(pills)).into());
             mark_picked(&ui, &scene, &picked);
+            show_area_choices(&ui, setup.borrow().spaces_of(&scene.layout));
             let names = setup.borrow().layout_names();
             g.set_layout_index(
                 names
@@ -1246,6 +1247,19 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 }
             }
         }
+    });
+    let (e, setup_now) = (edit_scenes.clone(), setup.clone());
+    g.on_set_layer_space(move |i, j, id| {
+        let s = setup_now.borrow().clone();
+        e(true, true, &|all| {
+            if let Some(l) = all
+                .get_mut(i.max(0) as usize)
+                .and_then(|s| s.layer.get_mut(j.max(0) as usize))
+            {
+                l.space = u16::try_from(id).ok();
+            }
+            follow_spaces(all, &s);
+        });
     });
     let (e, weak) = (edit_scenes.clone(), ui.as_weak());
     g.on_set_area(move |i, j, on, x, y, w, h| {
@@ -1905,12 +1919,13 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     // Spaces of the layout in use: saved, their effects sent, and the scene layers on them
     // following their areas
     let edit_spaces: Rc<dyn Fn(&dyn Fn(&mut Setup))> = {
-        let (setup, path, a, weak, esc) = (
+        let (setup, path, a, weak, esc, show) = (
             setup.clone(),
             path.clone(),
             api.clone(),
             ui.as_weak(),
             edit_scenes.clone(),
+            show_canvas.clone(),
         );
         Rc::new(move |op| {
             let Some(ui) = weak.upgrade() else { return };
@@ -1932,6 +1947,8 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 esc(true, true, &|all| {
                     follow_spaces(all, &s);
                 });
+            } else {
+                show(false); // the Scenes page's area choices
             }
         })
     };

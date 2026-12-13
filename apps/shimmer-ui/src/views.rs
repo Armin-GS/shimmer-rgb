@@ -503,6 +503,32 @@ pub fn follow_spaces(scenes: &mut [Scene], setup: &Setup) -> bool {
     changed
 }
 
+/// The Scenes page's area choices for a scene on a layout with `spaces`: the names (whole canvas,
+/// each space, own box), the space id of each choice past the first, and by space id its choice.
+pub fn show_area_choices(ui: &MainWindow, spaces: &[shimmer_config::Space]) {
+    let g = ui.global::<SceneState>();
+    let names: Vec<slint::SharedString> = std::iter::once("Whole canvas".into())
+        .chain(spaces.iter().map(|s| s.name.as_str().into()))
+        .chain(std::iter::once("Own box".into()))
+        .collect();
+    let mut at = vec![
+        0;
+        spaces
+            .iter()
+            .map(|s| usize::from(s.id) + 1)
+            .max()
+            .unwrap_or(0)
+    ];
+    for (i, s) in spaces.iter().enumerate() {
+        at[usize::from(s.id)] = i as i32 + 1;
+    }
+    g.set_area_choices(ModelRc::new(VecModel::from(names)));
+    g.set_space_ids(ModelRc::new(VecModel::from(
+        spaces.iter().map(|s| i32::from(s.id)).collect::<Vec<_>>(),
+    )));
+    g.set_space_at(ModelRc::new(VecModel::from(at)));
+}
+
 /// A layout backup's name: the layout and what replaced it when, as "Desk, before Auto-arrange
 /// at 14:05".
 pub fn backup_label(setup: &Setup, why: &str) -> String {
@@ -848,6 +874,7 @@ pub fn layer_view(l: &Layer) -> LayerView {
         ay: l.area.map_or(0.0, |a| a[1]),
         aw: l.area.map_or(0.0, |a| a[2]),
         ah: l.area.map_or(0.0, |a| a[3]),
+        space: l.space.map_or(-1, i32::from),
         parts: ModelRc::new(VecModel::from(part_views(e))),
     }
 }
