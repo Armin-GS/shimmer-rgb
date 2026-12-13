@@ -280,7 +280,10 @@ fn show_setup(ui: &MainWindow, setup: &mut Setup, scene: &shimmer_api::Scene, ca
         .collect();
     let points: Vec<_> = board
         .iter()
-        .map(|&n| setup.header_mut(n).points(&[]))
+        .map(|&n| {
+            let placing = setup.placing("");
+            setup.header_mut(n).points(&placing)
+        })
         .collect();
     let dots = |items: &ModelRc<LayoutItem>, out: &[[u8; 3]; 96]| {
         views::colour_dots(items, |h, led| {
@@ -288,9 +291,11 @@ fn show_setup(ui: &MainWindow, setup: &mut Setup, scene: &shimmer_api::Scene, ca
             out.get(i * 32 + led).copied().filter(|_| led < 32)
         })
     };
-    let rainbow = views::on_canvas(
+    // the Layout page: every canvas on its tile; the Scenes page: `canvas`
+    let _ = canvas;
+    let rainbow = shimmer_scenes::on_tiles(
         &views::effect_layers(setup, shimmer_api::Kind::RainbowWave.defaults()),
-        canvas,
+        &setup.tiles_of(""),
     );
     let (picture, out) = paint(&rainbow, &points);
     let layout = ui.global::<LayoutState>();
@@ -594,7 +599,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             (6, "inputs"),
             (9, "setup"),
             (2, "layout-spaces"),
-            (2, "layout-arrange"),
             (7, "settings-performance"),
             (7, "settings-updates"),
             (2, "led-editor-picked"),
@@ -637,7 +641,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             show_scene(calm);
             // a Desk canvas beside the main one, with the desk keyboard and strip on it, shown
             // with its own effect; for this page alone
-            if name.starts_with("layout-spaces") || name == "layout-arrange" {
+            if name == "layout-spaces" {
                 let mut spaced = demo.clone();
                 let desk = spaced.add_space();
                 spaced.rename_space(desk, "Desk");
@@ -651,17 +655,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     }
                 }
                 // a long, low desk under the case
-                spaced.set_canvas_rect(desk, [-200.0, 460.0, 1100.0, 260.0], false);
+                spaced.set_canvas_rect(desk, [-120.0, 440.0, 880.0, 260.0], false);
                 spaced.store_layout();
                 show_setup(&ui, &mut spaced, &scenes.scene[0], desk);
                 ui.global::<LayoutState>().set_canvas(1);
                 ui.global::<LayoutState>().set_selected(-1);
-                ui.global::<LayoutState>()
-                    .set_arranging(name == "layout-arrange");
             } else if ui.global::<LayoutState>().get_canvases().row_count() > 1 {
                 show_setup(&ui, &mut demo, &scenes.scene[0], 0);
                 ui.global::<LayoutState>().set_canvas(0);
-                ui.global::<LayoutState>().set_arranging(false);
             }
             // the LED editor opens over the Layout page, on the pump
             let editing = name.starts_with("led-editor");

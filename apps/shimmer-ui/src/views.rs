@@ -455,17 +455,23 @@ pub fn show_layout(ui: &MainWindow, setup: &mut Setup) {
     s.set_layout_index(at);
     let canvases = setup.canvases_of("");
     let rects = setup.canvas_rects("");
+    let placing = setup.placing("");
     s.set_canvases(ModelRc::new(VecModel::from(
         canvases
             .iter()
             .zip(&rects)
-            .map(|((id, name), (_, [x, y, w, h]))| SpaceView {
+            .zip(&placing)
+            .map(|(((id, name), (_, [x, y, w, h])), p)| SpaceView {
                 id: i32::from(*id),
                 name: name.as_str().into(),
                 x: *x,
                 y: *y,
                 w: *w,
                 h: *h,
+                tx: p.tile[0].round() as i32,
+                ty: p.tile[1].round() as i32,
+                tw: p.tile[2].round() as i32,
+                th: p.tile[3].round() as i32,
                 effect: setup
                     .spaces()
                     .iter()

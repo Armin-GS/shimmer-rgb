@@ -797,6 +797,24 @@ impl Setup {
         }
     }
 
+    /// The canvas of the layout in use under a point given in mm from the top left of canvas
+    /// `space`, and the point in mm from that canvas's top left; off every canvas, `space` with
+    /// the point kept on it.
+    pub fn canvas_at(&self, space: u16, x: f32, y: f32) -> (u16, f32, f32) {
+        let rects = self.canvas_rects("");
+        let Some(&(_, own)) = rects.iter().find(|c| c.0 == space) else {
+            return (space, x, y);
+        };
+        let (wx, wy) = (own[0] + x, own[1] + y);
+        match rects
+            .iter()
+            .find(|(_, r)| wx >= r[0] && wx <= r[0] + r[2] && wy >= r[1] && wy <= r[1] + r[3])
+        {
+            Some(&(id, r)) => (id, wx - r[0], wy - r[1]),
+            None => (space, x.clamp(0.0, own[2]), y.clamp(0.0, own[3])),
+        }
+    }
+
     /// Where each canvas of saved layout `name` sits on the engine's canvas
     /// (`shimmer_scenes::tiles`).
     pub fn tiles_of(&self, name: &str) -> Vec<(u16, [f32; 4])> {
@@ -1933,6 +1951,11 @@ mod tests {
         // its left side dragged 100 mm right: the fan stays where it is beside the others
         s.set_canvas_rect(desk, [800.0, 0.0, 1180.0, 400.0], true);
         assert_eq!(s.header_mut(n).component[0].place.unwrap().x, 220.0);
+        // with the desk under the main canvas, a point below the main canvas is on the desk; one
+        // off every canvas stays on its own
+        s.set_canvas_rect(desk, [0.0, 500.0, 600.0, 400.0], false);
+        assert_eq!(s.canvas_at(0, 20.0, 520.0), (desk, 20.0, 20.0));
+        assert_eq!(s.canvas_at(0, -50.0, 450.0), (0, 0.0, 400.0));
         s.set_canvas_rect(desk, [800.0, 0.0, 10.0, 10.0], false);
         assert_eq!(s.canvas_size(desk), [MIN_CANVAS, MIN_CANVAS]);
         s.new_layout();

@@ -1500,18 +1500,16 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             } else {
                 Vec::new()
             };
-            // the canvas the page shows: the Layout and Scenes pages pick one, Home the main one
+            // the canvases a page shows: the Layout page every one on its tile (each canvas shows
+            // its part), the Scenes page the one it picks, Home the main one
             let layers = if tile.is_some() {
                 layers
+            } else if page == 2 {
+                shimmer_scenes::on_tiles(&layers, &setup_now.borrow().tiles_of(""))
             } else {
                 let shown = if page == 3 {
                     let g = ui.global::<SceneState>();
                     g.get_canvas_ids().row_data(g.get_canvas().max(0) as usize)
-                } else if page == 2 {
-                    let g = ui.global::<LayoutState>();
-                    g.get_canvases()
-                        .row_data(g.get_canvas().max(0) as usize)
-                        .map(|c| c.id)
                 } else {
                     None
                 };
@@ -2441,19 +2439,26 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             .is_some_and(|ui| ui.global::<LayoutState>().get_snap());
         let at =
             |v: f32, max: f32| (if snap { (v / 10.0).round() * 10.0 } else { v }).clamp(0.0, max);
-        let [w, h] = canvas_of(&s, n, j);
-        if let Some(old) = placed(&s, n, j) {
-            place(
-                &e,
-                n,
-                j,
-                Some(Place {
-                    x: at(x, w),
-                    y: at(y, h),
-                    ..old
-                }),
-            );
-        }
+        let Some(old) = placed(&s, n, j) else { return };
+        // dropped on another canvas: it moves there
+        let space = s
+            .borrow_mut()
+            .header_mut(header_number(n))
+            .component
+            .get(j.max(0) as usize)
+            .map_or(0, |c| c.space);
+        let (to, x, y) = s.borrow().canvas_at(space, x, y);
+        let [w, h] = s.borrow().canvas_size(to);
+        let p = Place {
+            x: at(x, w),
+            y: at(y, h),
+            ..old
+        };
+        e(n, false, &|cs| {
+            if let Some(c) = cs.get_mut(j.max(0) as usize) {
+                (c.place, c.space) = (Some(p), to);
+            }
+        });
     });
     let (e, s) = (edit.clone(), setup.clone());
     layout.on_set(move |n, j, x, y, rotation, sx, sy| {

@@ -83,7 +83,12 @@ export component Button inherits Rectangle {
             root.clicked();
         }
     }
+    // no size, so it takes keys (Tab, Space) without standing in front of the clicks
     focus := FocusScope {
+        x: 0;
+        y: 0;
+        width: 0px;
+        height: 0px;
         enabled: root.enabled;
         key-pressed(event) => {
             if event.text == " " || event.text == "\n" {
@@ -157,7 +162,12 @@ export component CheckBox inherits Rectangle {
             root.toggled();
         }
     }
+    // no size, so it takes keys (Tab, Space) without standing in front of the clicks
     focus := FocusScope {
+        x: 0;
+        y: 0;
+        width: 0px;
+        height: 0px;
         enabled: root.enabled;
         key-pressed(event) => {
             if event.text == " " {
@@ -235,7 +245,12 @@ export component Switch inherits Rectangle {
             root.toggled();
         }
     }
+    // no size, so it takes keys (Tab, Space) without standing in front of the clicks
     focus := FocusScope {
+        x: 0;
+        y: 0;
+        width: 0px;
+        height: 0px;
         enabled: root.enabled;
         key-pressed(event) => {
             if event.text == " " {
@@ -332,7 +347,12 @@ export component Slider inherits Rectangle {
             accept
         }
     }
+    // no size, so it takes keys (Tab, Space) without standing in front of the clicks
     focus := FocusScope {
+        x: 0;
+        y: 0;
+        width: 0px;
+        height: 0px;
         enabled: root.enabled;
         key-pressed(event) => {
             if event.text == Key.RightArrow || event.text == Key.UpArrow {
@@ -576,7 +596,12 @@ export component ComboBox inherits Rectangle {
             accept
         }
     }
+    // no size, so it takes keys (Tab, Space) without standing in front of the clicks
     focus := FocusScope {
+        x: 0;
+        y: 0;
+        width: 0px;
+        height: 0px;
         enabled: root.enabled;
         key-pressed(event) => {
             if event.text == Key.UpArrow { root.pick(root.current-index - 1); return accept; }

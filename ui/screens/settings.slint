@@ -48,7 +48,10 @@ component KeyField inherits Rectangle {
             keys-in.focus();
         }
     }
+    // no size, so the first click reaches the touch area
     keys-in := FocusScope {
+        width: 0px;
+        height: 0px;
         key-pressed(e) => {
             if !root.waiting { return reject; }
             if e.text == Key.Escape { Shortcuts.waiting = -1; return accept; }
