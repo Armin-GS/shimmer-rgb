@@ -1,6 +1,7 @@
 // Settings page: General, Safety (the limits this build always applies), Backup (one file out and
 // in), Performance (the background program's resources and the frame rate), Updates and About.
-import { Button, CheckBox, ComboBox, Slider } from "../components/glass.slint";
+import { Button, CheckBox, ComboBox, Slider, ScrollView } from "../components/glass.slint";
+import { SetupPage, SetupState } from "setup.slint";
 import { AboutSlint } from "std-widgets.slint";
 import { Theme } from "../theme/steel.slint";
 import { ListItem, Card, Units, Performance, TimedButton } from "../components/basics.slint";
@@ -112,7 +113,15 @@ component SettingRow inherits HorizontalLayout {
         Text { text: root.name; color: Theme.text-high; font-size: 14px; font-weight: 600; }
         if root.detail != "": Text { text: root.detail; color: Theme.text-mid; font-size: 13px; wrap: word-wrap; }
     }
-    @children
+    // the controls, side by side and centred on the row's height, whatever their own heights
+    VerticalLayout {
+        alignment: center;
+        HorizontalLayout {
+            spacing: 10px;
+            alignment: end;
+            @children
+        }
+    }
 }
 
 // A fixed value on the right of a row.
@@ -142,7 +151,6 @@ export component SettingsPage inherits Rectangle {
     // not report it, 2 off, 3 on
     in property <int> spd-protection;
     callback set-ene-memory(bool);
-    changed ene-memory => { ene.checked = self.ene-memory; }
     in property <bool> off-with-display;
     callback set-off-with-display(bool);
     // 0 keeps the lighting running, 1 quits
@@ -158,6 +166,8 @@ export component SettingsPage inherits Rectangle {
     changed start-at-login => { login.checked = self.start-at-login; }
     changed off-with-display => { display.checked = self.off-with-display; }
     in-out property <int> section: 0;
+    // the RAM lighting sheet: what it needs and how memory stays safe, before turning it on
+    in-out property <bool> ram-sheet;
 
     HorizontalLayout {
         // ── Sections ─────────────────────────────────────────────
@@ -167,14 +177,12 @@ export component SettingsPage inherits Rectangle {
                 padding: 14px;
                 spacing: 4px;
                 Text { text: "Settings"; color: Theme.text-high; font-size: 20px; font-weight: 600; }
-                ListItem { text: "General"; detail: "Start, look, units"; active: root.section == 0; clicked => { root.section = 0; } }
-                ListItem { text: "Safety"; detail: "Limits on every device"; active: root.section == 1; clicked => { root.section = 1; } }
-                ListItem { text: "Backup"; detail: "Export and import"; active: root.section == 3; clicked => { root.section = 3; } }
-                ListItem { text: "Performance"; detail: "Frame rate, resources"; active: root.section == 4; clicked => { root.section = 4; } }
-                ListItem { text: "Diagnostics"; detail: "Frames each device gets"; active: root.section == 7; clicked => { root.section = 7; } }
+                ListItem { text: "Setup check"; detail: SetupState.count > 0 ? SetupState.count + " to look at" : "Is this PC set up"; mark: SetupState.count > 0 ? "M 8 2 L 14.5 13.5 L 1.5 13.5 Z M 8 6.5 L 8 9.5 M 8 11.5 L 8 11.6" : ""; mark-label: SetupState.count + " to look at"; active: root.section == 8; clicked => { root.section = 8; } }
+                ListItem { text: "General"; detail: "Start, look, RAM lighting"; active: root.section == 0; clicked => { root.section = 0; } }
+                ListItem { text: "Performance"; detail: "Frame rate, resources, frames"; active: root.section == 4; clicked => { root.section = 4; } }
                 ListItem { text: "Shortcuts"; detail: "Keys that work anywhere"; active: root.section == 6; clicked => { root.section = 6; } }
-                ListItem { text: "Updates"; detail: UpdateState.available != "" ? "Version " + UpdateState.available + " is ready" : "New versions"; alert: UpdateState.available != "" ? "Version " + UpdateState.available + " is ready to install" : ""; active: root.section == 5; clicked => { root.section = 5; } }
-                ListItem { text: "About"; detail: "Version and licence"; active: root.section == 2; clicked => { root.section = 2; } }
+                ListItem { text: "Updates"; detail: UpdateState.available != "" ? "Version " + UpdateState.available + " is ready" : "Version " + root.version; alert: UpdateState.available != "" ? "Version " + UpdateState.available + " is ready to install" : ""; active: root.section == 5; clicked => { root.section = 5; } }
+                ListItem { text: "About"; detail: "Backup, limits, licence"; active: root.section == 2; clicked => { root.section = 2; } }
                 Rectangle { }
             }
         }
@@ -210,89 +218,23 @@ export component SettingsPage inherits Rectangle {
                     Line { }
                     SettingRow {
                         name: "RAM lighting";
-                        detail: "Corsair, Kingston Fury, G.Skill, TeamGroup, XPG and GeIL memory, through PawnIO, a signed driver Shimmer RGB installs when you turn this on. Needs Start at login.";
-                        ram := CheckBox {
-                            text: "On";
-                            checked: root.ram-lighting;
-                            toggled => { root.set-ram-lighting(self.checked); self.checked = root.ram-lighting; }
-                        }
-                    }
-                    // PawnIO missing: what it is, and its installer to run
-                    if PawnState.state > 0: HorizontalLayout {
-                        padding-left: 18px;
-                        padding-right: 18px;
-                        padding-bottom: 16px;
-                        spacing: 16px;
-                        Text {
-                            text: PawnState.state == 3 ? PawnState.note : PawnState.state == 2 ? "Installing PawnIO. Windows asks for permission first." : "RAM lighting needs PawnIO, a signed driver (pawnio.eu) that lets Shimmer RGB reach the memory bus. Shimmer RGB includes its installer; Windows asks for permission once, and RAM lighting turns on when it is done.";
-                            color: PawnState.state == 3 ? Theme.attention : Theme.text-mid;
-                            font-size: 13px;
-                            wrap: word-wrap;
-                            vertical-alignment: center;
-                            horizontal-stretch: 1;
-                        }
-                        VerticalLayout {
-                            alignment: center;
-                            Button {
-                                text: PawnState.state == 3 ? "Try again" : "Install PawnIO";
-                                primary: true;
-                                enabled: PawnState.state != 2;
-                                clicked => { PawnState.install(); }
-                            }
-                        }
-                    }
-                    // how to keep memory safe, before and while RAM lighting is on (docs/safety.md rule 5)
-                    VerticalLayout {
-                        padding-left: 18px;
-                        padding-right: 18px;
-                        padding-bottom: 16px;
-                        spacing: 4px;
-                        Text { text: "Keeping your memory safe"; color: Theme.text-high; font-size: 13px; font-weight: 600; }
-                        // the protection as the board reports it: a tick when on, a cross when off
+                        detail: (root.ram-lighting ? "On. " : "Off. ") + "Corsair, Kingston Fury, G.Skill, TeamGroup, XPG and GeIL memory, through the PawnIO driver.";
                         HorizontalLayout {
-                            spacing: 6px;
-                            if root.spd-protection < 2: Text { text: "•"; color: Theme.text-mid; font-size: 13px; }
-                            if root.spd-protection >= 2: VerticalLayout {
-                                padding-top: 2px;
-                                alignment: start;
-                                Path {
-                                    width: 13px;
-                                    height: 13px;
-                                    viewbox-width: 16;
-                                    viewbox-height: 16;
-                                    commands: root.spd-protection == 3 ? "M 2.5 8.5 L 6.5 12.5 L 13.5 3.5" : "M 3.5 3.5 L 12.5 12.5 M 12.5 3.5 L 3.5 12.5";
-                                    stroke: root.spd-protection == 3 ? Theme.verified : Theme.danger;
-                                    stroke-width: 2px;
-                                    accessible-role: text;
-                                    accessible-label: root.spd-protection == 3 ? "On" : "Off";
+                            spacing: 10px;
+                            alignment: end;
+                            Button { text: "Details"; clicked => { root.ram-sheet = true; } }
+                            VerticalLayout {
+                                alignment: center;
+                                ram := CheckBox {
+                                    text: "On";
+                                    checked: root.ram-lighting;
+                                    // turning it on goes through the sheet, with the safety notes first
+                                    toggled => {
+                                        if self.checked { root.ram-sheet = true; } else { root.set-ram-lighting(false); }
+                                        self.checked = root.ram-lighting;
+                                    }
                                 }
                             }
-                            Text {
-                                horizontal-stretch: 1;
-                                text: "In the BIOS, keep SPD write protection on where the board has it (often \"SPD Write Disable\" set to Enabled or True). It stops any program from changing the data the memory needs to start. Shimmer RGB never writes that data, so it works with the protection on." + (root.spd-protection == 3 ? " Your board reports it on." : root.spd-protection == 2 ? " Your board reports it off." : root.spd-protection == 1 ? " This board's memory bus does not report it, so check it in the BIOS." : " Shimmer RGB reads it on Intel boards once RAM lighting is on.");
-                                color: root.spd-protection == 3 ? Theme.verified : root.spd-protection == 2 ? Theme.danger : Theme.text-mid;
-                                font-size: 13px;
-                                wrap: word-wrap;
-                            }
-                        }
-                        Text {
-                            text: "• If other software needed the protection off, turn it back on afterwards.\n• Most reported failures happened at wake from sleep or with another program on the memory bus. Shimmer RGB looks for modules once per start, never after sleep, waits 10 s after a wake and takes the shared bus lock for every transfer.\n• While RAM lighting is on, stop memory or SMBus scanning in hardware monitors (HWiNFO, AIDA64) and other RGB tools.";
-                            color: Theme.text-mid;
-                            font-size: 13px;
-                            wrap: word-wrap;
-                        }
-                    }
-                    Line { }
-                    // Risky tier (docs/safety.md rule 13): detection itself moves these modules, so the
-                    // consent comes before the scan, for the whole family
-                    SettingRow {
-                        name: "G.Skill, TeamGroup, XPG and GeIL memory";
-                        detail: "Risk: memory with these controllers has failed to boot, or lost its SPD data, after lighting software moved or probed it, mostly on DDR5 and after sleep. Shimmer RGB moves each module once per start of the background program, never after sleep. Takes effect at the next start.";
-                        ene := CheckBox {
-                            text: "I understand";
-                            enabled: root.ram-lighting;
-                            checked: root.ene-memory;
-                            toggled => { root.set-ene-memory(self.checked); self.checked = root.ene-memory; }
                         }
                     }
                     Line { }
@@ -348,121 +290,81 @@ export component SettingsPage inherits Rectangle {
             }
         }
 
-        // ── Safety ───────────────────────────────────────────────
-        VerticalLayout {
-            visible: root.section == 1;
-            width: parent.width;
-            height: parent.height;
-            padding: 24px;
-            padding-left: 28px;
-            padding-right: 28px;
-            spacing: 14px;
-            alignment: start;
-            Text { text: "Safety"; color: Theme.text-high; font-size: 24px; font-weight: 600; }
-            Text { text: "These limits sit after every effect, so no effect or scene can go past them. In this version they are always on."; color: Theme.text-mid; font-size: 13px; wrap: word-wrap; }
-            Card {
-                VerticalLayout {
-                    SettingRow {
-                        name: "Reduce flashing";
-                        detail: "No LED changes fast enough to flash more than 3 times a second, whatever an effect draws. Recommended for photosensitive viewers.";
-                        Value { text: "Always on"; }
-                    }
-                    Line { }
-                    SettingRow {
-                        name: "ARGB header current";
-                        detail: "A header whose LEDs would draw more than 2.4 A is dimmed evenly (55 mA an LED at full white, fans on a splitter counted). Headers are commonly rated 3 A.";
-                        Value { text: "2.4 A at most"; }
-                    }
-                    Line { }
-                    SettingRow {
-                        name: "Device memory";
-                        detail: "Shimmer RGB sends temporary commands, so a device shows its own lighting again after a power cut. A device that can store its lighting has its own switch on the Devices page.";
-                        Value { text: "Off unless turned on"; }
-                    }
-                    Line { }
-                    SettingRow {
-                        name: "When Shimmer RGB quits or the PC sleeps";
-                        detail: "What the devices show while Shimmer RGB is not running.";
-                        Value { text: "Lights off"; }
-                    }
-                    Line { }
-                    SettingRow {
-                        name: "Other RGB apps";
-                        detail: "Shimmer RGB does not start while another lighting app runs, and leaves the motherboard alone while Windows Dynamic Lighting uses it.";
-                        Value { text: "Leave the device to it"; }
-                    }
-                }
-            }
-            Text { text: "Brightness over every device is on the Home page."; color: Theme.text-low; font-size: 13px; }
-        }
-
-        // ── Diagnostics ──────────────────────────────────────────
-        DiagnosticsSection {
-            visible: root.section == 7;
-            width: parent.width;
-            height: parent.height;
-        }
-
         // ── About ────────────────────────────────────────────────
-        VerticalLayout {
+        about := ScrollView {
             visible: root.section == 2;
             width: parent.width;
             height: parent.height;
-            padding: 24px;
-            padding-left: 28px;
-            padding-right: 28px;
-            spacing: 14px;
-            alignment: start;
-            Text { text: "About"; color: Theme.text-high; font-size: 24px; font-weight: 600; }
-            Card {
-                VerticalLayout {
-                    SettingRow { name: "Shimmer RGB"; detail: "A lightweight lighting controller for Windows."; Value { text: "Version " + root.version; } }
-                    Line { }
-                    SettingRow { name: "Licence"; detail: "Free and open source."; Value { text: "MIT"; } }
-                    Line { }
-                    SettingRow { name: "Acknowledgements"; detail: "With thanks to the open-source lighting community, whose public research into devices made this app possible."; }
-                    Line { }
-                    SettingRow { name: "Your settings"; detail: "Colours, layout, scenes and the schedule are kept per user, outside the program folder."; Value { text: "%APPDATA%\\Shimmer RGB"; } }
+            VerticalLayout {
+                width: about.visible-width;
+                padding: 24px;
+                padding-left: 28px;
+                padding-right: 28px;
+                spacing: 14px;
+                alignment: start;
+                Text { text: "About"; color: Theme.text-high; font-size: 24px; font-weight: 600; }
+                Card {
+                    VerticalLayout {
+                        SettingRow { name: "Shimmer RGB"; detail: "A lightweight lighting controller for Windows."; }
+                        Line { }
+                        SettingRow { name: "Your settings"; detail: "Colours, layout, scenes and the schedule are kept per user, outside the program folder."; Value { text: "%APPDATA%\\Shimmer RGB"; } }
+                        Line { }
+                        SettingRow {
+                            name: "Backup";
+                            detail: root.backup-note != "" ? root.backup-note : "One file with the components on each header and where they sit, the scenes, the schedule and the brightness. Import saves what you have first, as before-import.toml.";
+                            HorizontalLayout {
+                                spacing: 8px;
+                                alignment: end;
+                                VerticalLayout { alignment: center; Button { text: "Export"; clicked => { root.export-backup(); } } }
+                                VerticalLayout { alignment: center; Button { text: "Import"; clicked => { root.import-backup(); } } }
+                            }
+                        }
+                        Line { }
+                        // fixed limits after every effect, so no effect or scene goes past them
+                        VerticalLayout {
+                            padding: 16px;
+                            padding-left: 18px;
+                            padding-right: 18px;
+                            spacing: 6px;
+                            Text { text: "Built-in limits"; color: Theme.text-high; font-size: 14px; font-weight: 600; }
+                            for l in [
+                                { n: "Reduce flashing", d: "no LED flashes more than 3 times a second, whatever an effect draws." },
+                                { n: "ARGB header current", d: "a header whose LEDs would draw more than 2.4 A is dimmed evenly." },
+                                { n: "Device memory", d: "temporary commands only; a device that can store its lighting has its own switch on the Devices page." },
+                                { n: "Quitting and sleep", d: "the lights go off while Shimmer RGB is not running." },
+                                { n: "Other RGB apps", d: "Shimmer RGB does not start beside another lighting app, and leaves the motherboard to Windows Dynamic Lighting while it uses it." },
+                            ]: Text {
+                                text: l.n + ": " + l.d;
+                                color: Theme.text-mid;
+                                font-size: 13px;
+                                wrap: word-wrap;
+                            }
+                        }
+                        Line { }
+                        SettingRow { name: "Acknowledgements"; detail: "With thanks to the open-source lighting community, whose public research into devices made this app possible."; }
+                        Line { }
+                        SettingRow { name: "Licence"; detail: "Free and open source."; Value { text: "MIT"; } }
+                    }
                 }
+                // the attribution Slint's royalty-free licence asks for
+                HorizontalLayout { alignment: start; AboutSlint { height: 110px; } }
             }
-            // the attribution Slint's royalty-free licence asks for
-            HorizontalLayout { alignment: start; AboutSlint { height: 110px; } }
         }
 
-        // ── Backup ───────────────────────────────────────────────
-        VerticalLayout {
-            visible: root.section == 3;
+        // ── Setup check ──────────────────────────────────────────
+        SetupPage {
+            visible: root.section == 8;
             width: parent.width;
             height: parent.height;
-            padding: 24px;
-            padding-left: 28px;
-            padding-right: 28px;
-            spacing: 14px;
-            alignment: start;
-            Text { text: "Backup"; color: Theme.text-high; font-size: 24px; font-weight: 600; }
-            Card {
-                VerticalLayout {
-                    SettingRow {
-                        name: "Export";
-                        detail: "Saves the components on each header and where they sit, the scenes, the schedule and the brightness in one file.";
-                        VerticalLayout { alignment: center; Button { text: "Export"; width: 120px; clicked => { root.export-backup(); } } }
-                    }
-                    Line { }
-                    SettingRow {
-                        name: "Import";
-                        detail: "Replaces all of these with the ones in a backup file. What you have now is saved first as before-import.toml in your settings folder.";
-                        VerticalLayout { alignment: center; Button { text: "Import"; width: 120px; clicked => { root.import-backup(); } } }
-                    }
-                }
-            }
-            if root.backup-note != "": Text { text: root.backup-note; color: Theme.text-mid; font-size: 13px; wrap: word-wrap; }
         }
 
-        // ── Performance ──────────────────────────────────────────
-        VerticalLayout {
+        // ── Performance, with the frames each device gets ─────────
+        perf := ScrollView {
             visible: root.section == 4;
             width: parent.width;
             height: parent.height;
+        VerticalLayout {
+            width: perf.visible-width;
             padding: 24px;
             padding-left: 28px;
             padding-right: 28px;
@@ -503,7 +405,7 @@ export component SettingsPage inherits Rectangle {
                                     Performance.set-frame-rate(self.value);
                                 }
                             }
-                            Text { text: Math.round(rate.value / 5) * 5 + " a second"; color: Theme.text-mid; font-size: 13px; vertical-alignment: center; min-width: 80px; }
+                            Text { text: Math.round(rate.value / 5) * 5 + " a second"; color: Theme.text-mid; font-size: 13px; vertical-alignment: center; horizontal-alignment: right; min-width: 80px; }
                         }
                     }
                     Line { }
@@ -539,6 +441,8 @@ export component SettingsPage inherits Rectangle {
                     }
                 }
             }
+            DiagnosticsSection { }
+        }
         }
 
         // ── Shortcuts ────────────────────────────────────────────
@@ -644,6 +548,136 @@ export component SettingsPage inherits Rectangle {
                 }
             }
         }
+        }
+    }
+
+    // ── RAM lighting sheet ───────────────────────────────────────
+    if root.ram-sheet: Rectangle {
+        background: #000000A8;
+        // the page under it takes no clicks while it is open
+        TouchArea { }
+        sheet := Rectangle {
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            width: Math.min(parent.width - 48px, 680px);
+            height: Math.min(parent.height - 48px, body.preferred-height + 2px);
+            background: Theme.menu;
+            border-color: Theme.edge;
+            border-width: 1px;
+            border-radius: Theme.card-radius;
+            drop-shadow-color: Theme.shadow;
+            drop-shadow-blur: 24px;
+            drop-shadow-offset-y: 8px;
+            clip: true;
+            sheet-scroll := ScrollView {
+                body := VerticalLayout {
+                    width: sheet-scroll.visible-width;
+                    padding-top: 18px;
+                    spacing: 0px;
+                    VerticalLayout {
+                        padding-left: 18px;
+                        padding-right: 18px;
+                        padding-bottom: 14px;
+                        spacing: 4px;
+                        Text { text: "RAM lighting"; color: Theme.text-high; font-size: 20px; font-weight: 600; }
+                        Text { text: "Corsair, Kingston Fury, G.Skill, TeamGroup, XPG and GeIL memory, through PawnIO, a signed driver Shimmer RGB installs when you turn this on. Needs Start at login."; color: Theme.text-mid; font-size: 13px; wrap: word-wrap; }
+                    }
+        // PawnIO missing: what it is, and its installer to run
+        if PawnState.state > 0: HorizontalLayout {
+            padding-left: 18px;
+            padding-right: 18px;
+            padding-bottom: 16px;
+            spacing: 16px;
+            Text {
+                text: PawnState.state == 3 ? PawnState.note : PawnState.state == 2 ? "Installing PawnIO. Windows asks for permission first." : "RAM lighting needs PawnIO, a signed driver (pawnio.eu) that lets Shimmer RGB reach the memory bus. Shimmer RGB includes its installer; Windows asks for permission once, and RAM lighting turns on when it is done.";
+                color: PawnState.state == 3 ? Theme.attention : Theme.text-mid;
+                font-size: 13px;
+                wrap: word-wrap;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+            }
+            VerticalLayout {
+                alignment: center;
+                Button {
+                    text: PawnState.state == 3 ? "Try again" : "Install PawnIO";
+                    primary: true;
+                    enabled: PawnState.state != 2;
+                    clicked => { PawnState.install(); }
+                }
+            }
+        }
+        // how to keep memory safe, before and while RAM lighting is on (docs/safety.md rule 5)
+        VerticalLayout {
+            padding-left: 18px;
+            padding-right: 18px;
+            padding-bottom: 16px;
+            spacing: 4px;
+            Text { text: "Keeping your memory safe"; color: Theme.text-high; font-size: 13px; font-weight: 600; }
+            // the protection as the board reports it: a tick when on, a cross when off
+            HorizontalLayout {
+                spacing: 6px;
+                if root.spd-protection < 2: Text { text: "•"; color: Theme.text-mid; font-size: 13px; }
+                if root.spd-protection >= 2: VerticalLayout {
+                    padding-top: 2px;
+                    alignment: start;
+                    Path {
+                        width: 13px;
+                        height: 13px;
+                        viewbox-width: 16;
+                        viewbox-height: 16;
+                        commands: root.spd-protection == 3 ? "M 2.5 8.5 L 6.5 12.5 L 13.5 3.5" : "M 3.5 3.5 L 12.5 12.5 M 12.5 3.5 L 3.5 12.5";
+                        stroke: root.spd-protection == 3 ? Theme.verified : Theme.danger;
+                        stroke-width: 2px;
+                        accessible-role: text;
+                        accessible-label: root.spd-protection == 3 ? "On" : "Off";
+                    }
+                }
+                Text {
+                    horizontal-stretch: 1;
+                    text: "In the BIOS, keep SPD write protection on where the board has it (often \"SPD Write Disable\" set to Enabled or True). It stops any program from changing the data the memory needs to start. Shimmer RGB never writes that data, so it works with the protection on." + (root.spd-protection == 3 ? " Your board reports it on." : root.spd-protection == 2 ? " Your board reports it off." : root.spd-protection == 1 ? " This board's memory bus does not report it, so check it in the BIOS." : " Shimmer RGB reads it on Intel boards once RAM lighting is on.");
+                    color: root.spd-protection == 3 ? Theme.verified : root.spd-protection == 2 ? Theme.danger : Theme.text-mid;
+                    font-size: 13px;
+                    wrap: word-wrap;
+                }
+            }
+            Text {
+                text: "• If other software needed the protection off, turn it back on afterwards.\n• Most reported failures happened at wake from sleep or with another program on the memory bus. Shimmer RGB looks for modules once per start, never after sleep, waits 10 s after a wake and takes the shared bus lock for every transfer.\n• While RAM lighting is on, stop memory or SMBus scanning in hardware monitors (HWiNFO, AIDA64) and other RGB tools.";
+                color: Theme.text-mid;
+                font-size: 13px;
+                wrap: word-wrap;
+            }
+        }
+        Line { }
+        // Risky tier (docs/safety.md rule 13): detection itself moves these modules, so the
+        // consent comes before the scan, for the whole family
+        SettingRow {
+            name: "G.Skill, TeamGroup, XPG and GeIL memory";
+            detail: "Risk: memory with these controllers has failed to boot, or lost its SPD data, after lighting software moved or probed it, mostly on DDR5 and after sleep. Shimmer RGB moves each module once per start of the background program, never after sleep. Takes effect at the next start.";
+            ene := CheckBox {
+                text: "I understand";
+                enabled: root.ram-lighting;
+                checked: root.ene-memory;
+                toggled => { root.set-ene-memory(self.checked); self.checked = root.ene-memory; }
+            }
+        }
+                    Line { }
+                    HorizontalLayout {
+                        padding: 16px;
+                        padding-left: 18px;
+                        padding-right: 18px;
+                        spacing: 8px;
+                        alignment: end;
+                        if !root.ram-lighting: Button { text: "Cancel"; clicked => { root.ram-sheet = false; } }
+                        if !root.ram-lighting: Button {
+                            text: "Turn on";
+                            primary: true;
+                            enabled: PawnState.state != 2;
+                            clicked => { root.set-ram-lighting(true); }
+                        }
+                        if root.ram-lighting: Button { text: "Done"; primary: true; clicked => { root.ram-sheet = false; } }
+                    }
+                }
+            }
         }
     }
 }

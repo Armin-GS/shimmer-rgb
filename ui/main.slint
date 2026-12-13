@@ -13,7 +13,7 @@ import { FirstRun } from "screens/first-run.slint";
 import { InputsPage, InputsState } from "screens/inputs.slint";
 import { AutomaticPage, AutomaticState, RuleView } from "screens/automatic.slint";
 import { DiagState, DiagRow, DiagSecond } from "screens/diagnostics.slint";
-import { SetupPage, SetupState, CheckLine } from "screens/setup.slint";
+import { SetupState, CheckLine } from "screens/setup.slint";
 import { Button, ScrollView } from "components/glass.slint";
 import { Card, Units, Tips } from "components/basics.slint";
 import { ColourText } from "components/colours.slint";
@@ -126,6 +126,7 @@ export component MainWindow inherits Window {
     callback import-backup <=> settings.import-backup;
     // the Settings section shown (also set by the page renders)
     in-out property <int> settings-section <=> settings.section;
+    in-out property <bool> ram-sheet <=> settings.ram-sheet;
     in property <string> backup-note;
     in property <int> on-close;
 
@@ -156,12 +157,11 @@ export component MainWindow inherits Window {
                     { name: "Automation", page: 8, icon: "M 4 10 A 6 6 0 0 1 14 5.5 M 16 10 A 6 6 0 0 1 6 14.5 M 14 3 L 14 6 L 11 6 M 6 17 L 6 14 L 9 14" },
                     { name: "Devices", page: 5, icon: "M 2 5 L 18 5 L 18 14 L 2 14 Z M 7 17 L 13 17" },
                     { name: "Inputs", page: 6, icon: "M 3 12 L 6 12 L 8 6 L 11 16 L 13 10 L 17 10" },
-                    { name: "Setup check", page: 9, icon: "M 10 2 L 17 5 L 17 10 C 17 14 14 17 10 18 C 6 17 3 14 3 10 L 3 5 Z M 7 10 L 9 12 L 13 8" },
                     { name: "Settings", page: 7, icon: "M 10 7 A 3 3 0 1 0 10.01 7 Z M 10 2 L 10 5 M 10 15 L 10 18 M 2 10 L 5 10 M 15 10 L 18 10" },
                 ]: NavItem {
                     text: p.name;
                     icon: p.icon;
-                    badge: p.page == 9 ? SetupState.count : 0;
+                    badge: p.page == 7 ? SetupState.count : 0;
                     alert: p.page == 7 && UpdateState.available != "" ? "Shimmer RGB " + UpdateState.available + " is ready to install (Settings, Updates)" : "";
                     active: root.page == p.page;
                     clicked => { root.page = p.page; }
@@ -224,9 +224,9 @@ export component MainWindow inherits Window {
             // The window never gets narrower than the widest page; a page taller than the window
             // scrolls, so nothing is cut off.
             pages := ScrollView {
-                min-width: max(setup.min-width, devices.min-width, effects.min-width, layout-page.min-width, led-editor.min-width, schedule.min-width, settings.min-width, scenes.min-width, home.min-width, inputs.min-width, automatic.min-width);
+                min-width: max(devices.min-width, effects.min-width, layout-page.min-width, led-editor.min-width, schedule.min-width, settings.min-width, scenes.min-width, home.min-width, inputs.min-width, automatic.min-width);
                 content-width: self.visible-width;
-                content-height: max(self.visible-height, root.page == 9 ? setup.min-height : root.page == 5 ? devices.min-height : root.page == 1 ? effects.min-height : root.page == 2 ? max(layout-page.min-height, led-editor.min-height) : root.page == 4 ? schedule.min-height : root.page == 7 ? settings.min-height : root.page == 3 ? scenes.min-height : root.page == 0 ? home.min-height : root.page == 6 ? inputs.min-height : automatic.min-height);
+                content-height: max(self.visible-height, root.page == 5 ? devices.min-height : root.page == 1 ? effects.min-height : root.page == 2 ? max(layout-page.min-height, led-editor.min-height) : root.page == 4 ? schedule.min-height : root.page == 7 ? settings.min-height : root.page == 3 ? scenes.min-height : root.page == 0 ? home.min-height : root.page == 6 ? inputs.min-height : automatic.min-height);
                 devices := DevicesPage {
                     width: pages.content-width;
                     height: pages.content-height;
@@ -285,11 +285,6 @@ export component MainWindow inherits Window {
                     visible: root.page == 3;
                     devices-found: root.devices-found;
                 }
-                setup := SetupPage {
-                    width: pages.content-width;
-                    height: pages.content-height;
-                    visible: root.page == 9;
-                }
                 home := HomePage {
                     width: pages.content-width;
                     height: pages.content-height;
@@ -302,7 +297,11 @@ export component MainWindow inherits Window {
                     set-schedule-on(on) => { ScheduleState.set-on(on); }
                     set-rules-paused(p) => { AutomaticState.set-paused(p); }
                     set-off-with-display(on) => { settings.set-off-with-display(on); }
-                    go(page) => { root.page = page; }
+                    // the Setup check is a section of Settings
+                    go(page) => {
+                        if page == 9 { root.settings-section = 8; }
+                        root.page = page == 9 ? 7 : page;
+                    }
                     open-device(i) => {
                         devices.selected = 10 + i;
                         root.page = 5;

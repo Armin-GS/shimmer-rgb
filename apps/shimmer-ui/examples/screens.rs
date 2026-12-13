@@ -597,16 +597,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             (1, "effects-screen"),
             (2, "layout-inches"),
             (6, "inputs"),
-            (9, "setup"),
+            (7, "setup"),
             (2, "layout-spaces"),
             (7, "settings-performance"),
             (7, "settings-updates"),
             (2, "led-editor-picked"),
             (5, "devices-other"),
-            (7, "settings-safety"),
+            (7, "settings-ram"),
             (7, "settings-shortcuts"),
             (7, "settings-about"),
-            (7, "settings-diagnostics"),
             (5, "devices-network"),
             (5, "devices-openrgb"),
             (5, "devices-lamps"),
@@ -799,13 +798,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .into(),
             );
             u.set_status("Version 0.1.0-beta.5 is out.".into());
+            ui.set_ram_sheet(name == "settings-ram");
             ui.set_settings_section(match name {
-                "settings-safety" => 1,
+                "setup" => 8,
                 "settings-shortcuts" => 6,
                 "settings-performance" => 4,
                 "settings-updates" => 5,
                 "settings-about" => 2,
-                "settings-diagnostics" => 7,
                 _ => 0,
             });
             if name == "inputs" {

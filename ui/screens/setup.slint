@@ -74,11 +74,11 @@ export component SetupPage inherits Rectangle {
                 VerticalLayout {
                     spacing: 4px;
                     horizontal-stretch: 1;
-                    Text { text: "Setup check"; color: Theme.text-high; font-size: 30px; font-weight: 300; }
+                    Text { text: "Setup check"; color: Theme.text-high; font-size: 24px; font-weight: 600; }
                     Text { text: "Is this PC set up for Shimmer RGB? Each problem comes with a fix."; color: Theme.text-low; font-size: 13px; wrap: word-wrap; }
                 }
                 VerticalLayout {
-                    alignment: end;
+                    alignment: center;
                     Button { text: "Check again"; clicked => { SetupState.check(); } }
                 }
             }

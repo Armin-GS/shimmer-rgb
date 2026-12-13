@@ -511,7 +511,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 return;
             }
             Some(Fix::OpenPerformance) => {
-                ui.set_settings_section(3);
+                ui.set_settings_section(4);
                 ui.set_page(7);
                 return;
             }
@@ -522,7 +522,12 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     refresh(false);
     let r = refresh.clone();
     ui.on_page_changed(move |page| {
-        if page == 9 {
+        // the Setup check section of Settings is checked each time it shows
+        if page == 7
+            && weak
+                .upgrade()
+                .is_some_and(|ui| ui.get_settings_section() == 8)
+        {
             r(true);
         }
         if page != 5 {
@@ -531,7 +536,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         let open = page == 7
             && weak
                 .upgrade()
-                .is_some_and(|ui| ui.get_settings_section() == 7);
+                .is_some_and(|ui| ui.get_settings_section() == 4);
         DIAG.with_borrow_mut(|(watching, d)| {
             if *watching != open {
                 *watching = open;

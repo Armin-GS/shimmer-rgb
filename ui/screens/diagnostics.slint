@@ -71,15 +71,13 @@ component Number inherits Text {
     vertical-alignment: center;
 }
 
+// Part of the Performance section of Settings, under its settings.
 export component DiagnosticsSection inherits VerticalLayout {
-    padding: 24px;
-    padding-left: 28px;
-    padding-right: 28px;
     spacing: 14px;
     alignment: start;
-    Text { text: "Diagnostics"; color: Theme.text-high; font-size: 24px; font-weight: 600; }
+    Text { text: "Frames each device gets"; color: Theme.text-high; font-size: 17px; font-weight: 600; }
     Text {
-        text: "Frames reaching each device a second: the frame rate set in Performance while the lights move, 10 while they stand still. Amber means the device showed fewer than were drawn for it: its own pace held frames back (wireless, Dynamic Lighting) or sends failed.";
+        text: "Frames reaching each device a second: the frame rate set above while the lights move, 10 while they stand still. Amber means the device showed fewer than were drawn for it: its own pace held frames back (wireless, Dynamic Lighting) or sends failed.";
         color: Theme.text-mid;
         font-size: 13px;
         wrap: word-wrap;

@@ -57,7 +57,8 @@ export component NavItem inherits Rectangle {
     }
     // an update ready: a slowly blinking arrow, named in its tooltip
     if root.alert != "": Rectangle {
-        x: parent.width - self.width - 10px;
+        // left of a count when both show
+        x: parent.width - self.width - 10px - (root.badge > 0 ? 28px : 0);
         width: 22px;
         height: 22px;
         property <bool> dim;
