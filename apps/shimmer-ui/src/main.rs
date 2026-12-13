@@ -1979,6 +1979,37 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             show(false); // the Scenes page's canvases
         })
     };
+    // a setting of a space's own effect: changed in place, so a dragged slider keeps its hold
+    let (s, p, a, weak) = (setup.clone(), path.clone(), api.clone(), ui.as_weak());
+    ui.global::<LayoutState>()
+        .on_space_param(move |id, i, v, c| {
+            let Some(ui) = weak.upgrade() else { return };
+            let canvases = ui.global::<LayoutState>().get_canvases();
+            let Some((r, mut view)) = (0..canvases.row_count())
+                .filter_map(|r| canvases.row_data(r).map(|c| (r, c)))
+                .find(|(_, c)| c.id == id)
+            else {
+                return;
+            };
+            let mut setup = s.borrow_mut();
+            let Some(sp) = setup
+                .spaces_mut()
+                .iter_mut()
+                .find(|sp| i32::from(sp.id) == id)
+            else {
+                return;
+            };
+            let Some(mut effect) = sp.effect else { return };
+            if !views::change_param(&view.params, &mut effect, i, v, c) {
+                view.params = views::param_views(&effect);
+                canvases.set_row_data(r, view);
+            }
+            sp.effect = Some(effect);
+            if let Err(e) = shimmer_config::save(&p, &*setup) {
+                ui.set_problem(format!("Could not save the setup: {e}").into());
+            }
+            a.send(spaces_command(&setup));
+        });
     let (e, weak) = (edit_spaces.clone(), ui.as_weak());
     ui.global::<LayoutState>().on_add_space(move || {
         e(&|s| {

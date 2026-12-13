@@ -472,6 +472,12 @@ pub fn show_layout(ui: &MainWindow, setup: &mut Setup) {
                 ty: p.tile[1].round() as i32,
                 tw: p.tile[2].round() as i32,
                 th: p.tile[3].round() as i32,
+                params: setup
+                    .spaces()
+                    .iter()
+                    .find(|sp| sp.id == *id)
+                    .and_then(|sp| sp.effect)
+                    .map_or_else(ModelRc::default, |e| param_views(&e)),
                 effect: setup
                     .spaces()
                     .iter()

@@ -7,7 +7,7 @@
 import { Button, CheckBox, LineEdit, ComboBox, ScrollView } from "../components/glass.slint";
 import { Theme } from "../theme/steel.slint";
 import { Field, IconButton, Units, HoldButton, TimedButton, Playing, Chip } from "../components/basics.slint";
-import { EffectSettings, EffectState, EffectList } from "effects.slint";
+import { EffectSettings, EffectState, EffectList, ParamView } from "effects.slint";
 
 export struct LayoutDot {
     x: float,
@@ -33,6 +33,8 @@ export struct SpaceView {
     y: float,
     w: float,
     h: float,
+    // the settings of its own effect (none when it shows the main canvas's)
+    params: [ParamView],
     // its part of the preview picture, in pixels
     tx: int,
     ty: int,
@@ -110,6 +112,8 @@ export global LayoutState {
     // canvas id, x, y, width, height in mm, and whether its devices stay where they are beside
     // the other canvases (a side or corner dragged) or move with it
     callback set-canvas-rect(int, float, float, float, float, bool);
+    // space id, setting index, value, colour: a setting of a space's own effect changed
+    callback space-param(int, int, float, color);
     callback auto-arrange();
     callback restore-backup(int);
     // put an item on the canvas, at its centre
@@ -848,13 +852,25 @@ export component LayoutPage inherits FocusScope {
                     }
                 }
                 if canvas-panel.main && root.effect-shown: Button { text: "Open on the Effects page"; clicked => { root.open-effects(); } }
-                if !canvas-panel.main: Text {
+                if !canvas-panel.main && canvas-panel.sp.effect > 0: space-list := ScrollView {
+                    vertical-stretch: 1;
+                    VerticalLayout {
+                        width: space-list.visible-width;
+                        padding-right: 8px;
+                        alignment: start;
+                        EffectSettings {
+                            params: canvas-panel.sp.params;
+                            changed(i, v, c) => { LayoutState.space-param(canvas-panel.sp.id, i, v, c); }
+                        }
+                    }
+                }
+                if !canvas-panel.main && canvas-panel.sp.effect == 0: Text {
                     text: "A canvas of its own: its effect fills it, whatever the others show. Drag devices onto it, or place them here from the tray below.";
                     color: Theme.text-low;
                     font-size: 12px;
                     wrap: word-wrap;
                 }
-                if !(canvas-panel.main && root.effect-shown): Rectangle { vertical-stretch: 1; }
+                if !(canvas-panel.main && root.effect-shown) && !(!canvas-panel.main && canvas-panel.sp.effect > 0): Rectangle { vertical-stretch: 1; }
                 if !canvas-panel.main: HoldButton {
                     text: "Remove this space; its devices go to " + LayoutState.canvas-names[0];
                     commands: "M 2.5 4.5 L 13.5 4.5 M 6 4.5 L 6 2.5 L 10 2.5 L 10 4.5 M 4 4.5 L 4.75 13.5 L 11.25 13.5 L 12 4.5 M 6.75 7 L 6.75 11 M 9.25 7 L 9.25 11";
