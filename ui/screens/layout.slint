@@ -360,13 +360,15 @@ export component LayoutPage inherits FocusScope {
                     }
                     list := VerticalLayout {
                         padding: 4px;
-                        Text {
-                            text: "Put the layout back as it was";
-                            color: Theme.text-low;
-                            font-size: 12px;
-                            height: 28px;
-                            vertical-alignment: center;
-                            x: 10px;
+                        HorizontalLayout {
+                            padding-left: 10px;
+                            Text {
+                                text: "Put the layout back as it was";
+                                color: Theme.text-low;
+                                font-size: 12px;
+                                height: 28px;
+                                vertical-alignment: center;
+                            }
                         }
                         for name[i] in LayoutState.backups: Rectangle {
                             height: 30px;
