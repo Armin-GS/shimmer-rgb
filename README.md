@@ -77,7 +77,7 @@ on and [reporting how it went](https://github.com/Armin-GS/shimmer-rgb/issues/ne
 helps more than anything else: the check mark (on devices not yet verified) and the flag on its
 panel on the Devices page open the report form on GitHub with the device filled in.
 
-![The Layout page: devices placed on the canvas](docs/images/layout.png)
+![The Layout page: two canvases, each with its own effect, and the devices placed on them](docs/images/layout.png)
 
 ## Install
 
@@ -94,8 +94,8 @@ your PC"; choose "More info", then "Run anyway".
 
 The window is only the front end. The background program (`rgbd.exe`) owns the devices and keeps
 the lighting running after you close the window; its tray icon has scenes, effects, brightness,
-lights off and Quit. Settings live in `%APPDATA%\Shimmer RGB`, and Settings › Backup saves them to
-one file.
+lights off and Quit. Settings live in `%APPDATA%\Shimmer RGB`; Settings › About saves them to one
+file, opens that folder, and copies a problem report for the bug form.
 
 ```powershell
 shimmerctl scene Evening
