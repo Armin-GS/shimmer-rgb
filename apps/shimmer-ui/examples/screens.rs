@@ -109,6 +109,7 @@ fn small_setup() -> Setup {
         gamma: Some(2.2),
         led_size: Some(24.0),
         off_canvas: false,
+        space: 0,
     }];
     // a network device placed along the bottom of the desk
     let n = s.add_network().unwrap();
@@ -259,8 +260,8 @@ fn paint(layers: &[shimmer_api::Layer], points: &[Vec<[f32; 2]>]) -> (slint::Ima
 
 /// Shows `setup` on every page: the device list, the Layout page with the rainbow wave running
 /// and the Scenes canvas with `scene`, their dots lit on the three ARGB headers (the board's
-/// when it has taken them over).
-fn show_setup(ui: &MainWindow, setup: &mut Setup, scene: &shimmer_api::Scene) {
+/// when it has taken them over). The Layout page shows `canvas`.
+fn show_setup(ui: &MainWindow, setup: &mut Setup, scene: &shimmer_api::Scene, canvas: u16) {
     let headers = views::header_views(setup, &[]);
     ui.set_device_counts(views::device_counts(&headers).into());
     ui.set_headers(ModelRc::new(VecModel::from(headers)));
@@ -279,7 +280,7 @@ fn show_setup(ui: &MainWindow, setup: &mut Setup, scene: &shimmer_api::Scene) {
         .collect();
     let points: Vec<_> = board
         .iter()
-        .map(|&n| setup.header_mut(n).points())
+        .map(|&n| setup.header_mut(n).points(&[]))
         .collect();
     let dots = |items: &ModelRc<LayoutItem>, out: &[[u8; 3]; 96]| {
         views::colour_dots(items, |h, led| {
@@ -287,10 +288,10 @@ fn show_setup(ui: &MainWindow, setup: &mut Setup, scene: &shimmer_api::Scene) {
             out.get(i * 32 + led).copied().filter(|_| led < 32)
         })
     };
-    let mut rainbow = setup.space_layers();
-    rainbow.push(shimmer_api::Layer::whole(
-        shimmer_api::Kind::RainbowWave.defaults(),
-    ));
+    let rainbow = views::on_canvas(
+        &views::effect_layers(setup, shimmer_api::Kind::RainbowWave.defaults()),
+        canvas,
+    );
     let (picture, out) = paint(&rainbow, &points);
     let layout = ui.global::<LayoutState>();
     layout.set_preview(picture);
@@ -491,13 +492,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             vec![shimmer_scenes::Item::Part(0, 2)]
         };
         views::show_scenes(&ui, &shown);
-        let (boxes, pills) = views::scene_boxes(&shown.scene[0], &picked);
+        let (boxes, pills) = views::scene_boxes(&shown.scene[0], &picked, 0);
         scene_state.set_selected(0);
         scene_state.set_boxes(ModelRc::new(VecModel::from(boxes)));
         scene_state.set_pills(ModelRc::new(VecModel::from(pills)));
         scene_state.set_picked_count(picked.len() as i32);
     };
-    show_setup(&ui, &mut demo, &scenes.scene[0]);
+    show_setup(&ui, &mut demo, &scenes.scene[0], 0);
     show_scene(false);
     // Home: an hour of steady memory, brightness and the running scene
     let history: Vec<f32> = (0..60).map(|i| 18.2 + (i % 7) as f32 * 0.03).collect();
@@ -626,35 +627,35 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             if file.starts_with("readme-") != showing_small {
                 showing_small = !showing_small;
                 let setup = if showing_small { &mut small } else { &mut demo };
-                show_setup(&ui, setup, &scenes.scene[0]);
+                show_setup(&ui, setup, &scenes.scene[0], 0);
             }
             let calm = file == "readme-scenes";
             if calm {
-                show_setup(&ui, &mut calm_desk, &scenes.scene[1]);
+                show_setup(&ui, &mut calm_desk, &scenes.scene[1], 0);
             }
             show_scene(calm);
-            // the case and the desk as two spaces, the case selected; shown for this page alone
+            // a Desk canvas beside the main one, with the desk keyboard and strip on it, shown
+            // with its own effect; for this page alone
             if name == "layout-spaces" {
                 let mut spaced = demo.clone();
-                for (name, area, kind) in [
-                    (
-                        "Case",
-                        [180.0, 10.0, 130.0, 120.0],
-                        shimmer_api::Kind::Plasma,
-                    ),
-                    ("Desk", [10.0, 140.0, 300.0, 55.0], shimmer_api::Kind::Fire),
-                ] {
-                    let id = spaced.add_space();
-                    spaced.rename_space(id, name);
-                    let sp = spaced.spaces_mut().last_mut().unwrap();
-                    (sp.area, sp.effect) = (area, Some(kind.defaults()));
+                let desk = spaced.add_space();
+                spaced.rename_space(desk, "Desk");
+                spaced.rename_space(0, "Case");
+                spaced.spaces_mut()[0].effect = Some(shimmer_api::Kind::Fire.defaults());
+                for h in &mut spaced.header {
+                    for c in &mut h.component {
+                        if c.name.starts_with("Desk") || h.name.starts_with("Desk") {
+                            c.space = desk;
+                        }
+                    }
                 }
-                show_setup(&ui, &mut spaced, &scenes.scene[0]);
-                ui.global::<LayoutState>().set_space(0);
+                spaced.store_layout();
+                show_setup(&ui, &mut spaced, &scenes.scene[0], desk);
+                ui.global::<LayoutState>().set_canvas(1);
                 ui.global::<LayoutState>().set_selected(-1);
-            } else if ui.global::<LayoutState>().get_spaces().row_count() > 0 {
-                show_setup(&ui, &mut demo, &scenes.scene[0]);
-                ui.global::<LayoutState>().set_space(-1);
+            } else if ui.global::<LayoutState>().get_canvases().row_count() > 1 {
+                show_setup(&ui, &mut demo, &scenes.scene[0], 0);
+                ui.global::<LayoutState>().set_canvas(0);
             }
             // the LED editor opens over the Layout page, on the pump
             let editing = name.starts_with("led-editor");

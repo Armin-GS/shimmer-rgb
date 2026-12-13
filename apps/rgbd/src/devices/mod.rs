@@ -356,27 +356,37 @@ mod tests {
     }
 
     #[test]
-    fn spaces_draw_their_effects_over_the_running_effect_only() {
+    fn each_canvas_draws_its_own_effect_on_its_tile() {
         use shimmer_api::Kind;
-        let case = Layer {
-            area: Some([0.0, 0.0, 100.0, 50.0]),
-            ..Layer::whole(Kind::Plasma.defaults())
-        };
         let mut f = Follow {
             on: true,
             ..Follow::default()
         };
-        f.take(&Command::Spaces(vec![case]));
+        let tiles = vec![
+            (0, [0.0, 0.0, 160.0, 200.0]),
+            (2, [160.0, 0.0, 160.0, 200.0]),
+        ];
+        f.take(&Command::Spaces {
+            layout: String::new(),
+            tiles,
+            effects: vec![(2, Kind::Plasma.defaults())],
+        });
         assert_eq!(f.layers(), None, "no effect: nothing");
         f.take(&Command::Effect(Some(Kind::Fire.defaults())));
-        let fire = Layer::whole(Kind::Fire.defaults());
-        assert_eq!(f.layers(), Some((vec![case, fire], 100)));
-        f.take(&Command::Spaces(Vec::new()));
-        assert_eq!(f.layers(), Some((vec![fire], 100)), "a space removed");
-        f.take(&Command::Spaces(vec![case]));
-        f.take(&Command::Scene(Some(shimmer_api::Scene::default())));
-        f.take(&Command::Spaces(vec![case]));
-        assert_eq!(f.layers(), None, "a scene has its own areas");
+        let (layers, _) = f.layers().unwrap();
+        let drawn: Vec<_> = layers
+            .iter()
+            .map(|l| (l.effect.kind, l.area.unwrap()[0]))
+            .collect();
+        assert_eq!(
+            drawn,
+            [
+                (Kind::Plasma, 160.0),
+                (Kind::Fire, 0.0),
+                (Kind::Fire, 160.0)
+            ],
+            "the space's own effect over the running one, which runs on both canvases"
+        );
     }
 }
 
@@ -385,9 +395,11 @@ mod tests {
 pub(super) struct Follow {
     pub(super) on: bool,
     hand: Vec<Layer>,
-    /// The effect set by hand, and the layers the spaces add over it.
+    /// The effect set by hand, and the spaces of the layout in use that run their own.
     effect: Option<shimmer_api::Effect>,
-    spaces: Vec<Layer>,
+    space_effects: Vec<(u16, shimmer_api::Effect)>,
+    /// Each saved layout's canvas tiles by name (empty: the one in use).
+    tiles: std::collections::HashMap<String, Vec<(u16, [f32; 4])>>,
     /// The name of the scene `hand` comes from, if it does.
     hand_scene: Option<String>,
     /// The saved layout of that scene (empty: the one in use).
@@ -404,10 +416,17 @@ impl Follow {
                 self.effect = *e;
                 self.hand = self.effect_layers();
             }
-            Command::Spaces(layers) => {
-                self.spaces.clone_from(layers);
-                if self.effect.is_some() {
-                    self.hand = self.effect_layers();
+            Command::Spaces {
+                layout,
+                tiles,
+                effects,
+            } => {
+                self.tiles.insert(layout.clone(), tiles.clone());
+                if layout.is_empty() {
+                    self.space_effects.clone_from(effects);
+                    if self.effect.is_some() {
+                        self.hand = self.effect_layers();
+                    }
                 }
                 return;
             }
@@ -449,12 +468,15 @@ impl Follow {
         }
     }
 
-    /// The effect set by hand on the whole canvas, under the spaces' effects.
+    /// The effect set by hand on every canvas, under the spaces' own effects.
     fn effect_layers(&self) -> Vec<Layer> {
         self.effect.map_or_else(Vec::new, |e| {
-            self.spaces
+            self.space_effects
                 .iter()
-                .copied()
+                .map(|&(id, e)| Layer {
+                    space: Some(id),
+                    ..Layer::whole(e)
+                })
                 .chain([Layer::whole(e)])
                 .collect()
         })
@@ -487,6 +509,8 @@ impl Follow {
             Some((Shown::Own, v)) => (all(&self.hand), *v),
             None => (all(&self.hand), 100),
         };
+        let tiles = self.tiles.get(self.layout()).map_or(&[][..], |t| t);
+        let layers = shimmer_scenes::on_tiles(&layers, tiles);
         (!layers.is_empty()).then_some((layers, brightness))
     }
 }

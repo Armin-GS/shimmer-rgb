@@ -3,7 +3,7 @@
 //! one-layer stack.
 
 use serde::{Deserialize, Serialize};
-use shimmer_canvas::{Canvas, Rgb, Samples, WIDTH, squeeze};
+use shimmer_canvas::{Canvas, HEIGHT, Rgb, Samples, WIDTH, squeeze};
 use shimmer_effects::Effect;
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -69,8 +69,8 @@ pub struct Layer {
     /// LEDs outside it see the layers under it. None covers the whole canvas.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub area: Option<[f32; 4]>,
-    /// The space of the scene's layout the area comes from (`shimmer_config::Space::id`); none:
-    /// the whole canvas or a box of its own.
+    /// The canvas of the scene's layout it is drawn on (0 the main one, else a space's id); none:
+    /// every canvas, each its own copy. `area` is a part of that canvas.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub space: Option<u16>,
 }
@@ -188,6 +188,50 @@ fn mix(blend: Blend, under: Rgb, over: Rgb, opacity: u16) -> Rgb {
 /// per header. `canvas` and `scratch` (as long as `out`) are working space. With `picture`, the
 /// layers that cover every header are also blended there pixel by pixel, for a preview.
 /// Allocates nothing.
+/// Where each canvas of a layout sits on the one canvas the engine draws: `ids` (the main
+/// canvas first) in a grid of equal tiles, left to right then down. One canvas or none: no
+/// tiles, it is the whole canvas.
+pub fn tiles(ids: &[u16]) -> Vec<(u16, [f32; 4])> {
+    if ids.len() < 2 {
+        return Vec::new();
+    }
+    let cols = (ids.len() as f32).sqrt().ceil() as usize;
+    let rows = ids.len().div_ceil(cols);
+    let (w, h) = (WIDTH as f32 / cols as f32, HEIGHT as f32 / rows as f32);
+    ids.iter()
+        .enumerate()
+        .map(|(i, &id)| (id, [(i % cols) as f32 * w, (i / cols) as f32 * h, w, h]))
+        .collect()
+}
+
+/// A point or box of a canvas, given in that canvas's own pixels, on its tile.
+pub fn on_tile(tile: [f32; 4], [x, y, w, h]: [f32; 4]) -> [f32; 4] {
+    let (sx, sy) = (tile[2] / WIDTH as f32, tile[3] / HEIGHT as f32);
+    [tile[0] + x * sx, tile[1] + y * sy, w * sx, h * sy]
+}
+
+/// The layers as the engine draws them on the tiles of a layout's canvases: each on its own
+/// canvas's tile, or one copy on every tile; a layer on a canvas the layout lacks is dropped.
+/// No tiles: unchanged.
+pub fn on_tiles(layers: &[Layer], tiles: &[(u16, [f32; 4])]) -> Vec<Layer> {
+    if tiles.is_empty() {
+        return layers.to_vec();
+    }
+    const WHOLE: [f32; 4] = [0.0, 0.0, WIDTH as f32, HEIGHT as f32];
+    layers
+        .iter()
+        .flat_map(|l| {
+            tiles
+                .iter()
+                .filter(move |(id, _)| l.space.is_none_or(|s| s == *id))
+                .map(move |&(_, t)| Layer {
+                    area: Some(on_tile(t, l.area.unwrap_or(WHOLE))),
+                    ..*l
+                })
+        })
+        .collect()
+}
+
 pub fn draw(
     layers: &[Layer],
     t: f64,
@@ -406,6 +450,36 @@ mod tests {
             mix(Blend::Lit, [0, 0, 200], [255, 0, 0], 50),
             [127, 0, 100],
             "and the opacity on top"
+        );
+    }
+
+    #[test]
+    fn each_canvas_gets_a_tile_and_layers_land_on_theirs() {
+        assert!(tiles(&[0]).is_empty(), "one canvas is the whole canvas");
+        let t = tiles(&[0, 3, 5]);
+        assert_eq!(t[0], (0, [0.0, 0.0, 160.0, 100.0]));
+        assert_eq!(t[2], (5, [0.0, 100.0, 160.0, 100.0]));
+        let every = Layer::whole(solid([1, 2, 3]));
+        let desk = Layer {
+            space: Some(5),
+            area: Some([0.0, 0.0, 160.0, 100.0]),
+            ..every
+        };
+        let gone = Layer {
+            space: Some(9),
+            ..every
+        };
+        let out = on_tiles(&[desk, every, gone], &t);
+        let areas: Vec<_> = out.iter().map(|l| l.area.unwrap()).collect();
+        assert_eq!(
+            areas,
+            [
+                [0.0, 100.0, 80.0, 50.0],
+                [0.0, 0.0, 160.0, 100.0],
+                [160.0, 0.0, 160.0, 100.0],
+                [0.0, 100.0, 160.0, 100.0],
+            ],
+            "the desk layer on its quarter, the other on every canvas, a lost canvas dropped"
         );
     }
 

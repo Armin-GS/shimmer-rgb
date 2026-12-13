@@ -958,11 +958,15 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 SCENE_SETUP.set(s);
             }
             let picked = PICKED.with_borrow(Clone::clone);
-            let (boxes, pills) = scene_boxes(&scene, &picked);
+            show_scene_canvases(&ui, &setup.borrow().canvases_of(&scene.layout));
+            let shown = g
+                .get_canvas_ids()
+                .row_data(g.get_canvas().max(0) as usize)
+                .map_or(0, |id| u16::try_from(id).unwrap_or(0));
+            let (boxes, pills) = scene_boxes(&scene, &picked, shown);
             g.set_boxes(Rc::new(VecModel::from(boxes)).into());
             g.set_pills(Rc::new(VecModel::from(pills)).into());
             mark_picked(&ui, &scene, &picked);
-            show_area_choices(&ui, setup.borrow().spaces_of(&scene.layout));
             let names = setup.borrow().layout_names();
             g.set_layout_index(
                 names
@@ -995,14 +999,20 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 if !s.switch_layout(&name) {
                     continue;
                 }
+                let tiles = s.tiles_of("");
+                api.send(Command::Spaces {
+                    layout: name.clone(),
+                    tiles: tiles.clone(),
+                    effects: Vec::new(),
+                });
                 for n in s.numbers() {
                     if only.is_none_or(|o| o == n) {
                         let h = s.header_mut(n);
                         api.send(Command::Layout {
                             header: n,
                             layout: name.clone(),
-                            points: h.points(),
-                            sizes: h.sizes(),
+                            points: h.points(&tiles),
+                            sizes: h.sizes(&tiles),
                         });
                     }
                 }
@@ -1248,9 +1258,8 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             }
         }
     });
-    let (e, setup_now) = (edit_scenes.clone(), setup.clone());
+    let e = edit_scenes.clone();
     g.on_set_layer_space(move |i, j, id| {
-        let s = setup_now.borrow().clone();
         e(true, true, &|all| {
             if let Some(l) = all
                 .get_mut(i.max(0) as usize)
@@ -1258,7 +1267,6 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             {
                 l.space = u16::try_from(id).ok();
             }
-            follow_spaces(all, &s);
         });
     });
     let (e, weak) = (edit_scenes.clone(), ui.as_weak());
@@ -1471,12 +1479,9 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                             .and_then(|n| sc.scene.iter().find(|s| &s.name == n))
                         {
                             Some(s) => s.layer.clone(),
-                            // the spaces' effects over the one on the whole canvas
-                            None => EFFECT.get().map_or_else(Vec::new, |e| {
-                                let mut l = setup_now.borrow().space_layers();
-                                l.push(Layer::whole(e));
-                                l
-                            }),
+                            None => EFFECT
+                                .get()
+                                .map_or_else(Vec::new, |e| effect_layers(&setup_now.borrow(), e)),
                         }
                     });
                     SCHEDULE.with_borrow(|(s, active, held_at)| {
@@ -1489,6 +1494,23 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 })
             } else {
                 Vec::new()
+            };
+            // the canvas the page shows: the Layout and Scenes pages pick one, Home the main one
+            let layers = if tile.is_some() {
+                layers
+            } else {
+                let shown = if page == 3 {
+                    let g = ui.global::<SceneState>();
+                    g.get_canvas_ids().row_data(g.get_canvas().max(0) as usize)
+                } else if page == 2 {
+                    let g = ui.global::<LayoutState>();
+                    g.get_canvases()
+                        .row_data(g.get_canvas().max(0) as usize)
+                        .map(|c| c.id)
+                } else {
+                    None
+                };
+                on_canvas(&layers, u16::try_from(shown.unwrap_or(0)).unwrap_or(0))
             };
             let s = ui.global::<LayoutState>();
             if tile.is_none() && scene.is_none() {
@@ -1564,11 +1586,12 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                     headers.set_row_data(i, header_view(&mut s, n, &blinking.lock().unwrap()));
                 }
             }
+            let tiles = s.tiles_of("");
             api.send(Command::Layout {
                 header: n,
                 layout: String::new(),
-                points: s.header_mut(n).points(),
-                sizes: s.header_mut(n).sizes(),
+                points: s.header_mut(n).points(&tiles),
+                sizes: s.header_mut(n).sizes(&tiles),
             });
             api.send(Command::Balance {
                 header: n,
@@ -1616,13 +1639,14 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             api.send(Command::Network(s.network()));
             api.send(Command::Writes(s.writes()));
             api.send(Command::Models(s.models()));
+            let tiles = s.tiles_of("");
             for (n, _) in s.network() {
                 let h = s.header_mut(n);
                 api.send(Command::Layout {
                     header: n,
                     layout: String::new(),
-                    points: h.points(),
-                    sizes: h.sizes(),
+                    points: h.points(&tiles),
+                    sizes: h.sizes(&tiles),
                 });
                 api.send(Command::Balance {
                     header: n,
@@ -1729,11 +1753,12 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 api.send(Command::Network(s.network()));
                 api.send(Command::Writes(s.writes()));
                 api.send(Command::Models(s.models()));
+                let tiles = s.tiles_of("");
                 api.send(Command::Layout {
                     header: n,
                     layout: String::new(),
-                    points: s.header_mut(n).points(),
-                    sizes: s.header_mut(n).sizes(),
+                    points: s.header_mut(n).points(&tiles),
+                    sizes: s.header_mut(n).sizes(&tiles),
                 });
             }
             let h = s.header_mut(n);
@@ -1871,7 +1896,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 e(i32::from(n), true, &|all| *all = cs.clone());
             }
             RESTORING.set(false);
-            a.send(Command::Spaces(setup.borrow().space_layers()));
+            a.send(spaces_command(&setup.borrow()));
             true
         })
     };
@@ -1916,15 +1941,14 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             });
         }
     });
-    // Spaces of the layout in use: saved, their effects sent, and the scene layers on them
-    // following their areas
+    // Canvases of the layout in use: saved, sent with the points they place, and shown
     let edit_spaces: Rc<dyn Fn(&dyn Fn(&mut Setup))> = {
-        let (setup, path, a, weak, esc, show) = (
+        let (setup, path, a, weak, sl, show) = (
             setup.clone(),
             path.clone(),
             api.clone(),
             ui.as_weak(),
-            edit_scenes.clone(),
+            send_layouts.clone(),
             show_canvas.clone(),
         );
         Rc::new(move |op| {
@@ -1935,21 +1959,21 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 if let Err(e) = shimmer_config::save(&path, &*s) {
                     ui.set_problem(format!("Could not save the setup: {e}").into());
                 }
-                a.send(Command::Spaces(s.space_layers()));
+                a.send(spaces_command(&s));
+                let tiles = s.tiles_of("");
+                for n in s.numbers() {
+                    let h = s.header_mut(n);
+                    a.send(Command::Layout {
+                        header: n,
+                        layout: String::new(),
+                        points: h.points(&tiles),
+                        sizes: h.sizes(&tiles),
+                    });
+                }
                 show_layout(&ui, &mut s);
             }
-            let s = setup.borrow().clone();
-            let moved = SCENES.with_borrow(|all| {
-                all.as_ref()
-                    .is_some_and(|all| follow_spaces(&mut all.scene.clone(), &s))
-            });
-            if moved {
-                esc(true, true, &|all| {
-                    follow_spaces(all, &s);
-                });
-            } else {
-                show(false); // the Scenes page's area choices
-            }
+            sl(None); // scenes on this layout by its name
+            show(false); // the Scenes page's canvases
         })
     };
     let (e, weak) = (edit_spaces.clone(), ui.as_weak());
@@ -1959,7 +1983,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         });
         if let Some(ui) = weak.upgrade() {
             let g = ui.global::<LayoutState>();
-            g.set_space(g.get_spaces().row_count() as i32 - 1);
+            g.set_canvas(g.get_canvases().row_count() as i32 - 1);
         }
     });
     let (e, weak) = (edit_spaces.clone(), ui.as_weak());
@@ -1969,32 +1993,18 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         if !ok.get() {
             if let Some(ui) = weak.upgrade() {
                 ui.set_problem(
-                    "A space needs a name that no other space on this layout has.".into(),
+                    "A canvas needs a name that no other canvas on this layout has.".into(),
                 );
             }
         }
     });
     let (e, weak) = (edit_spaces.clone(), ui.as_weak());
     ui.global::<LayoutState>().on_remove_space(move |id| {
-        e(&|s| s.spaces_mut().retain(|sp| i32::from(sp.id) != id));
+        e(&|s| s.remove_space(id as u16));
         if let Some(ui) = weak.upgrade() {
-            ui.global::<LayoutState>().set_space(-1);
+            ui.global::<LayoutState>().set_canvas(0);
         }
     });
-    let e = edit_spaces.clone();
-    ui.global::<LayoutState>()
-        .on_set_space_area(move |id, x, y, w, h| {
-            // kept on the 320 x 200 canvas, at least 8 pixels each way
-            let w = w.clamp(8.0, 320.0);
-            let h = h.clamp(8.0, 200.0);
-            let area = [x.clamp(0.0, 320.0 - w), y.clamp(0.0, 200.0 - h), w, h];
-            e(&|s| {
-                s.spaces_mut()
-                    .iter_mut()
-                    .filter(|sp| i32::from(sp.id) == id)
-                    .for_each(|sp| sp.area = area)
-            });
-        });
     let e = edit_spaces.clone();
     ui.global::<LayoutState>()
         .on_set_space_effect(move |id, i| {
@@ -2342,8 +2352,29 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         })
     };
     let layout = ui.global::<LayoutState>();
+    // placed on the canvas the page shows
+    let (e, weak) = (edit.clone(), ui.as_weak());
+    layout.on_place(move |n, j| {
+        let shown = weak.upgrade().and_then(|ui| {
+            let g = ui.global::<LayoutState>();
+            g.get_canvases().row_data(g.get_canvas().max(0) as usize)
+        });
+        let id = shown.map_or(0, |c| u16::try_from(c.id).unwrap_or(0));
+        e(n, false, &|cs| {
+            if let Some(c) = cs.get_mut(j.max(0) as usize) {
+                (c.place, c.off_canvas, c.space) = (Some(Place::CENTRE), false, id);
+            }
+        })
+    });
+    // a component moves to another canvas, where it keeps its place
     let e = edit.clone();
-    layout.on_place(move |n, j| place(&e, n, j, Some(Place::CENTRE)));
+    layout.on_set_component_space(move |n, j, id| {
+        e(n, false, &|cs| {
+            if let Some(c) = cs.get_mut(j.max(0) as usize) {
+                c.space = u16::try_from(id).unwrap_or(0);
+            }
+        })
+    });
     let e = edit.clone();
     layout.on_remove(move |n, j| {
         e(n, false, &|cs| {
@@ -2971,6 +3002,7 @@ fn lit_leds(
 ) -> Vec<(i32, Vec<[u8; 3]>)> {
     use shimmer_scenes::Target;
     let outputs = setup.network();
+    let tiles = setup.tiles_of("");
     outputs
         .into_iter()
         .map(|(n, _)| {
@@ -2982,8 +3014,9 @@ fn lit_leds(
                     ..*l
                 })
                 .collect();
+            let own = shimmer_scenes::on_tiles(&own, &tiles);
             let h = setup.header_mut(n);
-            let (points, sizes) = (h.points(), h.sizes());
+            let (points, sizes) = (h.points(&tiles), h.sizes(&tiles));
             let mut lit = vec![[0; 3]; points.len()];
             let mut under = lit.clone();
             let samples = shimmer_canvas::Samples::sized(

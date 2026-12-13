@@ -22,19 +22,17 @@ export struct LayoutDot {
 // A header component; `dots` are its LEDs in mm from its centre before scale and rotation,
 // `half-w` and `half-h` half the size of its shape then; `extra` the second spots of LEDs that
 // light two places. `shape`: 0 ring, 1 line, 2 placed LED by LED.
-// A named part of the canvas: its area in canvas pixels (320 x 200, two mm each) and its effect
-// (0 none, else 1 + its place in the effect list)
+// A canvas of the layout (id 0 the main one) and its effect: 0 the main canvas's, else 1 + its
+// place in the effect list
 export struct SpaceView {
     id: int,
     name: string,
-    x: float,
-    y: float,
-    w: float,
-    h: float,
     effect: int,
 }
 
 export struct LayoutItem {
+    // the canvas it sits on, by its place in `LayoutState.canvases`
+    space: int,
     name: string,
     detail: string,
     header: int,
@@ -81,17 +79,19 @@ export global LayoutState {
     // the layout in use kept before Auto-arrange, an import or a restore replaced it, newest
     // first; a restore puts one back
     in property <[string]> backups;
-    // the spaces of the layout in use, the one selected (-1: the whole canvas) and the effects a
-    // space can run ("No effect" first)
-    in property <[SpaceView]> spaces;
-    in-out property <int> space: -1;
-    in property <[string]> space-effects: ["No effect"];
+    // the canvases of the layout in use (the main one first), their names, the one shown, and
+    // the effects a space can run (the main canvas's first)
+    in property <[SpaceView]> canvases: [{ id: 0, name: "Main" }];
+    in property <[string]> canvas-names: ["Main"];
+    in-out property <int> canvas: 0;
+    in property <[string]> space-effects: ["Same as Main"];
     callback add-space();
-    // by the space's id
+    // by the canvas's id
     callback rename-space(int, string);
     callback remove-space(int);
-    callback set-space-area(int, float, float, float, float);
     callback set-space-effect(int, int);
+    // header, component, canvas (its place in `canvases`)
+    callback set-component-space(int, int, int);
     callback auto-arrange();
     callback restore-backup(int);
     // put an item on the canvas, at its centre
@@ -239,8 +239,9 @@ export component LayoutPage inherits FocusScope {
     // the Effects page shows the effect running now, so its settings are the running ones
     property <bool> effect-shown: EffectState.running >= 0 && EffectState.running == EffectState.selected;
     callback open-effects();
-    // the layout name is being typed
+    // the layout name is being typed, or the shown canvas's
     property <bool> renaming;
+    property <bool> renaming-canvas;
     // the component blinking from Identify (header -1: none); the blinks last 8 s
     property <int> blink-header: -1;
     property <int> blink-first;
@@ -405,36 +406,66 @@ export component LayoutPage inherits FocusScope {
                 }
             }
             Rectangle { height: 1px; background: Theme.well-edge; }
-            // ── Spaces ───────────────────────────────────────────
-            spaces-row := ScrollView {
+            // ── Canvases ─────────────────────────────────────────
+            HorizontalLayout {
                 height: 44px;
-                content-width: space-chips.preferred-width;
-                content-height: self.visible-height;
-                space-chips := HorizontalLayout {
-                    padding-left: 20px;
-                    padding-right: 20px;
-                    padding-top: 8px;
-                    padding-bottom: 4px;
-                    spacing: 8px;
-                    alignment: start;
-                    Text { text: "Spaces"; color: Theme.text-low; font-size: 13px; vertical-alignment: center; }
-                    Chip {
-                        text: "Whole canvas";
-                        playable: false;
-                        active: LayoutState.space < 0;
-                        clicked => { LayoutState.space = -1; }
+                padding-left: 20px;
+                padding-right: 20px;
+                padding-top: 8px;
+                padding-bottom: 4px;
+                spacing: 8px;
+                canvas-scroll := ScrollView {
+                    horizontal-stretch: 1;
+                    content-width: canvas-chips.preferred-width;
+                    content-height: self.visible-height;
+                    canvas-chips := HorizontalLayout {
+                        spacing: 8px;
+                        alignment: start;
+                        for c[i] in LayoutState.canvases: HorizontalLayout {
+                            if root.renaming-canvas && LayoutState.canvas == i: LineEdit {
+                                width: 140px;
+                                text: c.name;
+                                init => {
+                                    self.focus();
+                                    self.select-all();
+                                }
+                                accepted(name) => {
+                                    LayoutState.rename-space(c.id, name);
+                                    root.renaming-canvas = false;
+                                }
+                            }
+                            if !(root.renaming-canvas && LayoutState.canvas == i): Chip {
+                                text: c.name;
+                                playable: false;
+                                active: LayoutState.canvas == i;
+                                clicked => {
+                                    LayoutState.canvas = i;
+                                    LayoutState.selected = -1;
+                                    root.renaming-canvas = false;
+                                }
+                            }
+                        }
+                        Chip {
+                            text: "+ Space";
+                            playable: false;
+                            clicked => {
+                                LayoutState.add-space();
+                                LayoutState.selected = -1;
+                                root.renaming-canvas = true;
+                            }
+                        }
                     }
-                    for sp[i] in LayoutState.spaces: Chip {
-                        text: sp.name;
-                        playable: false;
-                        active: LayoutState.space == i;
-                        clicked => { LayoutState.space = i; LayoutState.selected = -1; }
-                    }
-                    Chip {
-                        text: "+ Space";
-                        playable: false;
-                        clicked => { LayoutState.add-space(); LayoutState.selected = -1; }
-                    }
+                }
+                IconButton {
+                    label: "Rename this canvas";
+                    commands: "M 10.5 2.5 L 13.5 5.5 L 5.5 13.5 L 2.5 13.5 L 2.5 10.5 Z M 9 4 L 12 7";
+                    clicked => { root.renaming-canvas = !root.renaming-canvas; }
+                }
+                HoldButton {
+                    text: "Remove this space; its devices go to " + LayoutState.canvas-names[0];
+                    enabled: LayoutState.canvas > 0;
+                    commands: "M 2.5 4.5 L 13.5 4.5 M 6 4.5 L 6 2.5 L 10 2.5 L 10 4.5 M 4 4.5 L 4.75 13.5 L 11.25 13.5 L 12 4.5 M 6.75 7 L 6.75 11 M 9.25 7 L 9.25 11";
+                    confirmed => { LayoutState.remove-space(LayoutState.canvases[LayoutState.canvas].id); }
                 }
             }
 
@@ -472,78 +503,6 @@ export component LayoutPage inherits FocusScope {
                     color: Theme.text-low;
                     font-size: 12px;
                 }
-                // the spaces: a box each, named; the selected one moves by its name and stretches
-                // by its corner
-                for sp[i] in LayoutState.spaces: space-box := Rectangle {
-                    property <bool> on: LayoutState.space == i;
-                    property <length> dx;
-                    property <length> dy;
-                    property <length> dw;
-                    property <length> dh;
-                    x: area.left + sp.x * 2 * area.mm + self.dx;
-                    y: area.top + sp.y * 2 * area.mm + self.dy;
-                    width: max(16px, sp.w * 2 * area.mm + self.dw);
-                    height: max(16px, sp.h * 2 * area.mm + self.dh);
-                    border-radius: 6px;
-                    border-width: self.on ? 2px : 1px;
-                    border-color: self.on ? Theme.accent-text : #FFFFFFA0;
-                    background: self.on ? Theme.accent.with-alpha(0.08) : transparent;
-                    name-tag := Rectangle {
-                        x: 6px;
-                        y: 6px;
-                        width: tag.preferred-width + 16px;
-                        height: 22px;
-                        border-radius: 11px;
-                        background: #000000A0;
-                        tag := Text { text: sp.name; color: Theme.text-high; font-size: 12px; vertical-alignment: center; }
-                        TouchArea {
-                            mouse-cursor: space-box.on ? move : pointer;
-                            pointer-event(e) => {
-                                if e.kind == PointerEventKind.down {
-                                    LayoutState.space = i;
-                                    LayoutState.selected = -1;
-                                }
-                                if e.kind == PointerEventKind.up && (space-box.dx != 0 || space-box.dy != 0) {
-                                    LayoutState.set-space-area(sp.id, sp.x + space-box.dx / area.mm / 2, sp.y + space-box.dy / area.mm / 2, sp.w, sp.h);
-                                    space-box.dx = 0;
-                                    space-box.dy = 0;
-                                }
-                            }
-                            moved => {
-                                if space-box.on {
-                                    space-box.dx = self.mouse-x - self.pressed-x;
-                                    space-box.dy = self.mouse-y - self.pressed-y;
-                                }
-                            }
-                        }
-                    }
-                    if self.on: Rectangle {
-                        x: parent.width - 8px;
-                        y: parent.height - 8px;
-                        width: 14px;
-                        height: 14px;
-                        border-radius: 2px;
-                        background: corner.pressed ? Theme.accent-text : Theme.accent;
-                        border-width: 2px;
-                        border-color: Theme.text-high;
-                        accessible-role: slider;
-                        accessible-label: "Size of " + sp.name;
-                        corner := TouchArea {
-                            mouse-cursor: nwse-resize;
-                            pointer-event(e) => {
-                                if e.kind == PointerEventKind.up && (space-box.dw != 0 || space-box.dh != 0) {
-                                    LayoutState.set-space-area(sp.id, sp.x, sp.y, sp.w + space-box.dw / area.mm / 2, sp.h + space-box.dh / area.mm / 2);
-                                    space-box.dw = 0;
-                                    space-box.dh = 0;
-                                }
-                            }
-                            moved => {
-                                space-box.dw = self.mouse-x - self.pressed-x;
-                                space-box.dh = self.mouse-y - self.pressed-y;
-                            }
-                        }
-                    }
-                }
                 for item[i] in LayoutState.items: it := Rectangle {
                     property <length> drag-x;
                     property <length> drag-y;
@@ -574,7 +533,7 @@ export component LayoutPage inherits FocusScope {
                         self.editing = false;
                         LayoutState.set(item.header, item.index, item.x, item.y, self.p-rot, self.p-sx, self.p-sy);
                     }
-                    visible: item.placed;
+                    visible: item.placed && item.space == LayoutState.canvas;
                     x: area.left + (item.x - self.hw) * area.mm + self.drag-x;
                     y: area.top + (item.y - self.hh) * area.mm + self.drag-y;
                     width: 2 * self.hw * area.mm;
@@ -723,8 +682,8 @@ export component LayoutPage inherits FocusScope {
         Rectangle {
             width: 300px;
             background: Theme.card;
-            if !root.current.placed && LayoutState.space >= 0: space-panel := VerticalLayout {
-                property <SpaceView> sp: LayoutState.spaces[LayoutState.space];
+            if !root.current.placed && LayoutState.canvas > 0: space-panel := VerticalLayout {
+                property <SpaceView> sp: LayoutState.canvases[LayoutState.canvas];
                 padding: 18px;
                 spacing: 12px;
                 alignment: start;
@@ -732,14 +691,6 @@ export component LayoutPage inherits FocusScope {
                     spacing: 2px;
                     Text { text: "Space"; color: Theme.text-low; font-size: 13px; }
                     Text { text: space-panel.sp.name; color: Theme.text-high; font-size: 22px; font-weight: 300; overflow: elide; }
-                }
-                VerticalLayout {
-                    spacing: 4px;
-                    Text { text: "Name (Enter renames it)"; color: Theme.text-mid; font-size: 12px; }
-                    LineEdit {
-                        text: space-panel.sp.name;
-                        accepted(t) => { LayoutState.rename-space(space-panel.sp.id, t); }
-                    }
                 }
                 VerticalLayout {
                     spacing: 4px;
@@ -751,18 +702,13 @@ export component LayoutPage inherits FocusScope {
                     }
                 }
                 Text {
-                    text: "It runs over the effect on the whole canvas, on the parts inside the space. Drag the space by its name and stretch it by its corner. Scenes can put a layer on it by name.";
+                    text: "A canvas of its own: the effect fills it, whatever the other canvases show. Place devices here from the tray below, or move one here from its panel.";
                     color: Theme.text-low;
                     font-size: 12px;
                     wrap: word-wrap;
                 }
-                HoldButton {
-                    text: "Remove this space";
-                    commands: "M 2.5 4.5 L 13.5 4.5 M 6 4.5 L 6 2.5 L 10 2.5 L 10 4.5 M 4 4.5 L 4.75 13.5 L 11.25 13.5 L 12 4.5 M 6.75 7 L 6.75 11 M 9.25 7 L 9.25 11";
-                    confirmed => { LayoutState.remove-space(space-panel.sp.id); }
-                }
             }
-            if !root.current.placed && LayoutState.space < 0 && !root.effect-shown: VerticalLayout {
+            if !root.current.placed && LayoutState.canvas == 0 && !root.effect-shown: VerticalLayout {
                 padding: 18px;
                 alignment: start;
                 Text {
@@ -773,7 +719,7 @@ export component LayoutPage inherits FocusScope {
                 }
             }
             // nothing selected: the effect running now, its settings changed live
-            if !root.current.placed && LayoutState.space < 0 && root.effect-shown: VerticalLayout {
+            if !root.current.placed && LayoutState.canvas == 0 && root.effect-shown: VerticalLayout {
                 padding: 14px;
                 spacing: 12px;
                 HorizontalLayout {
@@ -804,6 +750,18 @@ export component LayoutPage inherits FocusScope {
                     spacing: 4px;
                     Text { text: root.current.name; color: Theme.text-high; font-size: 17px; font-weight: 600; overflow: elide; }
                     Text { text: root.current.detail; color: Theme.text-mid; font-size: 12px; wrap: word-wrap; }
+                }
+                if LayoutState.canvases.length > 1: VerticalLayout {
+                    spacing: 4px;
+                    Text { text: "Canvas"; color: Theme.text-mid; font-size: 12px; }
+                    ComboBox {
+                        model: LayoutState.canvas-names;
+                        current-index: root.current.space;
+                        selected => {
+                            LayoutState.set-component-space(root.current.header, root.current.index, LayoutState.canvases[self.current-index].id);
+                            LayoutState.canvas = self.current-index;
+                        }
+                    }
                 }
                 VerticalLayout {
                     spacing: 4px;

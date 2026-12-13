@@ -42,6 +42,13 @@ pub struct Component {
     /// Taken off the canvas on the Layout page: an output that is on does not place it again.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub off_canvas: bool,
+    /// The canvas of the layout it sits on: 0 the main one, else a space's id.
+    #[serde(default, skip_serializing_if = "is_main")]
+    pub space: u16,
+}
+
+fn is_main(n: &u16) -> bool {
+    *n == 0
 }
 
 /// The channel each LED of a component reading colours in `order` ("GRB") takes from red (0),
@@ -438,26 +445,28 @@ impl HeaderSetup {
 
     /// Radius in canvas pixels of the patch each LED on the header averages, in chain order
     /// (`Component::led_size`; 0 for one pixel).
-    pub fn sizes(&self) -> Vec<f32> {
+    pub fn sizes(&self, tiles: &[(u16, [f32; 4])]) -> Vec<f32> {
         self.component
             .iter()
             .flat_map(|c| {
-                std::iter::repeat_n(
-                    c.led_size.unwrap_or(0.0).max(0.0) / 2.0 / shimmer_canvas::MM_PER_PX,
-                    usize::from(c.leds),
-                )
+                let r = c.led_size.unwrap_or(0.0).max(0.0) / 2.0 / shimmer_canvas::MM_PER_PX;
+                let [_, _, w, h] = on_canvas(tiles, c.space, [0.0, 0.0, r, r]);
+                std::iter::repeat_n(w.min(h), usize::from(c.leds))
             })
             .collect()
     }
 
     /// Canvas position of each LED on the header, in chain order: placed components where they
-    /// sit, the others in the header's default row.
-    pub fn points(&self) -> Vec<[f32; 2]> {
+    /// sit (on their canvas's tile, `Setup::tiles`), the others in the header's default row.
+    pub fn points(&self, tiles: &[(u16, [f32; 4])]) -> Vec<[f32; 2]> {
         let h = usize::from(self.number.clamp(1, 3)) - 1;
         let mut out = Vec::new();
         for c in &self.component {
             match &c.place {
-                Some(p) => out.extend(c.points(p).map(|(x, y)| [x, y])),
+                Some(p) => out.extend(c.points(p).map(|(x, y)| {
+                    let [x, y, ..] = on_canvas(tiles, c.space, [x, y, 0.0, 0.0]);
+                    [x, y]
+                })),
                 None => out.extend((out.len()..out.len() + usize::from(c.leds)).map(|i| {
                     let (x, y) = shimmer_canvas::default_point(h, i);
                     [x, y]
@@ -465,6 +474,14 @@ impl HeaderSetup {
             }
         }
         out
+    }
+}
+
+/// A box of canvas `space` on its tile; unchanged without tiles or for a canvas without one.
+fn on_canvas(tiles: &[(u16, [f32; 4])], space: u16, b: [f32; 4]) -> [f32; 4] {
+    match tiles.iter().find(|(id, _)| *id == space) {
+        Some(&(_, t)) => shimmer_scenes::on_tile(t, b),
+        None => b,
     }
 }
 
@@ -519,19 +536,21 @@ pub struct SavedLayout {
     pub name: String,
     #[serde(default)]
     pub item: Vec<Placed>,
-    /// Named parts of the canvas, such as the case and the desk.
+    /// Canvases beside the main one, such as the case and the desk.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub space: Vec<Space>,
+    /// The main canvas's name; empty: "Main".
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub main: String,
 }
 
-/// A named part of a layout's canvas with its own effect, which runs there over the effect on
-/// the whole canvas. Scene layers that take it keep its `id`, so they follow a rename.
+/// A canvas of a layout beside the main one, with components of its own and its own effect
+/// (none: the main canvas's). Components and scene layers keep its `id`, so they follow a
+/// rename.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Space {
     pub id: u16,
     pub name: String,
-    /// x, y, width and height in canvas pixels, as a scene layer's area.
-    pub area: [f32; 4],
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub effect: Option<shimmer_effects::Effect>,
 }
@@ -548,6 +567,8 @@ pub struct Placed {
     pub spots: Vec<[f32; 2]>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub extra: Vec<Extra>,
+    #[serde(default, skip_serializing_if = "is_main")]
+    pub space: u16,
 }
 
 impl Setup {
@@ -580,98 +601,134 @@ impl Setup {
                     place: c.place,
                     spots: c.spots.clone(),
                     extra: c.extra.clone(),
+                    space: c.space,
                 });
             }
         }
         let mut saved = SavedLayout {
             name: self.layout_name().into(),
             item,
-            space: Vec::new(),
+            ..SavedLayout::default()
         };
         match self.layouts.iter().position(|l| l.name == saved.name) {
             Some(i) => {
-                saved.space = std::mem::take(&mut self.layouts[i].space);
+                let old = &mut self.layouts[i];
+                (saved.space, saved.main) = (
+                    std::mem::take(&mut old.space),
+                    std::mem::take(&mut old.main),
+                );
                 self.layouts[i] = saved;
             }
             None => self.layouts.push(saved),
         }
     }
 
-    /// The spaces of the layout in use.
-    pub fn spaces(&self) -> &[Space] {
-        self.layouts
-            .iter()
-            .find(|l| l.name == self.layout_name())
-            .map_or(&[], |l| &l.space)
-    }
-
-    /// The spaces of the layout in use, to change.
-    pub fn spaces_mut(&mut self) -> &mut Vec<Space> {
-        self.store_layout();
-        let name = self.layout_name().to_string();
-        &mut self
-            .layouts
-            .iter_mut()
-            .find(|l| l.name == name)
-            .unwrap()
-            .space
-    }
-
-    /// The spaces of saved layout `name` (empty: the one in use).
-    pub fn spaces_of(&self, name: &str) -> &[Space] {
+    /// Saved layout `name` (empty: the one in use).
+    fn saved(&self, name: &str) -> Option<&SavedLayout> {
         let name = if name.is_empty() {
             self.layout_name()
         } else {
             name
         };
-        self.layouts
-            .iter()
-            .find(|l| l.name == name)
-            .map_or(&[], |l| &l.space)
+        self.layouts.iter().find(|l| l.name == name)
     }
 
-    /// Adds a space named "Space <n>" over the middle of the canvas and returns its id.
+    /// The layout in use as saved, to change its canvases.
+    fn saved_mut(&mut self) -> &mut SavedLayout {
+        self.store_layout();
+        let name = self.layout_name().to_string();
+        self.layouts.iter_mut().find(|l| l.name == name).unwrap()
+    }
+
+    /// The spaces of the layout in use.
+    pub fn spaces(&self) -> &[Space] {
+        self.spaces_of("")
+    }
+
+    /// The spaces of the layout in use, to change.
+    pub fn spaces_mut(&mut self) -> &mut Vec<Space> {
+        &mut self.saved_mut().space
+    }
+
+    /// The spaces of saved layout `name` (empty: the one in use).
+    pub fn spaces_of(&self, name: &str) -> &[Space] {
+        self.saved(name).map_or(&[], |l| &l.space)
+    }
+
+    /// Every canvas of saved layout `name` (empty: the one in use) by id and name, the main one
+    /// (id 0) first.
+    pub fn canvases_of(&self, name: &str) -> Vec<(u16, String)> {
+        let main = self.saved(name).map_or("", |l| &l.main);
+        let main = if main.is_empty() { "Main" } else { main };
+        std::iter::once((0, main.to_string()))
+            .chain(self.spaces_of(name).iter().map(|s| (s.id, s.name.clone())))
+            .collect()
+    }
+
+    /// Where each canvas of saved layout `name` sits on the engine's canvas
+    /// (`shimmer_scenes::tiles`).
+    pub fn tiles_of(&self, name: &str) -> Vec<(u16, [f32; 4])> {
+        let ids: Vec<u16> = self.canvases_of(name).iter().map(|c| c.0).collect();
+        shimmer_scenes::tiles(&ids)
+    }
+
+    /// Adds a canvas named "Space <n>" and returns its id.
     pub fn add_space(&mut self) -> u16 {
+        let names: Vec<String> = self.canvases_of("").into_iter().map(|c| c.1).collect();
         let spaces = self.spaces_mut();
         let id = spaces.iter().map(|s| s.id + 1).max().unwrap_or(1);
         let name = (1..)
             .map(|n| format!("Space {n}"))
-            .find(|n| spaces.iter().all(|s| &s.name != n))
+            .find(|n| !names.contains(n))
             .unwrap();
         spaces.push(Space {
             id,
             name,
-            area: [80.0, 50.0, 160.0, 100.0],
             effect: None,
         });
         id
     }
 
-    /// Renames space `id`; false for an empty name or one another space has.
+    /// Renames canvas `id` (0 the main one); false for an empty name or one another canvas has.
     pub fn rename_space(&mut self, id: u16, name: &str) -> bool {
         let name = name.trim();
-        let spaces = self.spaces_mut();
-        if name.is_empty() || spaces.iter().any(|s| s.name == name && s.id != id) {
+        if name.is_empty()
+            || self
+                .canvases_of("")
+                .iter()
+                .any(|c| c.1 == name && c.0 != id)
+        {
             return false;
         }
-        spaces
+        let saved = self.saved_mut();
+        if id == 0 {
+            saved.main = name.into();
+            return true;
+        }
+        saved
+            .space
             .iter_mut()
             .find(|s| s.id == id)
             .map(|s| s.name = name.into())
             .is_some()
     }
 
-    /// The layers the spaces' effects add over the effect on the whole canvas, top first.
-    pub fn space_layers(&self) -> Vec<shimmer_scenes::Layer> {
+    /// Removes space `id`; its components move to the main canvas where they were.
+    pub fn remove_space(&mut self, id: u16) {
+        self.spaces_mut().retain(|s| s.id != id);
+        for c in self.header.iter_mut().flat_map(|h| &mut h.component) {
+            if c.space == id {
+                c.space = 0;
+            }
+        }
+        self.store_layout();
+    }
+
+    /// The spaces of the layout in use that run an effect of their own, by id.
+    pub fn space_effects(&self) -> Vec<(u16, shimmer_effects::Effect)> {
         self.spaces()
             .iter()
-            .rev()
-            .filter_map(|s| {
-                s.effect.map(|e| shimmer_scenes::Layer {
-                    area: Some(s.area),
-                    ..shimmer_scenes::Layer::whole(e)
-                })
-            })
+            .filter_map(|s| Some((s.id, s.effect?)))
             .collect()
     }
 
@@ -705,7 +762,7 @@ impl Setup {
                     .cloned()
                     .unwrap_or_default();
                 let c = &mut h.component[i];
-                (c.place, c.spots, c.extra) = (p.place, p.spots, p.extra);
+                (c.place, c.spots, c.extra, c.space) = (p.place, p.spots, p.extra, p.space);
             }
         }
     }
@@ -737,32 +794,37 @@ impl Setup {
         true
     }
 
-    /// Arranges the components on the canvas of each lit output: one output a row from top to
+    /// Arranges the components of each lit output on each canvas: one output a row from top to
     /// bottom, its components left to right, each centred in an equal share of the canvas; their
     /// turn, size and LEDs stay. Returns whether there was one.
     pub fn auto_arrange(&mut self) -> bool {
-        let rows: Vec<Vec<&mut Place>> = self
-            .header
-            .iter_mut()
-            .filter(|h| h.number >= FIRST_NETWORK && h.lit())
-            .map(|h| {
-                h.component
-                    .iter_mut()
-                    .filter(|c| !c.off_canvas)
-                    .filter_map(|c| c.place.as_mut())
-                    .collect::<Vec<_>>()
-            })
-            .filter(|r| !r.is_empty())
-            .collect();
-        let n = rows.len() as f32;
-        for (r, row) in rows.into_iter().enumerate() {
-            let m = row.len() as f32;
-            for (i, p) in row.into_iter().enumerate() {
-                p.x = 2.0 * Place::CENTRE.x * (i as f32 + 0.5) / m;
-                p.y = 2.0 * Place::CENTRE.y * (r as f32 + 0.5) / n;
+        let ids: Vec<u16> = self.canvases_of("").iter().map(|c| c.0).collect();
+        let mut any = false;
+        for id in ids {
+            let rows: Vec<Vec<&mut Place>> = self
+                .header
+                .iter_mut()
+                .filter(|h| h.number >= FIRST_NETWORK && h.lit())
+                .map(|h| {
+                    h.component
+                        .iter_mut()
+                        .filter(|c| !c.off_canvas && c.space == id)
+                        .filter_map(|c| c.place.as_mut())
+                        .collect::<Vec<_>>()
+                })
+                .filter(|r| !r.is_empty())
+                .collect();
+            let n = rows.len() as f32;
+            for (r, row) in rows.into_iter().enumerate() {
+                let m = row.len() as f32;
+                for (i, p) in row.into_iter().enumerate() {
+                    p.x = 2.0 * Place::CENTRE.x * (i as f32 + 0.5) / m;
+                    p.y = 2.0 * Place::CENTRE.y * (r as f32 + 0.5) / n;
+                }
             }
+            any |= n > 0.0;
         }
-        n > 0.0
+        any
     }
 
     /// A new layout, a copy of the one in use, named "Layout 2" (or the next free number); it is
@@ -774,10 +836,13 @@ impl Setup {
             .map(|n| format!("Layout {n}"))
             .find(|n| !names.contains(n))
             .unwrap();
-        let space = self.spaces().to_vec();
+        let (space, main) = self
+            .saved("")
+            .map(|l| (l.space.clone(), l.main.clone()))
+            .unwrap_or_default();
         self.layout = name.clone();
-        self.store_layout();
-        *self.spaces_mut() = space;
+        let saved = self.saved_mut();
+        (saved.space, saved.main) = (space, main);
         name
     }
 
@@ -1586,7 +1651,7 @@ mod tests {
             (1.5, 1.0, None),
             "files from before the two scales"
         );
-        let p = s.header_mut(1).points();
+        let p = s.header_mut(1).points(&[]);
         assert_eq!(
             (p.len(), p[0], p[7]),
             (16, [5.0, 100.0 / 3.0], [75.0, 100.0 / 3.0])
@@ -1695,26 +1760,46 @@ mod tests {
     }
 
     #[test]
-    fn spaces_are_named_freely_and_kept_with_their_layout() {
+    fn spaces_are_canvases_named_freely_and_kept_with_their_layout() {
         let mut s = Setup::default();
+        let n = FIRST_NETWORK;
+        s.header_mut(n).component = vec![Component {
+            name: "Fan".into(),
+            leds: 1,
+            place: Some(Place::CENTRE),
+            ..Default::default()
+        }];
+        assert!(s.tiles_of("").is_empty(), "one canvas: no tiles");
         let case = s.add_space();
         let desk = s.add_space();
-        assert_eq!(s.spaces()[1].name, "Space 2");
+        assert_eq!(s.canvases_of("")[2].1, "Space 2");
         assert!(s.rename_space(case, " Case "));
         assert!(!s.rename_space(desk, "Case"), "taken");
         assert!(!s.rename_space(desk, " "), "empty");
+        assert!(!s.rename_space(desk, "Main"), "the main canvas's name");
+        assert!(s.rename_space(0, "Tower"));
         assert!(s.rename_space(desk, "Desk"));
+        let names: Vec<String> = s.canvases_of("").into_iter().map(|c| c.1).collect();
+        assert_eq!(names, ["Tower", "Case", "Desk"]);
         s.spaces_mut()[0].effect = Some(shimmer_effects::Kind::Fire.defaults());
+        assert_eq!(s.space_effects().len(), 1);
+        // the fan on the desk lands in the middle of the desk's tile (bottom left quarter)
+        s.header_mut(n).component[0].space = desk;
         s.store_layout();
-        assert_eq!(s.spaces().len(), 2, "storing the places keeps the spaces");
-        let layers = s.space_layers();
-        assert_eq!(layers.len(), 1, "only a space with an effect adds a layer");
-        assert_eq!(layers[0].area, Some(s.spaces()[0].area));
+        let tiles = s.tiles_of("");
+        let p = s.header_mut(n).points(&tiles);
+        assert_eq!(p, [[80.0, 150.0]]);
         s.new_layout();
-        assert_eq!(s.spaces_of("Desk")[0].name, "Case");
-        assert_eq!(s.spaces()[1].name, "Desk", "a new layout copies them");
-        assert!(s.rename_space(case, "Tower"));
-        assert_eq!(s.spaces_of("Desk")[0].name, "Case", "each layout's own");
+        assert_eq!(s.canvases_of("Desk")[0].1, "Tower");
+        assert_eq!(s.canvases_of("")[1].1, "Case", "a new layout copies them");
+        assert_eq!(s.header_mut(n).component[0].space, desk);
+        s.remove_space(desk);
+        assert_eq!(
+            s.header_mut(n).component[0].space,
+            0,
+            "back on the main canvas"
+        );
+        assert_eq!(s.canvases_of("Desk").len(), 3, "each layout's own");
     }
 
     #[test]

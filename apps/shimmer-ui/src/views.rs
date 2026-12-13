@@ -357,6 +357,7 @@ pub fn change_param(
 /// Every component of the headers and network devices as the Layout page draws it.
 pub fn layout_items(setup: &mut Setup) -> Vec<LayoutItem> {
     let mut items = Vec::new();
+    let canvases: Vec<u16> = setup.canvases_of("").iter().map(|c| c.0).collect();
     for n in setup.numbers() {
         let h = setup.header_mut(n);
         let on = if h.name.is_empty() {
@@ -408,6 +409,7 @@ pub fn layout_items(setup: &mut Setup) -> Vec<LayoutItem> {
                 first: first.into(),
                 leds: c.leds.into(),
                 placed: c.place.is_some(),
+                space: canvases.iter().position(|&id| id == c.space).unwrap_or(0) as i32,
                 x: p.x,
                 y: p.y,
                 rotation: p.rotation,
@@ -451,29 +453,39 @@ pub fn show_layout(ui: &MainWindow, setup: &mut Setup) {
             .collect::<Vec<slint::SharedString>>(),
     )));
     s.set_layout_index(at);
-    s.set_spaces(ModelRc::new(VecModel::from(
-        setup
-            .spaces()
+    let canvases = setup.canvases_of("");
+    s.set_canvases(ModelRc::new(VecModel::from(
+        canvases
             .iter()
-            .map(|sp| SpaceView {
-                id: i32::from(sp.id),
-                name: sp.name.as_str().into(),
-                x: sp.area[0],
-                y: sp.area[1],
-                w: sp.area[2],
-                h: sp.area[3],
-                effect: sp.effect.map_or(0, |e| {
-                    Kind::ALL
-                        .iter()
-                        .position(|k| *k == e.kind)
-                        .map_or(0, |i| i as i32 + 1)
-                }),
+            .map(|(id, name)| SpaceView {
+                id: i32::from(*id),
+                name: name.as_str().into(),
+                effect: setup
+                    .spaces()
+                    .iter()
+                    .find(|sp| sp.id == *id)
+                    .and_then(|sp| sp.effect)
+                    .map_or(0, |e| {
+                        Kind::ALL
+                            .iter()
+                            .position(|k| *k == e.kind)
+                            .map_or(0, |i| i as i32 + 1)
+                    }),
             })
             .collect::<Vec<_>>(),
     )));
+    s.set_canvas_names(ModelRc::new(VecModel::from(
+        canvases
+            .iter()
+            .map(|c| c.1.as_str().into())
+            .collect::<Vec<slint::SharedString>>(),
+    )));
+    if s.get_canvas() >= canvases.len() as i32 {
+        s.set_canvas(0);
+    }
     s.set_space_effects(ModelRc::new(VecModel::from(
-        std::iter::once("No effect")
-            .chain(Kind::ALL.iter().map(|k| k.name()))
+        std::iter::once(format!("Same as {}", canvases[0].1))
+            .chain(Kind::ALL.iter().map(|k| k.name().to_string()))
             .map(Into::into)
             .collect::<Vec<slint::SharedString>>(),
     )));
@@ -486,47 +498,68 @@ pub fn show_layout(ui: &MainWindow, setup: &mut Setup) {
     )));
 }
 
-/// Gives each scene layer that takes a space the space's area now, from the scene's layout; a
-/// layer whose space is gone keeps the area as a box of its own. Returns whether one changed.
-pub fn follow_spaces(scenes: &mut [Scene], setup: &Setup) -> bool {
-    let mut changed = false;
-    for scene in scenes {
-        let spaces = setup.spaces_of(&scene.layout);
-        for l in &mut scene.layer {
-            let Some(id) = l.space else { continue };
-            let area = spaces.iter().find(|s| s.id == id).map(|s| s.area);
-            let new = (area.or(l.area), area.map(|_| id));
-            changed |= (l.area, l.space) != new;
-            (l.area, l.space) = new;
-        }
-    }
-    changed
+/// The layers drawn on canvas `id` of a layout, as that canvas's own: those on every canvas and
+/// those on it alone.
+pub fn on_canvas(layers: &[Layer], id: u16) -> Vec<Layer> {
+    layers
+        .iter()
+        .filter(|l| l.space.is_none_or(|s| s == id))
+        .map(|l| Layer { space: None, ..*l })
+        .collect()
 }
 
-/// The Scenes page's area choices for a scene on a layout with `spaces`: the names (whole canvas,
-/// each space, own box), the space id of each choice past the first, and by space id its choice.
-pub fn show_area_choices(ui: &MainWindow, spaces: &[shimmer_config::Space]) {
+/// The running effect `e` as drawn: on every canvas of the layout in use, under the spaces'
+/// own effects.
+pub fn effect_layers(setup: &Setup, e: Effect) -> Vec<Layer> {
+    setup
+        .space_effects()
+        .into_iter()
+        .map(|(id, e)| Layer {
+            space: Some(id),
+            ..Layer::whole(e)
+        })
+        .chain([Layer::whole(e)])
+        .collect()
+}
+
+/// The layout in use's canvases for the daemon.
+pub fn spaces_command(setup: &Setup) -> shimmer_api::Command {
+    shimmer_api::Command::Spaces {
+        layout: String::new(),
+        tiles: setup.tiles_of(""),
+        effects: setup.space_effects(),
+    }
+}
+
+/// The Scenes page's canvases for a scene's layout: the chips that show one, and a layer's
+/// choices ("Every canvas", then each by name) with their ids and, by id, its choice.
+pub fn show_scene_canvases(ui: &MainWindow, canvases: &[(u16, String)]) {
     let g = ui.global::<SceneState>();
-    let names: Vec<slint::SharedString> = std::iter::once("Whole canvas".into())
-        .chain(spaces.iter().map(|s| s.name.as_str().into()))
-        .chain(std::iter::once("Own box".into()))
-        .collect();
+    let names: Vec<slint::SharedString> = canvases.iter().map(|c| c.1.as_str().into()).collect();
     let mut at = vec![
         0;
-        spaces
+        canvases
             .iter()
-            .map(|s| usize::from(s.id) + 1)
+            .map(|c| usize::from(c.0) + 1)
             .max()
-            .unwrap_or(0)
+            .unwrap_or(1)
     ];
-    for (i, s) in spaces.iter().enumerate() {
-        at[usize::from(s.id)] = i as i32 + 1;
+    for (i, c) in canvases.iter().enumerate() {
+        at[usize::from(c.0)] = i as i32 + 1;
     }
-    g.set_area_choices(ModelRc::new(VecModel::from(names)));
-    g.set_space_ids(ModelRc::new(VecModel::from(
-        spaces.iter().map(|s| i32::from(s.id)).collect::<Vec<_>>(),
+    g.set_layer_canvases(ModelRc::new(VecModel::from(
+        std::iter::once("Every canvas".into())
+            .chain(names.iter().cloned())
+            .collect::<Vec<_>>(),
     )));
-    g.set_space_at(ModelRc::new(VecModel::from(at)));
+    g.set_canvas_names(ModelRc::new(VecModel::from(names)));
+    g.set_canvas_ids(ModelRc::new(VecModel::from(
+        canvases.iter().map(|c| i32::from(c.0)).collect::<Vec<_>>(),
+    )));
+    g.set_canvas_at(ModelRc::new(VecModel::from(at)));
+    if g.get_canvas() >= canvases.len() as i32 {
+        g.set_canvas(0);
+    }
 }
 
 /// A layout backup's name: the layout and what replaced it when, as "Desk, before Auto-arrange
@@ -987,10 +1020,13 @@ pub fn refresh_rows(rows: &ModelRc<ParamView>, fresh: Vec<ParamView>) -> bool {
 
 /// The boxes of a scene's canvas from the lowest up: each layer from the bottom, every part of
 /// its effect that is on (its slots marked), or its area. Things over the whole canvas go in the
-/// second list. `picked` things are marked.
-pub fn scene_boxes(scene: &Scene, picked: &[Item]) -> (Vec<SceneBox>, Vec<SceneBox>) {
+/// second list. `picked` things are marked. Only layers drawn on canvas `shown` are there.
+pub fn scene_boxes(scene: &Scene, picked: &[Item], shown: u16) -> (Vec<SceneBox>, Vec<SceneBox>) {
     let (mut boxes, mut pills) = (Vec::new(), Vec::new());
     for (j, l) in scene.layer.iter().enumerate().rev() {
+        if l.space.is_some_and(|s| s != shown) {
+            continue;
+        }
         let e = &l.effect;
         let mut put = |item: Item, label: &str, colour, b: Option<[f32; 4]>, cells| {
             let (kind, bit) = match item {
@@ -1554,32 +1590,18 @@ pub fn colour_text(ui: &MainWindow) {
 mod tests {
 
     #[test]
-    fn scene_layers_follow_their_space_and_keep_the_box_when_it_goes() {
-        use super::{Layer, Scene, follow_spaces};
-        let mut setup = shimmer_config::Setup::default();
-        let id = setup.add_space();
-        setup.spaces_mut()[0].area = [1.0, 2.0, 3.0, 4.0];
-        let mut scenes = vec![Scene {
-            layer: vec![Layer {
-                space: Some(id),
-                ..Layer::whole(shimmer_api::Kind::Fire.defaults())
-            }],
-            ..Scene::default()
-        }];
-        assert!(follow_spaces(&mut scenes, &setup));
-        assert_eq!(scenes[0].layer[0].area, Some([1.0, 2.0, 3.0, 4.0]));
-        assert!(setup.rename_space(id, "Case"));
-        assert!(
-            !follow_spaces(&mut scenes, &setup),
-            "a rename changes no area"
-        );
-        setup.spaces_mut().clear();
-        assert!(follow_spaces(&mut scenes, &setup));
-        let l = scenes[0].layer[0];
+    fn a_canvas_draws_the_layers_on_every_canvas_and_its_own() {
+        use super::{Layer, on_canvas};
+        let every = Layer::whole(shimmer_api::Kind::Fire.defaults());
+        let desk = Layer {
+            space: Some(2),
+            ..every
+        };
+        assert_eq!(on_canvas(&[desk, every], 0), [every]);
         assert_eq!(
-            (l.area, l.space),
-            (Some([1.0, 2.0, 3.0, 4.0]), None),
-            "its own box now"
+            on_canvas(&[desk, every], 2),
+            [every, every],
+            "as its own, no canvas"
         );
     }
 
