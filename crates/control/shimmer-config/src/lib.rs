@@ -519,6 +519,21 @@ pub struct SavedLayout {
     pub name: String,
     #[serde(default)]
     pub item: Vec<Placed>,
+    /// Named parts of the canvas, such as the case and the desk.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub space: Vec<Space>,
+}
+
+/// A named part of a layout's canvas with its own effect, which runs there over the effect on
+/// the whole canvas. Scene layers that take it keep its `id`, so they follow a rename.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Space {
+    pub id: u16,
+    pub name: String,
+    /// x, y, width and height in canvas pixels, as a scene layer's area.
+    pub area: [f32; 4],
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub effect: Option<shimmer_effects::Effect>,
 }
 
 /// A component's place in a saved layout, found again by its header and name (the n-th of that
@@ -568,14 +583,96 @@ impl Setup {
                 });
             }
         }
-        let saved = SavedLayout {
+        let mut saved = SavedLayout {
             name: self.layout_name().into(),
             item,
+            space: Vec::new(),
         };
         match self.layouts.iter().position(|l| l.name == saved.name) {
-            Some(i) => self.layouts[i] = saved,
+            Some(i) => {
+                saved.space = std::mem::take(&mut self.layouts[i].space);
+                self.layouts[i] = saved;
+            }
             None => self.layouts.push(saved),
         }
+    }
+
+    /// The spaces of the layout in use.
+    pub fn spaces(&self) -> &[Space] {
+        self.layouts
+            .iter()
+            .find(|l| l.name == self.layout_name())
+            .map_or(&[], |l| &l.space)
+    }
+
+    /// The spaces of the layout in use, to change.
+    pub fn spaces_mut(&mut self) -> &mut Vec<Space> {
+        self.store_layout();
+        let name = self.layout_name().to_string();
+        &mut self
+            .layouts
+            .iter_mut()
+            .find(|l| l.name == name)
+            .unwrap()
+            .space
+    }
+
+    /// The spaces of saved layout `name` (empty: the one in use).
+    pub fn spaces_of(&self, name: &str) -> &[Space] {
+        let name = if name.is_empty() {
+            self.layout_name()
+        } else {
+            name
+        };
+        self.layouts
+            .iter()
+            .find(|l| l.name == name)
+            .map_or(&[], |l| &l.space)
+    }
+
+    /// Adds a space named "Space <n>" over the middle of the canvas and returns its id.
+    pub fn add_space(&mut self) -> u16 {
+        let spaces = self.spaces_mut();
+        let id = spaces.iter().map(|s| s.id + 1).max().unwrap_or(1);
+        let name = (1..)
+            .map(|n| format!("Space {n}"))
+            .find(|n| spaces.iter().all(|s| &s.name != n))
+            .unwrap();
+        spaces.push(Space {
+            id,
+            name,
+            area: [80.0, 50.0, 160.0, 100.0],
+            effect: None,
+        });
+        id
+    }
+
+    /// Renames space `id`; false for an empty name or one another space has.
+    pub fn rename_space(&mut self, id: u16, name: &str) -> bool {
+        let name = name.trim();
+        let spaces = self.spaces_mut();
+        if name.is_empty() || spaces.iter().any(|s| s.name == name && s.id != id) {
+            return false;
+        }
+        spaces
+            .iter_mut()
+            .find(|s| s.id == id)
+            .map(|s| s.name = name.into())
+            .is_some()
+    }
+
+    /// The layers the spaces' effects add over the effect on the whole canvas, top first.
+    pub fn space_layers(&self) -> Vec<shimmer_scenes::Layer> {
+        self.spaces()
+            .iter()
+            .rev()
+            .filter_map(|s| {
+                s.effect.map(|e| shimmer_scenes::Layer {
+                    area: Some(s.area),
+                    ..shimmer_scenes::Layer::whole(e)
+                })
+            })
+            .collect()
     }
 
     /// Puts every component where `name` has it (unplaced when it was not there); false when no
@@ -677,8 +774,10 @@ impl Setup {
             .map(|n| format!("Layout {n}"))
             .find(|n| !names.contains(n))
             .unwrap();
+        let space = self.spaces().to_vec();
         self.layout = name.clone();
         self.store_layout();
+        *self.spaces_mut() = space;
         name
     }
 
@@ -1593,6 +1692,29 @@ mod tests {
         }
         assert_eq!((s.backup.len(), s.backup[0].name.as_str()), (BACKUPS, "19"));
         assert!(!s.restore_backup(BACKUPS, String::new()));
+    }
+
+    #[test]
+    fn spaces_are_named_freely_and_kept_with_their_layout() {
+        let mut s = Setup::default();
+        let case = s.add_space();
+        let desk = s.add_space();
+        assert_eq!(s.spaces()[1].name, "Space 2");
+        assert!(s.rename_space(case, " Case "));
+        assert!(!s.rename_space(desk, "Case"), "taken");
+        assert!(!s.rename_space(desk, " "), "empty");
+        assert!(s.rename_space(desk, "Desk"));
+        s.spaces_mut()[0].effect = Some(shimmer_effects::Kind::Fire.defaults());
+        s.store_layout();
+        assert_eq!(s.spaces().len(), 2, "storing the places keeps the spaces");
+        let layers = s.space_layers();
+        assert_eq!(layers.len(), 1, "only a space with an effect adds a layer");
+        assert_eq!(layers[0].area, Some(s.spaces()[0].area));
+        s.new_layout();
+        assert_eq!(s.spaces_of("Desk")[0].name, "Case");
+        assert_eq!(s.spaces()[1].name, "Desk", "a new layout copies them");
+        assert!(s.rename_space(case, "Tower"));
+        assert_eq!(s.spaces_of("Desk")[0].name, "Case", "each layout's own");
     }
 
     #[test]

@@ -23,7 +23,7 @@ pub const EVENT_PIPE: &str = "shimmer-rgb-events";
 /// the daemon while it runs, whether a window is open or not.
 pub const CONTROL_PIPE: &str = "shimmer-rgb-control";
 /// Raised whenever a message changes shape.
-pub const API_VERSION: u32 = 54;
+pub const API_VERSION: u32 = 55;
 
 /// The Task Scheduler task that starts `rgbd` at logon with administrator rights; the UI starts
 /// it through the task too when it exists.
@@ -118,6 +118,9 @@ pub enum Command {
     /// Runs an effect on every output that follows it, or ends it; all off also ends it, and a
     /// colour set on an output shows there over it.
     Effect(Option<Effect>),
+    /// The layers the spaces of the layout in use add over the effect running on the whole
+    /// canvas, top first (`Setup::space_layers`). Sent when they change and when the UI starts.
+    Spaces(Vec<Layer>),
     /// Plays one round of a game's event (`Kind::events`) in place of the game's state, or ends
     /// the one playing.
     Demo { game: Kind, event: Option<u8> },
@@ -562,6 +565,7 @@ pub fn setup_commands(setup: &shimmer_config::Setup) -> Vec<Command> {
         Command::Network(s.network()),
         Command::Writes(s.writes()),
         Command::Models(s.models()),
+        Command::Spaces(setup.space_layers()),
     ];
     for n in s.numbers() {
         let h = s.header_mut(n);

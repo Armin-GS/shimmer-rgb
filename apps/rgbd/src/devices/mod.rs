@@ -354,6 +354,30 @@ mod tests {
             "a scene still listed stays"
         );
     }
+
+    #[test]
+    fn spaces_draw_their_effects_over_the_running_effect_only() {
+        use shimmer_api::Kind;
+        let case = Layer {
+            area: Some([0.0, 0.0, 100.0, 50.0]),
+            ..Layer::whole(Kind::Plasma.defaults())
+        };
+        let mut f = Follow {
+            on: true,
+            ..Follow::default()
+        };
+        f.take(&Command::Spaces(vec![case]));
+        assert_eq!(f.layers(), None, "no effect: nothing");
+        f.take(&Command::Effect(Some(Kind::Fire.defaults())));
+        let fire = Layer::whole(Kind::Fire.defaults());
+        assert_eq!(f.layers(), Some((vec![case, fire], 100)));
+        f.take(&Command::Spaces(Vec::new()));
+        assert_eq!(f.layers(), Some((vec![fire], 100)), "a space removed");
+        f.take(&Command::Spaces(vec![case]));
+        f.take(&Command::Scene(Some(shimmer_api::Scene::default())));
+        f.take(&Command::Spaces(vec![case]));
+        assert_eq!(f.layers(), None, "a scene has its own areas");
+    }
 }
 
 /// What a device can follow: the effect or scene set by hand and the schedule's lighting over it.
@@ -361,6 +385,9 @@ mod tests {
 pub(super) struct Follow {
     pub(super) on: bool,
     hand: Vec<Layer>,
+    /// The effect set by hand, and the layers the spaces add over it.
+    effect: Option<shimmer_api::Effect>,
+    spaces: Vec<Layer>,
     /// The name of the scene `hand` comes from, if it does.
     hand_scene: Option<String>,
     /// The saved layout of that scene (empty: the one in use).
@@ -373,10 +400,24 @@ impl Follow {
     pub(super) fn take(&mut self, command: &Command) {
         match command {
             Command::Scheduled(s) => self.scheduled = s.clone(),
-            Command::Effect(e) => self.hand = e.map(Layer::whole).into_iter().collect(),
-            Command::Scene(s) => self.hand = s.as_ref().map_or_else(Vec::new, |s| s.layer.clone()),
+            Command::Effect(e) => {
+                self.effect = *e;
+                self.hand = self.effect_layers();
+            }
+            Command::Spaces(layers) => {
+                self.spaces.clone_from(layers);
+                if self.effect.is_some() {
+                    self.hand = self.effect_layers();
+                }
+                return;
+            }
+            Command::Scene(s) => {
+                self.effect = None;
+                self.hand = s.as_ref().map_or_else(Vec::new, |s| s.layer.clone());
+            }
             // edits of the scene set by hand, and its deletion, are not changes by hand
             Command::SceneEdited(s) => {
+                self.effect = None;
                 (self.hand, self.hand_scene) = (s.layer.clone(), Some(s.name.clone()));
                 self.hand_layout.clone_from(&s.layout);
                 return;
@@ -391,7 +432,11 @@ impl Follow {
                 }
                 return;
             }
-            _ => self.hand.clear(), // a colour or all off ends the effect
+            _ => {
+                // a colour or all off ends the effect
+                self.effect = None;
+                self.hand.clear();
+            }
         }
         if !matches!(command, Command::Scheduled(_)) {
             (self.hand_scene, self.hand_layout) = match command {
@@ -402,6 +447,17 @@ impl Follow {
         if by_hand(command) {
             self.scheduled = None; // a change by hand ends the schedule's lighting
         }
+    }
+
+    /// The effect set by hand on the whole canvas, under the spaces' effects.
+    fn effect_layers(&self) -> Vec<Layer> {
+        self.effect.map_or_else(Vec::new, |e| {
+            self.spaces
+                .iter()
+                .copied()
+                .chain([Layer::whole(e)])
+                .collect()
+        })
     }
 
     /// The saved layout the lighting shown now is drawn on (empty: the one in use).

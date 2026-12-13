@@ -1253,7 +1253,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         let area = area_from(on, x, y, w, h);
         e(false, true, &|all| {
             if let Some(l) = all.get_mut(i).and_then(|s| s.layer.get_mut(j)) {
-                l.area = area;
+                (l.area, l.space) = (area, None);
             }
         });
         // updated in place, like a layer's settings
@@ -1457,7 +1457,12 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                             .and_then(|n| sc.scene.iter().find(|s| &s.name == n))
                         {
                             Some(s) => s.layer.clone(),
-                            None => EFFECT.get().map(Layer::whole).into_iter().collect(),
+                            // the spaces' effects over the one on the whole canvas
+                            None => EFFECT.get().map_or_else(Vec::new, |e| {
+                                let mut l = setup_now.borrow().space_layers();
+                                l.push(Layer::whole(e));
+                                l
+                            }),
                         }
                     });
                     SCHEDULE.with_borrow(|(s, active, held_at)| {
@@ -1834,7 +1839,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     // Saved layouts: each change works on a copy of the setup; its places then go through the
     // edit above header by header (saved, sent, shown), and Undo starts afresh.
     let change_layouts = {
-        let (e, setup) = (edit.clone(), setup.clone());
+        let (e, setup, a) = (edit.clone(), setup.clone(), api.clone());
         Rc::new(move |op: &dyn Fn(&mut Setup) -> bool| {
             let mut next = setup.borrow().clone();
             if !op(&mut next) {
@@ -1852,6 +1857,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 e(i32::from(n), true, &|all| *all = cs.clone());
             }
             RESTORING.set(false);
+            a.send(Command::Spaces(setup.borrow().space_layers()));
             true
         })
     };
@@ -1896,6 +1902,96 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             });
         }
     });
+    // Spaces of the layout in use: saved, their effects sent, and the scene layers on them
+    // following their areas
+    let edit_spaces: Rc<dyn Fn(&dyn Fn(&mut Setup))> = {
+        let (setup, path, a, weak, esc) = (
+            setup.clone(),
+            path.clone(),
+            api.clone(),
+            ui.as_weak(),
+            edit_scenes.clone(),
+        );
+        Rc::new(move |op| {
+            let Some(ui) = weak.upgrade() else { return };
+            {
+                let mut s = setup.borrow_mut();
+                op(&mut s);
+                if let Err(e) = shimmer_config::save(&path, &*s) {
+                    ui.set_problem(format!("Could not save the setup: {e}").into());
+                }
+                a.send(Command::Spaces(s.space_layers()));
+                show_layout(&ui, &mut s);
+            }
+            let s = setup.borrow().clone();
+            let moved = SCENES.with_borrow(|all| {
+                all.as_ref()
+                    .is_some_and(|all| follow_spaces(&mut all.scene.clone(), &s))
+            });
+            if moved {
+                esc(true, true, &|all| {
+                    follow_spaces(all, &s);
+                });
+            }
+        })
+    };
+    let (e, weak) = (edit_spaces.clone(), ui.as_weak());
+    ui.global::<LayoutState>().on_add_space(move || {
+        e(&|s| {
+            s.add_space();
+        });
+        if let Some(ui) = weak.upgrade() {
+            let g = ui.global::<LayoutState>();
+            g.set_space(g.get_spaces().row_count() as i32 - 1);
+        }
+    });
+    let (e, weak) = (edit_spaces.clone(), ui.as_weak());
+    ui.global::<LayoutState>().on_rename_space(move |id, name| {
+        let ok = std::cell::Cell::new(true);
+        e(&|s| ok.set(s.rename_space(id as u16, &name)));
+        if !ok.get() {
+            if let Some(ui) = weak.upgrade() {
+                ui.set_problem(
+                    "A space needs a name that no other space on this layout has.".into(),
+                );
+            }
+        }
+    });
+    let (e, weak) = (edit_spaces.clone(), ui.as_weak());
+    ui.global::<LayoutState>().on_remove_space(move |id| {
+        e(&|s| s.spaces_mut().retain(|sp| i32::from(sp.id) != id));
+        if let Some(ui) = weak.upgrade() {
+            ui.global::<LayoutState>().set_space(-1);
+        }
+    });
+    let e = edit_spaces.clone();
+    ui.global::<LayoutState>()
+        .on_set_space_area(move |id, x, y, w, h| {
+            // kept on the 320 x 200 canvas, at least 8 pixels each way
+            let w = w.clamp(8.0, 320.0);
+            let h = h.clamp(8.0, 200.0);
+            let area = [x.clamp(0.0, 320.0 - w), y.clamp(0.0, 200.0 - h), w, h];
+            e(&|s| {
+                s.spaces_mut()
+                    .iter_mut()
+                    .filter(|sp| i32::from(sp.id) == id)
+                    .for_each(|sp| sp.area = area)
+            });
+        });
+    let e = edit_spaces.clone();
+    ui.global::<LayoutState>()
+        .on_set_space_effect(move |id, i| {
+            let effect = usize::try_from(i - 1)
+                .ok()
+                .and_then(|i| Kind::ALL.get(i))
+                .map(|k| k.defaults());
+            e(&|s| {
+                s.spaces_mut()
+                    .iter_mut()
+                    .filter(|sp| i32::from(sp.id) == id)
+                    .for_each(|sp| sp.effect = effect)
+            });
+        });
     let c = change_layouts.clone();
     ui.global::<LayoutState>().on_auto_arrange(move || {
         c(&|s| {

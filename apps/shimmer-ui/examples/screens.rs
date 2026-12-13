@@ -287,9 +287,10 @@ fn show_setup(ui: &MainWindow, setup: &mut Setup, scene: &shimmer_api::Scene) {
             out.get(i * 32 + led).copied().filter(|_| led < 32)
         })
     };
-    let rainbow = [shimmer_api::Layer::whole(
+    let mut rainbow = setup.space_layers();
+    rainbow.push(shimmer_api::Layer::whole(
         shimmer_api::Kind::RainbowWave.defaults(),
-    )];
+    ));
     let (picture, out) = paint(&rainbow, &points);
     let layout = ui.global::<LayoutState>();
     layout.set_preview(picture);
@@ -591,6 +592,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             (2, "layout-inches"),
             (6, "inputs"),
             (9, "setup"),
+            (2, "layout-spaces"),
             (7, "settings-performance"),
             (7, "settings-updates"),
             (2, "led-editor-picked"),
@@ -631,6 +633,29 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 show_setup(&ui, &mut calm_desk, &scenes.scene[1]);
             }
             show_scene(calm);
+            // the case and the desk as two spaces, the case selected; shown for this page alone
+            if name == "layout-spaces" {
+                let mut spaced = demo.clone();
+                for (name, area, kind) in [
+                    (
+                        "Case",
+                        [180.0, 10.0, 130.0, 120.0],
+                        shimmer_api::Kind::Plasma,
+                    ),
+                    ("Desk", [10.0, 140.0, 300.0, 55.0], shimmer_api::Kind::Fire),
+                ] {
+                    let id = spaced.add_space();
+                    spaced.rename_space(id, name);
+                    let sp = spaced.spaces_mut().last_mut().unwrap();
+                    (sp.area, sp.effect) = (area, Some(kind.defaults()));
+                }
+                show_setup(&ui, &mut spaced, &scenes.scene[0]);
+                ui.global::<LayoutState>().set_space(0);
+                ui.global::<LayoutState>().set_selected(-1);
+            } else if ui.global::<LayoutState>().get_spaces().row_count() > 0 {
+                show_setup(&ui, &mut demo, &scenes.scene[0]);
+                ui.global::<LayoutState>().set_space(-1);
+            }
             // the LED editor opens over the Layout page, on the pump
             let editing = name.starts_with("led-editor");
             let picks = if name == "led-editor-picked" {

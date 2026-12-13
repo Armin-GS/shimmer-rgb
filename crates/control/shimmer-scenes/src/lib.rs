@@ -69,6 +69,10 @@ pub struct Layer {
     /// LEDs outside it see the layers under it. None covers the whole canvas.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub area: Option<[f32; 4]>,
+    /// The space of the scene's layout the area comes from (`shimmer_config::Space::id`); none:
+    /// the whole canvas or a box of its own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub space: Option<u16>,
 }
 
 /// An input a layer's opacity follows: the layer shows as much as the input is high, so any
@@ -152,6 +156,7 @@ impl Layer {
             visible: true,
             follows: Follows::Nothing,
             area: None,
+            space: None,
         }
     }
 

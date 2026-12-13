@@ -5,7 +5,7 @@ use crate::{
     AutomaticState, ColourText, ComponentRow, DiagRow, DiagSecond, DiagState, EffectState,
     FoundGroup, FoundState, FoundView, HeaderView, HomeState, InputsState, LayerView, LayoutDot,
     LayoutItem, LayoutState, MainWindow, ParamView, PartView, Performance, PeriodView, RuleView,
-    SceneBox, SceneCell, SceneState, SceneView, ScheduleState,
+    SceneBox, SceneCell, SceneState, SceneView, ScheduleState, SpaceView,
 };
 use shimmer_api::{
     Blend, Effect, Follows, Found, FoundStatus, Kind, Layer, Lighting, Param, Scene, Schedule,
@@ -451,6 +451,32 @@ pub fn show_layout(ui: &MainWindow, setup: &mut Setup) {
             .collect::<Vec<slint::SharedString>>(),
     )));
     s.set_layout_index(at);
+    s.set_spaces(ModelRc::new(VecModel::from(
+        setup
+            .spaces()
+            .iter()
+            .map(|sp| SpaceView {
+                id: i32::from(sp.id),
+                name: sp.name.as_str().into(),
+                x: sp.area[0],
+                y: sp.area[1],
+                w: sp.area[2],
+                h: sp.area[3],
+                effect: sp.effect.map_or(0, |e| {
+                    Kind::ALL
+                        .iter()
+                        .position(|k| *k == e.kind)
+                        .map_or(0, |i| i as i32 + 1)
+                }),
+            })
+            .collect::<Vec<_>>(),
+    )));
+    s.set_space_effects(ModelRc::new(VecModel::from(
+        std::iter::once("No effect")
+            .chain(Kind::ALL.iter().map(|k| k.name()))
+            .map(Into::into)
+            .collect::<Vec<slint::SharedString>>(),
+    )));
     s.set_backups(ModelRc::new(VecModel::from(
         setup
             .backup
@@ -458,6 +484,23 @@ pub fn show_layout(ui: &MainWindow, setup: &mut Setup) {
             .map(|b| b.name.as_str().into())
             .collect::<Vec<slint::SharedString>>(),
     )));
+}
+
+/// Gives each scene layer that takes a space the space's area now, from the scene's layout; a
+/// layer whose space is gone keeps the area as a box of its own. Returns whether one changed.
+pub fn follow_spaces(scenes: &mut [Scene], setup: &Setup) -> bool {
+    let mut changed = false;
+    for scene in scenes {
+        let spaces = setup.spaces_of(&scene.layout);
+        for l in &mut scene.layer {
+            let Some(id) = l.space else { continue };
+            let area = spaces.iter().find(|s| s.id == id).map(|s| s.area);
+            let new = (area.or(l.area), area.map(|_| id));
+            changed |= (l.area, l.space) != new;
+            (l.area, l.space) = new;
+        }
+    }
+    changed
 }
 
 /// A layout backup's name: the layout and what replaced it when, as "Desk, before Auto-arrange
@@ -1072,7 +1115,7 @@ pub fn move_item(scene: &mut Scene, item: Item, to: impl Fn([f32; 4]) -> [f32; 4
         Item::Layer(j) => {
             if let Some(l) = scene.layer.get_mut(j).filter(|l| l.area.is_some()) {
                 let [x, y, w, h] = to(l.area.unwrap_or(WHOLE));
-                l.area = area_from(true, x, y, w, h);
+                (l.area, l.space) = (area_from(true, x, y, w, h), None);
             }
         }
         Item::Part(j, bit) => {
@@ -1157,6 +1200,9 @@ pub fn layer_from(v: &LayerView, old: &Layer) -> Layer {
         // set on its own (`area_from`); an effect made of parts, newly chosen, places its parts instead
         area: old
             .area
+            .filter(|_| kind == old.effect.kind || kind.part_order().is_empty()),
+        space: old
+            .space
             .filter(|_| kind == old.effect.kind || kind.part_order().is_empty()),
     }
 }
@@ -1479,6 +1525,36 @@ pub fn colour_text(ui: &MainWindow) {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn scene_layers_follow_their_space_and_keep_the_box_when_it_goes() {
+        use super::{Layer, Scene, follow_spaces};
+        let mut setup = shimmer_config::Setup::default();
+        let id = setup.add_space();
+        setup.spaces_mut()[0].area = [1.0, 2.0, 3.0, 4.0];
+        let mut scenes = vec![Scene {
+            layer: vec![Layer {
+                space: Some(id),
+                ..Layer::whole(shimmer_api::Kind::Fire.defaults())
+            }],
+            ..Scene::default()
+        }];
+        assert!(follow_spaces(&mut scenes, &setup));
+        assert_eq!(scenes[0].layer[0].area, Some([1.0, 2.0, 3.0, 4.0]));
+        assert!(setup.rename_space(id, "Case"));
+        assert!(
+            !follow_spaces(&mut scenes, &setup),
+            "a rename changes no area"
+        );
+        setup.spaces_mut().clear();
+        assert!(follow_spaces(&mut scenes, &setup));
+        let l = scenes[0].layer[0];
+        assert_eq!(
+            (l.area, l.space),
+            (Some([1.0, 2.0, 3.0, 4.0]), None),
+            "its own box now"
+        );
+    }
 
     #[test]
     fn setup_check_puts_what_to_fix_first_and_counts_lit_devices() {
