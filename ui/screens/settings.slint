@@ -219,7 +219,7 @@ export component SettingsPage inherits Rectangle {
                     Line { }
                     SettingRow {
                         name: "RAM lighting";
-                        detail: (root.ram-lighting ? "On. " : "Off. ") + "Corsair, Kingston Fury, G.Skill, TeamGroup, XPG and GeIL memory, through the PawnIO driver.";
+                        detail: "Memory lighting through the PawnIO driver.";
                         HorizontalLayout {
                             spacing: 10px;
                             alignment: end;
@@ -622,7 +622,7 @@ export component SettingsPage inherits Rectangle {
                         padding-bottom: 14px;
                         spacing: 4px;
                         Text { text: "RAM lighting"; color: Theme.text-high; font-size: 20px; font-weight: 600; }
-                        Text { text: "Corsair, Kingston Fury, G.Skill, TeamGroup, XPG and GeIL memory, through PawnIO, a signed driver Shimmer RGB installs when you turn this on. Needs Start at login."; color: Theme.text-mid; font-size: 13px; wrap: word-wrap; }
+                        Text { text: "Memory lighting through PawnIO, a signed driver Shimmer RGB installs when you turn this on. Needs Start at login."; color: Theme.text-mid; font-size: 13px; wrap: word-wrap; }
                     }
         // PawnIO missing: what it is, and its installer to run
         if PawnState.state > 0: HorizontalLayout {
