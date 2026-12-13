@@ -1,5 +1,6 @@
 # Builds a release when a version tag is pushed: v1.2.3 for a release, v1.2.3-beta.1 or
-# v1.2.3-rc.1 for a pre-release. The tag must match the version in Cargo.toml. Tests, then
+# v1.2.3-rc.1 for a pre-release. The tag must match the version in Cargo.toml. Starts from the
+# toolchain and build caches CI saves on main (rebuilt when they are missing or out of date). Tests, then
 # tools/package.ps1 -Msi makes the installer and the portable zip (with PawnIO's latest signed
 # installer), each with its SHA-256, and publishes them as a GitHub release (marked as a pre-release when the tag has a suffix).
 # A manual run keeps the packages as a workflow artifact instead.
@@ -28,13 +29,24 @@ jobs:
         with:
           fetch-depth: 0 # the release notes list the commits since the previous tag
 
-      - name: llvm-mingw
+      - name: llvm-mingw (cache)
+        id: llvm
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ runner.temp }}/${{ env.LLVM_MINGW }}
+          key: ${{ env.LLVM_MINGW }}
+
+      - name: llvm-mingw (download)
+        if: steps.llvm.outputs.cache-hit != 'true'
         shell: pwsh
         run: |
           $zip = "$env:RUNNER_TEMP\llvm-mingw.zip"
           Invoke-WebRequest "https://github.com/mstorsjo/llvm-mingw/releases/download/$env:LLVM_MINGW_TAG/$env:LLVM_MINGW.zip" -OutFile $zip
           Expand-Archive $zip -DestinationPath $env:RUNNER_TEMP
-          Add-Content $env:GITHUB_PATH "$env:RUNNER_TEMP\$env:LLVM_MINGW\bin"
+
+      - name: llvm-mingw on PATH
+        shell: pwsh
+        run: Add-Content $env:GITHUB_PATH "$env:RUNNER_TEMP\$env:LLVM_MINGW\bin"
 
       - name: Rust (gnullvm)
         shell: pwsh
@@ -42,8 +54,16 @@ jobs:
           rustup toolchain install stable-x86_64-pc-windows-gnullvm --profile minimal
           rustup default stable-x86_64-pc-windows-gnullvm
 
+      # what CI saved on main: the crates, and the dependencies built for tests and for the package;
+      # a tag's own cache could not be read by the next tag, so nothing is saved here
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: windows
+          save-if: false
+
+      # the same tests CI runs, in the same build mode, so they reuse its cache
       - name: Test
-        run: cargo test --workspace --release
+        run: cargo test --workspace
 
       - name: WiX 5
         run: dotnet tool install --global wix --version 5.0.2

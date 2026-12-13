@@ -61,10 +61,19 @@ jobs:
       - name: Formatting
         run: cargo fmt --all --check
 
+      # shared with the release workflow, which can read what main saves; a new Cargo.lock or Rust
+      # version, or a cache unused for 7 days, starts a fresh one
       - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: windows
 
       - name: Build
         run: cargo build --workspace --all-targets
+
+      # main also builds the packaged programs, so a release finds their dependencies compiled
+      - name: Release build (main)
+        if: github.ref == 'refs/heads/main'
+        run: cargo build --release -p rgbd -p shimmer-ui -p shimmerctl
 
       - name: Test
         run: cargo test --workspace
