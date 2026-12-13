@@ -50,19 +50,21 @@ pub fn run_login_task(name: &str) -> io::Result<()> {
 }
 
 /// Runs `schtasks` with administrator rights (Windows asks the user once); a failure carries
-/// what schtasks said, which comes back through a file this process made and holds, so it cannot
-/// be swapped for a link elsewhere.
+/// what schtasks said. It comes back through a file this process made and holds read only while
+/// letting others write: cmd can fill it, but nothing can delete it or swap it for a link.
 fn schtasks_elevated(args: &str) -> io::Result<()> {
-    use std::io::{Read, Seek};
+    use std::io::Read;
     use std::os::windows::fs::OpenOptionsExt;
     use windows_sys::Win32::Storage::FileSystem::{FILE_SHARE_READ, FILE_SHARE_WRITE};
     let path =
         std::env::temp_dir().join(format!("shimmer-rgb-schtasks-{}.txt", std::process::id()));
     let _ = std::fs::remove_file(&path);
-    let mut said = std::fs::OpenOptions::new()
-        .read(true)
+    std::fs::OpenOptions::new()
         .write(true)
         .create_new(true)
+        .open(&path)?;
+    let mut said = std::fs::OpenOptions::new()
+        .read(true)
         .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE)
         .open(&path)?;
     let cmd =
@@ -76,7 +78,7 @@ fn schtasks_elevated(args: &str) -> io::Result<()> {
         ),
     );
     let mut text = Vec::new();
-    let _ = said.rewind().and_then(|_| said.read_to_end(&mut text));
+    let _ = said.read_to_end(&mut text);
     drop(said);
     let _ = std::fs::remove_file(&path);
     let text = String::from_utf8_lossy(&text).trim().to_string();
@@ -180,6 +182,40 @@ fn task_xml(user: &str, exe: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn what_cmd_writes_into_the_held_output_file_comes_back() {
+        use std::io::Read;
+        use std::os::windows::fs::OpenOptionsExt;
+        use std::os::windows::process::CommandExt;
+        use windows_sys::Win32::Storage::FileSystem::{FILE_SHARE_READ, FILE_SHARE_WRITE};
+        let path =
+            std::env::temp_dir().join(format!("shimmer-said-test-{}.txt", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&path)
+            .unwrap();
+        let mut said = std::fs::OpenOptions::new()
+            .read(true)
+            .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE)
+            .open(&path)
+            .unwrap();
+        // the same redirect the elevated run uses, without the rights
+        let ok = std::process::Command::new("cmd.exe")
+            .raw_arg(format!("/d /c \"echo said > \"{}\" 2>&1\"", path.display()))
+            .status()
+            .unwrap()
+            .success();
+        let mut text = String::new();
+        said.read_to_string(&mut text).unwrap();
+        assert!(ok);
+        assert_eq!(text.trim(), "said");
+        assert!(std::fs::remove_file(&path).is_err());
+        drop(said);
+        std::fs::remove_file(&path).unwrap();
+    }
+
     #[test]
     fn a_held_task_file_can_be_read_by_another_reader_but_not_changed() {
         use std::os::windows::fs::OpenOptionsExt;
