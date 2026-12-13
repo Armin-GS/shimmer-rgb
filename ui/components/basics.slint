@@ -311,6 +311,35 @@ export component Chip inherits Rectangle {
 // A button that acts only once held down for `hold` (a delete, for one): a fill grows across it
 // while held and empties when let go early. With `commands` it shows that icon (16 x 16 grid)
 // instead of the text, at the icon buttons' size.
+// The part of a pill (or a circle) left of `reach` from its left edge, so a button's fill keeps
+// to its round ends at every width. Sized to its parent.
+export component PillFill inherits Path {
+    in property <length> reach;
+    in property <brush> colour;
+    // in pixels: width, height, end radius, the fill's right edge
+    property <float> w: self.width / 1px;
+    property <float> h: self.height / 1px;
+    property <float> r: Math.min(self.w, self.h) / 2;
+    property <float> f: Math.clamp(self.reach / 1px, 0, self.w);
+    // how far the outline is from the middle line at the fill's edge, inside a round end
+    property <float> left-gap: self.r - Math.min(self.f, self.r);
+    property <float> right-gap: Math.max(0, self.f - (self.w - self.r));
+    property <float> half: Math.sqrt(Math.max(0, self.r * self.r - (self.f <= self.r ? self.left-gap * self.left-gap : self.right-gap * self.right-gap)));
+    viewbox-width: self.w;
+    viewbox-height: self.h;
+    visible: self.f > 0.5;
+    fill: root.colour;
+    stroke-width: 0;
+    commands: self.f <= self.r
+        // inside the left end: the slice of the circle left of the edge
+        ? "M " + self.f + " " + (self.r - self.half) + " A " + self.r + " " + self.r + " 0 0 0 " + self.f + " " + (self.r + self.half) + " Z"
+        : self.f <= self.w - self.r
+        // the left end and a straight part
+        ? "M " + self.f + " 0 L " + self.r + " 0 A " + self.r + " " + self.r + " 0 0 0 " + self.r + " " + self.h + " L " + self.f + " " + self.h + " Z"
+        // into the right end
+        : "M " + self.r + " 0 L " + (self.w - self.r) + " 0 A " + self.r + " " + self.r + " 0 0 1 " + self.f + " " + (self.r - self.half) + " L " + self.f + " " + (self.r + self.half) + " A " + self.r + " " + self.r + " 0 0 1 " + (self.w - self.r) + " " + self.h + " L " + self.r + " " + self.h + " A " + self.r + " " + self.r + " 0 0 1 " + self.r + " 0 Z";
+}
+
 export component HoldButton inherits Rectangle {
     in property <string> text;
     in property <string> commands;
@@ -337,18 +366,17 @@ export component HoldButton inherits Rectangle {
     accessible-description: root.hint;
     accessible-enabled: root.enabled;
     accessible-action-default => { root.confirmed(); }
-    fill := Rectangle {
-        x: 0;
-        width: 0;
+    fill := PillFill {
+        width: parent.width;
         height: parent.height;
-        border-radius: 16px;
-        background: Theme.danger.with-alpha(0.45);
+        reach: 0;
+        colour: Theme.danger.with-alpha(0.45);
     }
     states [
         holding when touch.pressed && root.enabled && !root.done: {
-            fill.width: root.width;
-            in { animate fill.width { duration: root.hold; } }
-            out { animate fill.width { duration: 150ms; } }
+            fill.reach: root.width;
+            in { animate fill.reach { duration: root.hold; } }
+            out { animate fill.reach { duration: 150ms; } }
         }
     ]
     Timer {
@@ -446,11 +474,11 @@ export component TimedButton inherits Rectangle {
     accessible-label: root.running ? "Stop " + root.text : root.text;
     accessible-enabled: root.enabled;
     accessible-action-default => { if root.running { root.stop(); } else { root.start(); } }
-    Rectangle {
-        x: 0;
-        width: parent.width * root.left;
+    PillFill {
+        width: parent.width;
         height: parent.height;
-        background: Theme.accent.with-alpha(0.5);
+        reach: parent.width * root.left;
+        colour: Theme.accent.with-alpha(0.5);
     }
     touch := TouchArea {
         enabled: root.enabled;
