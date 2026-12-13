@@ -254,10 +254,14 @@ component SceneCanvas inherits Rectangle {
         y: (item.y - self.hh) * root.mm + (self.picked ? root.dy * root.k : 0);
         width: 2 * self.hw * root.mm;
         height: 2 * self.hh * root.mm;
-        border-radius: 6px;
+        // a frosted glass plate under the LEDs, as on the Layout page
+        border-radius: 12px;
         border-width: self.picked ? 2px : 1px;
-        border-color: self.picked ? Theme.accent : Theme.well-edge;
-        background: self.picked ? #3E78B218 : transparent;
+        border-color: self.picked ? Theme.accent : #FFFFFF30;
+        background: self.picked ? #16243AB8 : #0C0F14A0;
+        drop-shadow-color: #00000090;
+        drop-shadow-blur: 14px;
+        drop-shadow-offset-y: 4px;
         accessible-role: button;
         accessible-label: item.name;
         TouchArea {
@@ -287,15 +291,24 @@ component SceneCanvas inherits Rectangle {
             hh: it.hh;
             previewing: true;
         }
-        Text {
-            y: parent.height + 2px;
+        Rectangle {
+            y: parent.height + 4px;
+            width: min(scene-name.preferred-width + 14px, parent.width + 24px);
+            height: 18px;
             x: (parent.width - self.width) / 2;
-            text: item.name;
-            color: Theme.text-mid;
-            width: min(self.preferred-width, parent.width + 24px);
-            overflow: elide;
-            horizontal-alignment: center;
-            font-size: 11px;
+            border-radius: 9px;
+            background: #0C0F14C0;
+            border-width: 1px;
+            border-color: #FFFFFF1C;
+            scene-name := Text {
+                text: item.name;
+                color: Theme.text-high;
+                width: parent.width - 14px;
+                overflow: elide;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                font-size: 11px;
+            }
         }
     }
 

@@ -170,10 +170,12 @@ export component LedDots inherits Rectangle {
         height: self.size;
         border-radius: self.size / 2;
         // over the effect each LED is filled with the colour it gets (layers on one header
-        // included), ringed so it stands out from the picture
+        // included) and glows in it; a dark rim keeps it apart from the plate and the picture
         background: root.previewing ? dot.colour : k == 0 ? Theme.accent-text : Theme.text-mid;
-        border-width: root.previewing || k == 0 ? 1.5px : 0px;
-        border-color: k == 0 ? Theme.accent-text : Theme.text-high;
+        border-width: 1.5px;
+        border-color: k == 0 ? Theme.accent-text : #000000B0;
+        drop-shadow-color: root.previewing ? dot.colour.with-alpha(0.9) : transparent;
+        drop-shadow-blur: 7px;
         // the patch the LED averages, when it is wider than the dot
         if root.item.led-size * root.mm > (k == 0 ? 11px : 8px): Rectangle {
             width: root.item.led-size * root.mm;
@@ -538,10 +540,14 @@ export component LayoutPage inherits FocusScope {
                     y: area.top + (item.y - self.hh) * area.mm + self.drag-y;
                     width: 2 * self.hw * area.mm;
                     height: 2 * self.hh * area.mm;
-                    border-radius: 6px;
-                    background: self.chosen ? #3E78B218 : touch.has-hover ? #FFFFFF10 : transparent;
+                    // a frosted glass plate under the LEDs, so they stand out from the effect
+                    border-radius: 12px;
+                    background: self.chosen ? #16243AB8 : touch.has-hover ? #1A1E26B0 : #0C0F14A0;
                     border-width: self.chosen ? 2px : 1px;
-                    border-color: self.chosen ? Theme.accent : Theme.well-edge;
+                    border-color: self.chosen ? Theme.accent : #FFFFFF30;
+                    drop-shadow-color: #00000090;
+                    drop-shadow-blur: 14px;
+                    drop-shadow-offset-y: 4px;
                     accessible-role: button;
                     accessible-label: item.name;
                     touch := TouchArea {
@@ -576,16 +582,26 @@ export component LayoutPage inherits FocusScope {
                         chosen: it.chosen;
                         previewing: LayoutState.previewing;
                     }
-                    Text {
-                        y: parent.height + 2px;
-                        text: item.name;
-                        color: Theme.text-mid;
+                    // its name on a small glass tag under the plate
+                    Rectangle {
+                        y: parent.height + 4px;
                         // no wider than a little past its box, so neighbours' names stay apart
-                        width: min(self.preferred-width, parent.width + 24px);
-                        overflow: elide;
-                        horizontal-alignment: center;
-                        font-size: 11px;
+                        width: min(name-text.preferred-width + 14px, parent.width + 24px);
+                        height: 18px;
                         x: (parent.width - self.width) / 2;
+                        border-radius: 9px;
+                        background: #0C0F14C0;
+                        border-width: 1px;
+                        border-color: #FFFFFF1C;
+                        name-text := Text {
+                            text: item.name;
+                            color: Theme.text-high;
+                            width: parent.width - 14px;
+                            overflow: elide;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                            font-size: 11px;
+                        }
                     }
                     // ── Handles: turn (above), stretch width (right), stretch height (below) ──
                     if it.chosen: Handle {
