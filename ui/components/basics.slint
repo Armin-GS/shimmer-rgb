@@ -30,6 +30,8 @@ export component NavItem inherits Rectangle {
     in property <string> icon;
     // a count beside the name (0: none)
     in property <int> badge;
+    // something waiting there (an update ready), shown as a blinking icon with this tooltip
+    in property <string> alert;
     height: 38px;
     border-radius: 19px;
     background: root.active ? Theme.glass-hover : touch.has-hover ? Theme.glass : transparent;
@@ -38,7 +40,7 @@ export component NavItem inherits Rectangle {
     drop-shadow-offset-y: 3px;
     animate background { duration: 120ms; }
     accessible-role: button;
-    accessible-label: root.text + (root.badge > 0 ? ", " + root.badge : "");
+    accessible-label: root.text + (root.badge > 0 ? ", " + root.badge : "") + (root.alert != "" ? ", " + root.alert : "");
     touch := TouchArea {
         clicked => { root.clicked(); }
     }
@@ -53,6 +55,35 @@ export component NavItem inherits Rectangle {
         stroke-width: 1.4px;
         fill: transparent;
     }
+    // an update ready: a slowly blinking arrow, named in its tooltip
+    if root.alert != "": Rectangle {
+        x: parent.width - self.width - 10px;
+        width: 22px;
+        height: 22px;
+        property <bool> dim;
+        opacity: self.dim ? 0.35 : 1;
+        animate opacity { duration: 1100ms; easing: ease-in-out; }
+        Timer {
+            interval: 1200ms;
+            triggered => { parent.dim = !parent.dim; }
+        }
+        border-radius: 11px;
+        background: Theme.attention.with-alpha(0.16);
+        Path {
+            width: 14px;
+            height: 14px;
+            viewbox-width: 16;
+            viewbox-height: 16;
+            commands: "M 8 2.5 L 8 10 M 5 7 L 8 10 L 11 7 M 3 13.5 L 13 13.5";
+            stroke: Theme.attention;
+            stroke-width: 1.6px;
+            fill: transparent;
+        }
+        tip := TouchArea {
+            changed has-hover => { Tips.hover(self.has-hover, root.alert, parent.absolute-position, parent.width, parent.height); }
+            clicked => { root.clicked(); }
+        }
+    }
     if root.badge > 0: Rectangle {
         x: parent.width - self.width - 10px;
         width: max(20px, count.preferred-width + 10px);
@@ -66,7 +97,7 @@ export component NavItem inherits Rectangle {
         text: root.text;
         color: root.active ? Theme.text-high : Theme.text-mid;
         font-size: 14px;
-        font-weight: root.active ? 400 : 300;
+        font-weight: root.active ? 600 : 400;
         vertical-alignment: center;
     }
 }
@@ -81,6 +112,8 @@ export component ListItem inherits Rectangle {
     // the risk level as a colour dot left of the mark (0: none), and what it means
     in property <int> level;
     in property <string> level-label;
+    // something waiting there (an update ready), shown as a blinking icon with this tooltip
+    in property <string> alert;
     callback clicked;
     height: max(50px, lines.preferred-height);
     border-radius: 13px;
@@ -89,7 +122,7 @@ export component ListItem inherits Rectangle {
     drop-shadow-blur: 10px;
     drop-shadow-offset-y: 3px;
     accessible-role: button;
-    accessible-label: root.text + (root.level > 0 ? ", " + root.level-label : "") + (root.mark == "" ? "" : ", " + root.mark-label);
+    accessible-label: root.text + (root.level > 0 ? ", " + root.level-label : "") + (root.mark == "" ? "" : ", " + root.mark-label) + (root.alert != "" ? ", " + root.alert : "");
     touch := TouchArea {
         clicked => { root.clicked(); }
     }
@@ -103,6 +136,36 @@ export component ListItem inherits Rectangle {
         commands: root.mark;
         stroke: Theme.attention;
         stroke-width: 1.5px;
+    }
+    // an update ready: a slowly blinking arrow, named in its tooltip
+    if root.alert != "": Rectangle {
+        x: parent.width - self.width - 12px;
+        y: (parent.height - self.height) / 2;
+        width: 22px;
+        height: 22px;
+        property <bool> dim;
+        opacity: self.dim ? 0.35 : 1;
+        animate opacity { duration: 1100ms; easing: ease-in-out; }
+        Timer {
+            interval: 1200ms;
+            triggered => { parent.dim = !parent.dim; }
+        }
+        border-radius: 11px;
+        background: Theme.attention.with-alpha(0.16);
+        Path {
+            width: 14px;
+            height: 14px;
+            viewbox-width: 16;
+            viewbox-height: 16;
+            commands: "M 8 2.5 L 8 10 M 5 7 L 8 10 L 11 7 M 3 13.5 L 13 13.5";
+            stroke: Theme.attention;
+            stroke-width: 1.6px;
+            fill: transparent;
+        }
+        tip := TouchArea {
+            changed has-hover => { Tips.hover(self.has-hover, root.alert, parent.absolute-position, parent.width, parent.height); }
+            clicked => { root.clicked(); }
+        }
     }
     if root.level > 0: Rectangle {
         x: parent.width - (root.mark == "" ? 22px : 46px);
@@ -272,9 +335,9 @@ export component Chip inherits Rectangle {
     // false: no play mark (an action rather than a scene)
     in property <bool> playable: true;
     callback clicked;
-    height: 30px;
+    height: 32px;
     min-width: row.preferred-width;
-    border-radius: 15px;
+    border-radius: 16px;
     background: root.active ? Theme.glass-on : touch.has-hover ? Theme.glass-hover : Theme.glass;
     drop-shadow-color: Theme.shadow;
     drop-shadow-blur: 10px;
@@ -351,6 +414,8 @@ export component HoldButton inherits Rectangle {
     property <bool> done;
     min-width: root.commands != "" ? 32px : label.preferred-width + 28px;
     preferred-width: self.min-width;
+    // an icon alone stays round in a column that would stretch it
+    max-width: root.commands != "" ? 32px : 100000px;
     horizontal-stretch: 0;
     height: 32px;
     border-radius: 16px;

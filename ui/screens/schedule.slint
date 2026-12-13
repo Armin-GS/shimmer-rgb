@@ -348,9 +348,9 @@ export component SchedulePage inherits Rectangle {
                         spacing: 4px;
                         alignment: start;
                         for name[d] in ["M", "T", "W", "T", "F", "S", "S"]: Rectangle {
-                            width: 30px;
-                            height: 30px;
-                            border-radius: 15px;
+                            width: 32px;
+                            height: 32px;
+                            border-radius: 16px;
                             background: root.current.days[d] ? Theme.accent.with-alpha(0.45) : Theme.glass;
                             drop-shadow-color: Theme.shadow;
                             drop-shadow-blur: 8px;

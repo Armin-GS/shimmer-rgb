@@ -51,6 +51,8 @@ export component Button inherits Rectangle {
     callback clicked;
     min-width: max(32px, label.preferred-width + 32px);
     min-height: 32px;
+    // every control is one height: a row taller than it never stretches it
+    max-height: 32px;
     horizontal-stretch: 0;
     vertical-stretch: 0;
     forward-focus: focus;
@@ -112,6 +114,8 @@ export component CheckBox inherits Rectangle {
     out property <bool> has-focus: focus.has-focus;
     callback toggled;
     min-height: 32px;
+    // every control is one height: a row taller than it never stretches it
+    max-height: 32px;
     min-width: row.preferred-width;
     horizontal-stretch: 0;
     forward-focus: focus;
@@ -194,6 +198,8 @@ export component Switch inherits Rectangle {
     in-out property <bool> checked;
     callback toggled;
     min-height: 32px;
+    // every control is one height: a row taller than it never stretches it
+    max-height: 32px;
     min-width: row.preferred-width;
     horizontal-stretch: 0;
     forward-focus: focus;
@@ -391,6 +397,8 @@ export component LineEdit inherits Rectangle {
     public function set-selection-offsets(anchor: int, focus: int) { input.set-selection-offsets(anchor, focus); }
     min-width: 60px;
     min-height: 32px;
+    // every control is one height: a row taller than it never stretches it
+    max-height: 32px;
     horizontal-stretch: 1;
     vertical-stretch: 0;
     forward-focus: input;
@@ -545,6 +553,8 @@ export component ComboBox inherits Rectangle {
     }
     min-width: max(120px, value.preferred-width + 48px);
     min-height: 32px;
+    // every control is one height: a row taller than it never stretches it
+    max-height: 32px;
     horizontal-stretch: 1;
     vertical-stretch: 0;
     forward-focus: focus;

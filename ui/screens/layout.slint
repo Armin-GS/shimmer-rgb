@@ -871,9 +871,9 @@ export component LayoutPage inherits FocusScope {
                     wrap: word-wrap;
                 }
                 if !(canvas-panel.main && root.effect-shown) && !(!canvas-panel.main && canvas-panel.sp.effect > 0): Rectangle { vertical-stretch: 1; }
+                // its devices go to the main canvas
                 if !canvas-panel.main: HoldButton {
-                    text: "Remove this space; its devices go to " + LayoutState.canvas-names[0];
-                    commands: "M 2.5 4.5 L 13.5 4.5 M 6 4.5 L 6 2.5 L 10 2.5 L 10 4.5 M 4 4.5 L 4.75 13.5 L 11.25 13.5 L 12 4.5 M 6.75 7 L 6.75 11 M 9.25 7 L 9.25 11";
+                    text: "Remove this space";
                     confirmed => { LayoutState.remove-space(canvas-panel.sp.id); }
                 }
                 Text { text: "Choose a device on a canvas to edit it; Esc comes back here."; color: Theme.text-low; font-size: 12px; wrap: word-wrap; }
