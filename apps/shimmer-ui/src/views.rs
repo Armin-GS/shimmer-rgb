@@ -454,12 +454,18 @@ pub fn show_layout(ui: &MainWindow, setup: &mut Setup) {
     )));
     s.set_layout_index(at);
     let canvases = setup.canvases_of("");
+    let rects = setup.canvas_rects("");
     s.set_canvases(ModelRc::new(VecModel::from(
         canvases
             .iter()
-            .map(|(id, name)| SpaceView {
+            .zip(&rects)
+            .map(|((id, name), (_, [x, y, w, h]))| SpaceView {
                 id: i32::from(*id),
                 name: name.as_str().into(),
+                x: *x,
+                y: *y,
+                w: *w,
+                h: *h,
                 effect: setup
                     .spaces()
                     .iter()
@@ -474,6 +480,17 @@ pub fn show_layout(ui: &MainWindow, setup: &mut Setup) {
             })
             .collect::<Vec<_>>(),
     )));
+    // the box around every canvas, for the Arrange view
+    let (x0, y0) = rects.iter().fold((f32::MAX, f32::MAX), |(a, b), (_, r)| {
+        (a.min(r[0]), b.min(r[1]))
+    });
+    let (x1, y1) = rects.iter().fold((f32::MIN, f32::MIN), |(a, b), (_, r)| {
+        (a.max(r[0] + r[2]), b.max(r[1] + r[3]))
+    });
+    s.set_world_x(x0);
+    s.set_world_y(y0);
+    s.set_world_w(x1 - x0);
+    s.set_world_h(y1 - y0);
     s.set_canvas_names(ModelRc::new(VecModel::from(
         canvases
             .iter()
@@ -533,8 +550,14 @@ pub fn spaces_command(setup: &Setup) -> shimmer_api::Command {
 
 /// The Scenes page's canvases for a scene's layout: the chips that show one, and a layer's
 /// choices ("Every canvas", then each by name) with their ids and, by id, its choice.
-pub fn show_scene_canvases(ui: &MainWindow, canvases: &[(u16, String)]) {
+pub fn show_scene_canvases(ui: &MainWindow, canvases: &[(u16, String)], rects: &[(u16, [f32; 4])]) {
     let g = ui.global::<SceneState>();
+    g.set_canvas_ws(ModelRc::new(VecModel::from(
+        rects.iter().map(|r| r.1[2]).collect::<Vec<_>>(),
+    )));
+    g.set_canvas_hs(ModelRc::new(VecModel::from(
+        rects.iter().map(|r| r.1[3]).collect::<Vec<_>>(),
+    )));
     let names: Vec<slint::SharedString> = canvases.iter().map(|c| c.1.as_str().into()).collect();
     let mut at = vec![
         0;

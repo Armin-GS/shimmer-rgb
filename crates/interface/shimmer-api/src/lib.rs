@@ -579,14 +579,14 @@ pub fn setup_commands(setup: &shimmer_config::Setup) -> Vec<Command> {
             effects: setup.space_effects(),
         },
     ];
-    let tiles = setup.tiles_of("");
+    let placing = setup.placing("");
     for n in s.numbers() {
         let h = s.header_mut(n);
         out.push(Command::Layout {
             header: n,
             layout: String::new(),
-            points: h.points(&tiles),
-            sizes: h.sizes(&tiles),
+            points: h.points(&placing),
+            sizes: h.sizes(&placing),
         });
         out.push(Command::Balance {
             header: n,
@@ -602,6 +602,7 @@ pub fn setup_commands(setup: &shimmer_config::Setup) -> Vec<Command> {
             continue;
         }
         let tiles = s.tiles_of("");
+        let placing = s.placing("");
         out.push(Command::Spaces {
             layout: saved.name.clone(),
             tiles: tiles.clone(),
@@ -612,8 +613,8 @@ pub fn setup_commands(setup: &shimmer_config::Setup) -> Vec<Command> {
             out.push(Command::Layout {
                 header: n,
                 layout: saved.name.clone(),
-                points: h.points(&tiles),
-                sizes: h.sizes(&tiles),
+                points: h.points(&placing),
+                sizes: h.sizes(&placing),
             });
         }
     }

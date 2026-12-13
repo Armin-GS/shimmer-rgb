@@ -214,9 +214,10 @@ export component HomePage inherits Rectangle {
                         background: Theme.well;
                         clip: true;
                         if LayoutState.previewing: Image {
-                            // 640 x 400 mm, at the canvas's own shape
-                            width: Math.min(parent.width, parent.height * 1.6);
-                            height: self.width / 1.6;
+                            // the main canvas, at its own shape
+                            property <float> aspect: LayoutState.canvases[0].w / LayoutState.canvases[0].h;
+                            width: Math.min(parent.width, parent.height * self.aspect);
+                            height: self.width / self.aspect;
                             source: LayoutState.preview;
                             image-fit: fill;
                         }

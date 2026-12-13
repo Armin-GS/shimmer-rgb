@@ -28,6 +28,11 @@ export struct SpaceView {
     id: int,
     name: string,
     effect: int,
+    // its place beside the other canvases and its size, in mm
+    x: float,
+    y: float,
+    w: float,
+    h: float,
 }
 
 export struct LayoutItem {
@@ -92,6 +97,15 @@ export global LayoutState {
     callback set-space-effect(int, int);
     // header, component, canvas (its place in `canvases`)
     callback set-component-space(int, int, int);
+    // every canvas shown together, to move and resize them; the box around them all in mm
+    in-out property <bool> arranging;
+    in property <float> world-x;
+    in property <float> world-y;
+    in property <float> world-w: 640;
+    in property <float> world-h: 400;
+    // canvas id, x, y, width, height in mm, and whether its devices stay where they are beside
+    // the other canvases (a side or corner dragged) or move with it
+    callback set-canvas-rect(int, float, float, float, float, bool);
     callback auto-arrange();
     callback restore-backup(int);
     // put an item on the canvas, at its centre
@@ -198,6 +212,124 @@ export component LedDots inherits Rectangle {
             color: k == 0 ? Theme.accent-text : Theme.text-high;
             font-size: 10px;
             font-weight: k == 0 ? 700 : 400;
+        }
+    }
+}
+
+// A canvas in the Arrange view: its devices as small glass plates, moved by dragging it and
+// resized by its sides and corners. `mm` is one millimetre on screen and (`ox`, `oy`) where
+// the arrangement's origin is.
+component CanvasBox inherits Rectangle {
+    in property <SpaceView> c;
+    in property <int> index;
+    in property <length> mm;
+    in property <length> ox;
+    in property <length> oy;
+    in property <bool> chosen;
+    in property <bool> snap;
+    callback pick();
+    callback open();
+    callback changed(float, float, float, float, bool);
+    // the drag in progress, in mm: each edge's move, and whether the devices stay put
+    property <float> dl;
+    property <float> dt;
+    property <float> dr;
+    property <float> db;
+    property <bool> keep;
+    pure function snapped(v: float) -> float {
+        return root.snap ? Math.round(v / 10) * 10 : v;
+    }
+    function let-go() {
+        if root.dl != 0 || root.dt != 0 || root.dr != 0 || root.db != 0 {
+            root.changed(root.c.x + root.dl, root.c.y + root.dt, Math.max(100, root.c.w + root.dr - root.dl), Math.max(100, root.c.h + root.db - root.dt), root.keep);
+        }
+        root.dl = 0;
+        root.dt = 0;
+        root.dr = 0;
+        root.db = 0;
+    }
+    x: root.ox + (root.c.x + root.dl) * root.mm;
+    y: root.oy + (root.c.y + root.dt) * root.mm;
+    width: Math.max(100, root.c.w + root.dr - root.dl) * root.mm;
+    height: Math.max(100, root.c.h + root.db - root.dt) * root.mm;
+    border-radius: 14px;
+    background: root.chosen ? #16243AC0 : #12161DC0;
+    border-width: root.chosen ? 2px : 1px;
+    border-color: root.chosen ? Theme.accent : #FFFFFF30;
+    drop-shadow-color: #00000090;
+    drop-shadow-blur: 18px;
+    drop-shadow-offset-y: 6px;
+    accessible-role: button;
+    accessible-label: root.c.name;
+    clip: true;
+    body := TouchArea {
+        mouse-cursor: move;
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.down { root.pick(); root.keep = false; }
+            if e.kind == PointerEventKind.up { root.let-go(); }
+        }
+        moved => {
+            root.dl = root.snapped((self.mouse-x - self.pressed-x) / root.mm);
+            root.dr = root.dl;
+            root.dt = root.snapped((self.mouse-y - self.pressed-y) / root.mm);
+            root.db = root.dt;
+        }
+        double-clicked => { root.open(); }
+    }
+    // its devices, where they sit on it; they stay put while a left or top edge moves
+    for item in LayoutState.items: Rectangle {
+        property <float> co: Math.cos(item.rotation * 1deg);
+        property <float> si: Math.sin(item.rotation * 1deg);
+        property <float> hw: abs(item.half-w * item.scale-x * self.co) + abs(item.half-h * item.scale-y * self.si) + 6;
+        property <float> hh: abs(item.half-w * item.scale-x * self.si) + abs(item.half-h * item.scale-y * self.co) + 6;
+        visible: item.placed && item.space == root.index;
+        x: (item.x - self.hw - (root.keep ? root.dl : 0)) * root.mm;
+        y: (item.y - self.hh - (root.keep ? root.dt : 0)) * root.mm;
+        width: 2 * self.hw * root.mm;
+        height: 2 * self.hh * root.mm;
+        border-radius: 6px;
+        background: #FFFFFF18;
+        border-width: 1px;
+        border-color: #FFFFFF28;
+    }
+    Rectangle {
+        x: 10px;
+        y: 10px;
+        width: name.preferred-width + 18px;
+        height: 22px;
+        border-radius: 11px;
+        background: #000000A0;
+        name := Text {
+            text: root.c.name + "  " + Math.round(root.c.w + root.dr - root.dl) + " × " + Math.round(root.c.h + root.db - root.dt) + " mm";
+            color: Theme.text-high;
+            font-size: 12px;
+            vertical-alignment: center;
+        }
+    }
+    // the sides and corners: column 0 left, 2 right; row 0 top, 2 bottom
+    for g in [{ gx: 0, gy: 0 }, { gx: 1, gy: 0 }, { gx: 2, gy: 0 }, { gx: 0, gy: 1 }, { gx: 2, gy: 1 }, { gx: 0, gy: 2 }, { gx: 1, gy: 2 }, { gx: 2, gy: 2 }]: Rectangle {
+        x: g.gx * (parent.width - 14px) / 2;
+        y: g.gy * (parent.height - 14px) / 2;
+        width: 14px;
+        height: 14px;
+        border-radius: 3px;
+        background: grip.pressed ? Theme.accent-text : root.chosen ? Theme.accent : #FFFFFF40;
+        border-width: 1px;
+        border-color: Theme.text-high;
+        accessible-role: slider;
+        accessible-label: "Size of " + root.c.name;
+        grip := TouchArea {
+            mouse-cursor: g.gx == 1 ? ns-resize : g.gy == 1 ? ew-resize : (g.gx == g.gy ? nwse-resize : nesw-resize);
+            pointer-event(e) => {
+                if e.kind == PointerEventKind.down { root.pick(); root.keep = true; }
+                if e.kind == PointerEventKind.up { root.let-go(); }
+            }
+            moved => {
+                if g.gx == 0 { root.dl = root.snapped((self.mouse-x - self.pressed-x) / root.mm); }
+                if g.gx == 2 { root.dr = root.snapped((self.mouse-x - self.pressed-x) / root.mm); }
+                if g.gy == 0 { root.dt = root.snapped((self.mouse-y - self.pressed-y) / root.mm); }
+                if g.gy == 2 { root.db = root.snapped((self.mouse-y - self.pressed-y) / root.mm); }
+            }
         }
     }
 }
@@ -423,6 +555,17 @@ export component LayoutPage inherits FocusScope {
                     canvas-chips := HorizontalLayout {
                         spacing: 8px;
                         alignment: start;
+                        // every canvas together, to move and resize them
+                        Chip {
+                            text: "Arrange";
+                            playable: false;
+                            active: LayoutState.arranging;
+                            clicked => {
+                                LayoutState.arranging = !LayoutState.arranging;
+                                LayoutState.selected = -1;
+                                root.renaming-canvas = false;
+                            }
+                        }
                         for c[i] in LayoutState.canvases: HorizontalLayout {
                             if root.renaming-canvas && LayoutState.canvas == i: LineEdit {
                                 width: 140px;
@@ -439,8 +582,9 @@ export component LayoutPage inherits FocusScope {
                             if !(root.renaming-canvas && LayoutState.canvas == i): Chip {
                                 text: c.name;
                                 playable: false;
-                                active: LayoutState.canvas == i;
+                                active: LayoutState.canvas == i && !LayoutState.arranging;
                                 clicked => {
+                                    LayoutState.arranging = false;
                                     LayoutState.canvas = i;
                                     LayoutState.selected = -1;
                                     root.renaming-canvas = false;
@@ -476,15 +620,19 @@ export component LayoutPage inherits FocusScope {
                 vertical-stretch: 1;
                 // a component stretched past the canvas never paints over the bars and panels
                 clip: true;
-                // one millimetre on screen: the 640 x 400 mm canvas fits the space, 16 px margin
-                property <length> mm: min((self.width - 32px) / 640, (self.height - 32px) / 400);
-                property <length> left: (self.width - 640 * self.mm) / 2;
-                property <length> top: (self.height - 400 * self.mm) / 2;
+                // the canvas shown, its width and height in mm
+                property <float> cw: LayoutState.canvases[LayoutState.canvas].w;
+                property <float> ch: LayoutState.canvases[LayoutState.canvas].h;
+                // one millimetre on screen: the canvas fits the space, 16 px margin
+                property <length> mm: min((self.width - 32px) / self.cw, (self.height - 32px) / self.ch);
+                property <length> left: (self.width - self.cw * self.mm) / 2;
+                property <length> top: (self.height - self.ch * self.mm) / 2;
                 Rectangle {
+                    visible: !LayoutState.arranging;
                     x: area.left;
                     y: area.top;
-                    width: 640 * area.mm;
-                    height: 400 * area.mm;
+                    width: area.cw * area.mm;
+                    height: area.ch * area.mm;
                     background: Theme.card;
                     border-color: Theme.text-low;
                     border-width: 1px;
@@ -501,9 +649,39 @@ export component LayoutPage inherits FocusScope {
                 Text {
                     x: area.left;
                     y: area.top - 18px;
-                    text: (Units.inches ? "Canvas 25.2 × 15.7 in" : "Canvas 640 × 400 mm") + (LayoutState.previewing ? ", showing the effect running now" : "");
+                    visible: !LayoutState.arranging;
+                    text: (Units.inches ? "Canvas " + Math.round(area.cw / 2.54) / 10 + " × " + Math.round(area.ch / 2.54) / 10 + " in" : "Canvas " + Math.round(area.cw) + " × " + Math.round(area.ch) + " mm") + (LayoutState.previewing ? ", showing the effect running now" : "");
                     color: Theme.text-low;
                     font-size: 12px;
+                }
+                // ── Arrange: every canvas beside the others, to move and resize ──
+                if LayoutState.arranging: arrange := Rectangle {
+                    // one mm on screen, and where the arrangement's origin is
+                    property <length> wm: min((area.width - 64px) / LayoutState.world-w, (area.height - 80px) / LayoutState.world-h);
+                    property <length> ox: (area.width - LayoutState.world-w * self.wm) / 2 - LayoutState.world-x * self.wm;
+                    property <length> oy: 16px + (area.height - LayoutState.world-h * self.wm) / 2 - LayoutState.world-y * self.wm;
+                    Text {
+                        x: 16px;
+                        y: 8px;
+                        text: "Drag a canvas to move it, its sides and corners to resize it; devices stay where they are. Double-click one to open it.";
+                        color: Theme.text-low;
+                        font-size: 12px;
+                    }
+                    for c[i] in LayoutState.canvases: CanvasBox {
+                        c: c;
+                        index: i;
+                        mm: arrange.wm;
+                        ox: arrange.ox;
+                        oy: arrange.oy;
+                        chosen: LayoutState.canvas == i;
+                        snap: LayoutState.snap;
+                        pick => { LayoutState.canvas = i; LayoutState.selected = -1; }
+                        open => {
+                            LayoutState.canvas = i;
+                            LayoutState.arranging = false;
+                        }
+                        changed(x, y, w, h, keep) => { LayoutState.set-canvas-rect(c.id, x, y, w, h, keep); }
+                    }
                 }
                 for item[i] in LayoutState.items: it := Rectangle {
                     property <length> drag-x;
@@ -535,7 +713,7 @@ export component LayoutPage inherits FocusScope {
                         self.editing = false;
                         LayoutState.set(item.header, item.index, item.x, item.y, self.p-rot, self.p-sx, self.p-sy);
                     }
-                    visible: item.placed && item.space == LayoutState.canvas;
+                    visible: item.placed && item.space == LayoutState.canvas && !LayoutState.arranging;
                     x: area.left + (item.x - self.hw) * area.mm + self.drag-x;
                     y: area.top + (item.y - self.hh) * area.mm + self.drag-y;
                     width: 2 * self.hw * area.mm;

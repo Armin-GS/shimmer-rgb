@@ -445,7 +445,7 @@ impl HeaderSetup {
 
     /// Radius in canvas pixels of the patch each LED on the header averages, in chain order
     /// (`Component::led_size`; 0 for one pixel).
-    pub fn sizes(&self, tiles: &[(u16, [f32; 4])]) -> Vec<f32> {
+    pub fn sizes(&self, tiles: &[Placing]) -> Vec<f32> {
         self.component
             .iter()
             .flat_map(|c| {
@@ -458,7 +458,7 @@ impl HeaderSetup {
 
     /// Canvas position of each LED on the header, in chain order: placed components where they
     /// sit (on their canvas's tile, `Setup::tiles`), the others in the header's default row.
-    pub fn points(&self, tiles: &[(u16, [f32; 4])]) -> Vec<[f32; 2]> {
+    pub fn points(&self, tiles: &[Placing]) -> Vec<[f32; 2]> {
         let h = usize::from(self.number.clamp(1, 3)) - 1;
         let mut out = Vec::new();
         for c in &self.component {
@@ -477,12 +477,32 @@ impl HeaderSetup {
     }
 }
 
-/// A box of canvas `space` on its tile; unchanged without tiles or for a canvas without one.
-fn on_canvas(tiles: &[(u16, [f32; 4])], space: u16, b: [f32; 4]) -> [f32; 4] {
-    match tiles.iter().find(|(id, _)| *id == space) {
-        Some(&(_, t)) => shimmer_scenes::on_tile(t, b),
-        None => b,
-    }
+/// Where devices on one canvas land on the engine's canvas (`Setup::placing`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Placing {
+    pub id: u16,
+    /// its tile in engine pixels
+    pub tile: [f32; 4],
+    /// its width and height in mm
+    pub size: [f32; 2],
+}
+
+/// A point (`w`, `h` 0) or a box of canvas `space` in engine pixels as if the canvas were
+/// 640 x 400 mm, on its tile, scaled to the canvas's real size and kept on it; unchanged when
+/// there is no placing for the canvas.
+fn on_canvas(placing: &[Placing], space: u16, [x, y, w, h]: [f32; 4]) -> [f32; 4] {
+    let Some(p) = placing.iter().find(|p| p.id == space) else {
+        return [x, y, w, h];
+    };
+    let mm = shimmer_canvas::MM_PER_PX;
+    let (fx, fy) = (mm / p.size[0], mm / p.size[1]);
+    let [tx, ty, tw, th] = p.tile;
+    [
+        tx + (x * fx).clamp(0.0, 1.0) * tw,
+        ty + (y * fy).clamp(0.0, 1.0) * th,
+        w * fx * tw,
+        h * fy * th,
+    ]
 }
 
 /// The first number an output gets. Numbers below hold a Gigabyte board's ARGB headers 1 to 3
@@ -531,7 +551,7 @@ pub struct Setup {
 pub const BACKUPS: usize = 10;
 
 /// One arrangement of the canvas: where each component sits.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct SavedLayout {
     pub name: String,
     #[serde(default)]
@@ -542,7 +562,34 @@ pub struct SavedLayout {
     /// The main canvas's name; empty: "Main".
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub main: String,
+    /// The main canvas's place and size in mm, as `Space::rect`.
+    #[serde(default = "canvas_rect", skip_serializing_if = "is_canvas_rect")]
+    pub main_rect: [f32; 4],
 }
+
+impl Default for SavedLayout {
+    fn default() -> Self {
+        Self {
+            name: String::new(),
+            item: Vec::new(),
+            space: Vec::new(),
+            main: String::new(),
+            main_rect: canvas_rect(),
+        }
+    }
+}
+
+/// A canvas's place and size when nothing set them: 640 x 400 mm at the origin.
+fn canvas_rect() -> [f32; 4] {
+    [0.0, 0.0, 640.0, 400.0]
+}
+
+fn is_canvas_rect(r: &[f32; 4]) -> bool {
+    *r == canvas_rect()
+}
+
+/// The smallest a canvas gets, each way in mm.
+pub const MIN_CANVAS: f32 = 100.0;
 
 /// A canvas of a layout beside the main one, with components of its own and its own effect
 /// (none: the main canvas's). Components and scene layers keep its `id`, so they follow a
@@ -551,6 +598,10 @@ pub struct SavedLayout {
 pub struct Space {
     pub id: u16,
     pub name: String,
+    /// Its place beside the other canvases and its size: x, y, width, height in mm. Devices sit
+    /// on it in mm from its top left.
+    #[serde(default = "canvas_rect")]
+    pub rect: [f32; 4],
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub effect: Option<shimmer_effects::Effect>,
 }
@@ -617,6 +668,7 @@ impl Setup {
                     std::mem::take(&mut old.space),
                     std::mem::take(&mut old.main),
                 );
+                saved.main_rect = old.main_rect;
                 self.layouts[i] = saved;
             }
             None => self.layouts.push(saved),
@@ -665,6 +717,86 @@ impl Setup {
             .collect()
     }
 
+    /// Every canvas of saved layout `name` (empty: the one in use) by id with its place and size
+    /// in mm, the main one first.
+    pub fn canvas_rects(&self, name: &str) -> Vec<(u16, [f32; 4])> {
+        let main = self.saved(name).map_or_else(canvas_rect, |l| l.main_rect);
+        std::iter::once((0, main))
+            .chain(self.spaces_of(name).iter().map(|s| (s.id, s.rect)))
+            .collect()
+    }
+
+    /// Canvas `id` of the layout in use: its width and height in mm.
+    pub fn canvas_size(&self, id: u16) -> [f32; 2] {
+        let r = self
+            .canvas_rects("")
+            .into_iter()
+            .find(|c| c.0 == id)
+            .map_or_else(canvas_rect, |c| c.1);
+        [r[2], r[3]]
+    }
+
+    /// Where devices on each canvas of saved layout `name` land on the engine's canvas: each
+    /// canvas's tile (the whole canvas for one) and its size in mm (`HeaderSetup::points`).
+    pub fn placing(&self, name: &str) -> Vec<Placing> {
+        let tiles = self.tiles_of(name);
+        self.canvas_rects(name)
+            .iter()
+            .map(|&(id, r)| Placing {
+                id,
+                tile: tiles.iter().find(|t| t.0 == id).map_or(
+                    [
+                        0.0,
+                        0.0,
+                        shimmer_canvas::WIDTH as f32,
+                        shimmer_canvas::HEIGHT as f32,
+                    ],
+                    |t| t.1,
+                ),
+                size: [r[2], r[3]],
+            })
+            .collect()
+    }
+
+    /// Moves or resizes canvas `id` of the layout in use to `rect` (mm), at least `MIN_CANVAS`
+    /// each way. With `keep_devices` its devices stay where they are beside the other canvases
+    /// (a side or corner dragged); without, they move with it. Devices past a new edge are kept
+    /// on it.
+    pub fn set_canvas_rect(&mut self, id: u16, rect: [f32; 4], keep_devices: bool) {
+        let rect = [
+            rect[0],
+            rect[1],
+            rect[2].max(MIN_CANVAS),
+            rect[3].max(MIN_CANVAS),
+        ];
+        let old = self
+            .canvas_rects("")
+            .into_iter()
+            .find(|c| c.0 == id)
+            .map_or_else(canvas_rect, |c| c.1);
+        // every device stays on the canvas
+        let (dx, dy) = if keep_devices {
+            (old[0] - rect[0], old[1] - rect[1])
+        } else {
+            (0.0, 0.0)
+        };
+        for c in self.header.iter_mut().flat_map(|h| &mut h.component) {
+            if c.space != id {
+                continue;
+            }
+            if let Some(p) = c.place.as_mut() {
+                p.x = (p.x + dx).clamp(0.0, rect[2]);
+                p.y = (p.y + dy).clamp(0.0, rect[3]);
+            }
+        }
+        let saved = self.saved_mut();
+        if id == 0 {
+            saved.main_rect = rect;
+        } else if let Some(s) = saved.space.iter_mut().find(|s| s.id == id) {
+            s.rect = rect;
+        }
+    }
+
     /// Where each canvas of saved layout `name` sits on the engine's canvas
     /// (`shimmer_scenes::tiles`).
     pub fn tiles_of(&self, name: &str) -> Vec<(u16, [f32; 4])> {
@@ -675,6 +807,12 @@ impl Setup {
     /// Adds a canvas named "Space <n>" and returns its id.
     pub fn add_space(&mut self) -> u16 {
         let names: Vec<String> = self.canvases_of("").into_iter().map(|c| c.1).collect();
+        // to the right of the others
+        let right = self
+            .canvas_rects("")
+            .iter()
+            .map(|(_, r)| r[0] + r[2])
+            .fold(0.0, f32::max);
         let spaces = self.spaces_mut();
         let id = spaces.iter().map(|s| s.id + 1).max().unwrap_or(1);
         let name = (1..)
@@ -684,6 +822,7 @@ impl Setup {
         spaces.push(Space {
             id,
             name,
+            rect: [right + 40.0, 0.0, 640.0, 400.0],
             effect: None,
         });
         id
@@ -798,9 +937,9 @@ impl Setup {
     /// bottom, its components left to right, each centred in an equal share of the canvas; their
     /// turn, size and LEDs stay. Returns whether there was one.
     pub fn auto_arrange(&mut self) -> bool {
-        let ids: Vec<u16> = self.canvases_of("").iter().map(|c| c.0).collect();
+        let canvases = self.canvas_rects("");
         let mut any = false;
-        for id in ids {
+        for (id, [_, _, cw, ch]) in canvases {
             let rows: Vec<Vec<&mut Place>> = self
                 .header
                 .iter_mut()
@@ -818,8 +957,8 @@ impl Setup {
             for (r, row) in rows.into_iter().enumerate() {
                 let m = row.len() as f32;
                 for (i, p) in row.into_iter().enumerate() {
-                    p.x = 2.0 * Place::CENTRE.x * (i as f32 + 0.5) / m;
-                    p.y = 2.0 * Place::CENTRE.y * (r as f32 + 0.5) / n;
+                    p.x = cw * (i as f32 + 0.5) / m;
+                    p.y = ch * (r as f32 + 0.5) / n;
                 }
             }
             any |= n > 0.0;
@@ -836,13 +975,10 @@ impl Setup {
             .map(|n| format!("Layout {n}"))
             .find(|n| !names.contains(n))
             .unwrap();
-        let (space, main) = self
-            .saved("")
-            .map(|l| (l.space.clone(), l.main.clone()))
-            .unwrap_or_default();
+        let old = self.saved("").cloned().unwrap_or_default();
         self.layout = name.clone();
         let saved = self.saved_mut();
-        (saved.space, saved.main) = (space, main);
+        (saved.space, saved.main, saved.main_rect) = (old.space, old.main, old.main_rect);
         name
     }
 
@@ -880,10 +1016,11 @@ impl Setup {
 
     /// Puts every component of a lit output that has no place on the canvas (and was not taken
     /// off it), each new one a
-    /// step down and right of the last from the centre so none hides another; returns whether
+    /// step down and right of the last from the main canvas's centre so none hides another; returns whether
     /// one was placed.
     pub fn place_lit(&mut self) -> bool {
         let mut step = 0;
+        let [w, h] = self.canvas_size(0);
         let lit = self
             .header
             .iter_mut()
@@ -894,8 +1031,8 @@ impl Setup {
         {
             let shift = (step % 8) as f32 * 20.0;
             c.place = Some(Place {
-                x: Place::CENTRE.x + shift,
-                y: Place::CENTRE.y + shift,
+                x: w / 2.0 + shift,
+                y: h / 2.0 + shift,
                 ..Place::CENTRE
             });
             step += 1;
@@ -1786,9 +1923,18 @@ mod tests {
         // the fan on the desk lands in the middle of the desk's tile (bottom left quarter)
         s.header_mut(n).component[0].space = desk;
         s.store_layout();
-        let tiles = s.tiles_of("");
-        let p = s.header_mut(n).points(&tiles);
+        let placing = s.placing("");
+        let p = s.header_mut(n).points(&placing);
         assert_eq!(p, [[80.0, 150.0]]);
+        // a desk twice as wide: the fan at its 320 mm is a quarter across the tile
+        s.set_canvas_rect(desk, [700.0, 0.0, 1280.0, 400.0], false);
+        let placing = s.placing("");
+        assert_eq!(s.header_mut(n).points(&placing), [[40.0, 150.0]]);
+        // its left side dragged 100 mm right: the fan stays where it is beside the others
+        s.set_canvas_rect(desk, [800.0, 0.0, 1180.0, 400.0], true);
+        assert_eq!(s.header_mut(n).component[0].place.unwrap().x, 220.0);
+        s.set_canvas_rect(desk, [800.0, 0.0, 10.0, 10.0], false);
+        assert_eq!(s.canvas_size(desk), [MIN_CANVAS, MIN_CANVAS]);
         s.new_layout();
         assert_eq!(s.canvases_of("Desk")[0].1, "Tower");
         assert_eq!(s.canvases_of("")[1].1, "Case", "a new layout copies them");

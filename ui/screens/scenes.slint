@@ -110,6 +110,9 @@ export global SceneState {
     in property <[int]> canvas-ids: [0];
     in property <[int]> canvas-at: [1];
     in-out property <int> canvas: 0;
+    // each canvas's width and height in mm, in `canvas-names` order
+    in property <[float]> canvas-ws: [640];
+    in property <[float]> canvas-hs: [400];
     in property <[string]> layer-canvases: ["Every canvas", "Main"];
     callback set-layer-space(int, int, int);
     // save the selected scene to a file, or add the scenes of a file
@@ -204,9 +207,11 @@ component BoxNumbers inherits VerticalLayout {
 // go. Components move only while `components` is on, the boxes only while it is off.
 component SceneCanvas inherits Rectangle {
     in property <bool> components;
-    // screen length of one canvas pixel, and of one millimetre (the canvas is 640 x 400 mm)
+    // screen length of one canvas pixel across and down (the effect fills the canvas, whatever
+    // its shape), and of one millimetre of the canvas shown
     property <length> k: self.width / 320;
-    property <length> mm: self.width / 640;
+    property <length> ky: self.height / 200;
+    property <length> mm: self.width / SceneState.canvas-ws[SceneState.canvas];
     // the drag in progress, in canvas pixels: a move (dx, dy) or a resize (dw, dh)
     property <float> dx;
     property <float> dy;
@@ -220,7 +225,7 @@ component SceneCanvas inherits Rectangle {
     }
     function drag(x: length, y: length) {
         root.dx = Math.round((x - root.start-x) / root.k);
-        root.dy = Math.round((y - root.start-y) / root.k);
+        root.dy = Math.round((y - root.start-y) / root.ky);
     }
     function let-go() {
         if root.dx != 0 || root.dy != 0 {
@@ -251,7 +256,7 @@ component SceneCanvas inherits Rectangle {
         property <float> hh: abs(item.half-w * item.scale-x * self.s) + abs(item.half-h * item.scale-y * self.c) + 10;
         visible: item.placed && item.space == SceneState.canvas;
         x: (item.x - self.hw) * root.mm + (self.picked ? root.dx * root.k : 0);
-        y: (item.y - self.hh) * root.mm + (self.picked ? root.dy * root.k : 0);
+        y: (item.y - self.hh) * root.mm + (self.picked ? root.dy * root.ky : 0);
         width: 2 * self.hw * root.mm;
         height: 2 * self.hh * root.mm;
         // a frosted glass plate under the LEDs, as on the Layout page
@@ -315,9 +320,9 @@ component SceneCanvas inherits Rectangle {
     // ── Layer areas and parts ──
     for b in SceneState.boxes: Rectangle {
         x: (b.x + (b.picked ? root.dx : 0)) * root.k;
-        y: (b.y + (b.picked ? root.dy : 0)) * root.k;
+        y: (b.y + (b.picked ? root.dy : 0)) * root.ky;
         width: max(4, b.w + (b.picked ? root.dw : 0)) * root.k;
-        height: max(4, b.h + (b.picked ? root.dh : 0)) * root.k;
+        height: max(4, b.h + (b.picked ? root.dh : 0)) * root.ky;
         border-radius: 2px;
         border-width: b.picked ? 2px : 1.5px;
         border-color: b.picked ? Theme.accent : b.colour;
@@ -325,9 +330,9 @@ component SceneCanvas inherits Rectangle {
         // the slots, each outlined and named
         for cell in b.cells: Rectangle {
             x: (cell.x - b.x) * root.k;
-            y: (cell.y - b.y) * root.k;
+            y: (cell.y - b.y) * root.ky;
             width: cell.w * root.k;
-            height: cell.h * root.k;
+            height: cell.h * root.ky;
             border-width: 1px;
             border-color: Theme.text-high.with-alpha(0.55);
             Text {
@@ -382,7 +387,7 @@ component SceneCanvas inherits Rectangle {
                 }
                 moved => {
                     root.dw = Math.round((self.absolute-position.x + self.mouse-x - root.start-x) / root.k);
-                    root.dh = Math.round((self.absolute-position.y + self.mouse-y - root.start-y) / root.k);
+                    root.dh = Math.round((self.absolute-position.y + self.mouse-y - root.start-y) / root.ky);
                 }
             }
         }
@@ -635,8 +640,9 @@ export component ScenesPage inherits Rectangle {
             area := Rectangle {
                 horizontal-stretch: 1;
                 min-width: 420px;
-                // the 320 x 200 canvas fits the space between the tools and the hint
-                property <length> cw: max(100px, min(self.width - 32px, (self.height - 130px) * 1.6));
+                // the canvas shown, at its own shape, fits the space between the tools and the hint
+                property <float> aspect: SceneState.canvas-ws[SceneState.canvas] / SceneState.canvas-hs[SceneState.canvas];
+                property <length> cw: max(100px, min(self.width - 32px, (self.height - 130px) * self.aspect));
                 HorizontalLayout {
                     x: 16px;
                     y: 10px;
@@ -665,12 +671,12 @@ export component ScenesPage inherits Rectangle {
                     x: 16px;
                     y: 52px;
                     width: area.cw;
-                    height: area.cw / 1.6;
+                    height: area.cw / area.aspect;
                     components: SceneState.edit-components;
                 }
                 Text {
                     x: 16px;
-                    y: 52px + area.cw / 1.6 + 22px;
+                    y: 52px + area.cw / area.aspect + 22px;
                     width: area.cw;
                     text: SceneState.edit-components ? "Drag a component to move it in this scene's layout. Ctrl+click picks more than one; Group keeps picked things together." : "Click a box, or a part in the list, to choose it; drag it to move it, its corner to resize it. Ctrl+click picks more than one; Group keeps picked things together.";
                     color: Theme.text-low;

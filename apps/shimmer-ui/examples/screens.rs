@@ -594,6 +594,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             (6, "inputs"),
             (9, "setup"),
             (2, "layout-spaces"),
+            (2, "layout-arrange"),
             (7, "settings-performance"),
             (7, "settings-updates"),
             (2, "led-editor-picked"),
@@ -636,7 +637,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             show_scene(calm);
             // a Desk canvas beside the main one, with the desk keyboard and strip on it, shown
             // with its own effect; for this page alone
-            if name == "layout-spaces" {
+            if name.starts_with("layout-spaces") || name == "layout-arrange" {
                 let mut spaced = demo.clone();
                 let desk = spaced.add_space();
                 spaced.rename_space(desk, "Desk");
@@ -649,13 +650,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         }
                     }
                 }
+                // a long, low desk under the case
+                spaced.set_canvas_rect(desk, [-200.0, 460.0, 1100.0, 260.0], false);
                 spaced.store_layout();
                 show_setup(&ui, &mut spaced, &scenes.scene[0], desk);
                 ui.global::<LayoutState>().set_canvas(1);
                 ui.global::<LayoutState>().set_selected(-1);
+                ui.global::<LayoutState>()
+                    .set_arranging(name == "layout-arrange");
             } else if ui.global::<LayoutState>().get_canvases().row_count() > 1 {
                 show_setup(&ui, &mut demo, &scenes.scene[0], 0);
                 ui.global::<LayoutState>().set_canvas(0);
+                ui.global::<LayoutState>().set_arranging(false);
             }
             // the LED editor opens over the Layout page, on the pump
             let editing = name.starts_with("led-editor");
