@@ -788,6 +788,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             // General settings with RAM lighting just turned on and PawnIO missing
             ui.global::<PawnState>()
                 .set_state(i32::from(name == "settings"));
+            // an update ready on the Updates section and on Settings in the navigation
+            let u = ui.global::<UpdateState>();
+            u.set_available(
+                if name == "settings-updates" {
+                    "0.1.0-beta.5"
+                } else {
+                    ""
+                }
+                .into(),
+            );
+            u.set_status("Version 0.1.0-beta.5 is out.".into());
             ui.set_settings_section(match name {
                 "settings-safety" => 1,
                 "settings-shortcuts" => 6,

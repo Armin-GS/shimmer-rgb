@@ -37,8 +37,9 @@ fight each other over the same controller. Shimmer RGB keeps four promises inste
   own, and every other device keeps its lighting.
 - **Your hardware comes first.** Untested devices start turned off, effects never write to a
   device's memory, and fans, pumps and firmware are never touched.
-- **It stays yours.** Open source under the MIT licence, no account, and the app never connects
-  to the internet.
+- **It stays yours.** Open source under the MIT licence and no account. The only thing it asks
+  the internet for is the list of Shimmer RGB releases, once a day (you can turn that off), and
+  it sends nothing about you or your devices.
 
 ## Features
 

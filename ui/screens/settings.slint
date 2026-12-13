@@ -77,6 +77,25 @@ component KeyField inherits Rectangle {
 }
 
 // One setting: name and description on the left, its control on the right.
+// New versions: looked for once a day and on request, installed on request.
+export global UpdateState {
+    // the newer version found, empty when this is the newest
+    in property <string> available;
+    // the last check's outcome, in words
+    in property <string> status;
+    in property <bool> checking;
+    in property <bool> installing;
+    in-out property <bool> daily: true;
+    in-out property <bool> betas;
+    callback check();
+    callback install();
+    callback notes();
+    callback set-daily(bool);
+    callback set-betas(bool);
+    // the download finished: empty when it is installing now, else what went wrong
+    callback downloaded(string);
+}
+
 component SettingRow inherits HorizontalLayout {
     in property <string> name;
     in property <string> detail;
@@ -152,7 +171,7 @@ export component SettingsPage inherits Rectangle {
                 ListItem { text: "Performance"; detail: "Frame rate, resources"; active: root.section == 4; clicked => { root.section = 4; } }
                 ListItem { text: "Diagnostics"; detail: "Frames each device gets"; active: root.section == 7; clicked => { root.section = 7; } }
                 ListItem { text: "Shortcuts"; detail: "Keys that work anywhere"; active: root.section == 6; clicked => { root.section = 6; } }
-                ListItem { text: "Updates"; detail: "New versions"; active: root.section == 5; clicked => { root.section = 5; } }
+                ListItem { text: "Updates"; detail: UpdateState.available != "" ? "Version " + UpdateState.available + " is ready" : "New versions"; alert: UpdateState.available != "" ? "Version " + UpdateState.available + " is ready to install" : ""; active: root.section == 5; clicked => { root.section = 5; } }
                 ListItem { text: "About"; detail: "Version and licence"; active: root.section == 2; clicked => { root.section = 2; } }
                 Rectangle { }
             }
@@ -565,14 +584,52 @@ export component SettingsPage inherits Rectangle {
                     SettingRow { name: "This version"; Value { text: root.version; } }
                     Line { }
                     SettingRow {
-                        name: "Installing a new version";
-                        detail: "Quit Shimmer RGB from its tray icon, then replace the program folder with the new one. Your settings stay where they are.";
+                        name: "Newest version";
+                        detail: UpdateState.status;
+                        Button {
+                            text: UpdateState.checking ? "Checking…" : "Check now";
+                            enabled: !UpdateState.checking && !UpdateState.installing;
+                            clicked => { UpdateState.check(); }
+                        }
+                    }
+                    if UpdateState.available != "": Line { }
+                    if UpdateState.available != "": SettingRow {
+                        name: "Version " + UpdateState.available + " is ready";
+                        detail: "Update and restart downloads it, closes Shimmer RGB (the lights go off for a moment), installs it, starts it again and deletes the download. Your settings stay as they are.";
+                        VerticalLayout {
+                        alignment: center;
+                        HorizontalLayout {
+                            spacing: 8px;
+                            alignment: end;
+                            Button { text: "What's new"; clicked => { UpdateState.notes(); } }
+                            Button {
+                                text: UpdateState.installing ? "Downloading…" : "Update and restart";
+                                primary: true;
+                                enabled: !UpdateState.installing;
+                                clicked => { UpdateState.install(); }
+                            }
+                        }
+                        }
                     }
                     Line { }
                     SettingRow {
-                        name: "Checking for updates";
-                        detail: "Shimmer RGB never connects to the internet, so it does not look for new versions by itself.";
-                        Value { text: "Off"; }
+                        name: "Look for new versions every day";
+                        detail: "Asks GitHub for the list of Shimmer RGB releases and nothing else: nothing about you, this PC or its devices is sent.";
+                        CheckBox {
+                            text: "On";
+                            checked: UpdateState.daily;
+                            toggled => { UpdateState.set-daily(self.checked); }
+                        }
+                    }
+                    Line { }
+                    SettingRow {
+                        name: "Include beta versions";
+                        detail: "Betas bring new features sooner and may still change.";
+                        CheckBox {
+                            text: "On";
+                            checked: UpdateState.betas;
+                            toggled => { UpdateState.set-betas(self.checked); }
+                        }
                     }
                 }
             }

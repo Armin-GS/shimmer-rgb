@@ -17,6 +17,7 @@ use std::{
 slint::include_modules!();
 
 mod themes;
+mod update;
 mod views;
 use views::*;
 
@@ -24,6 +25,8 @@ use views::*;
 type Blinking = Arc<Mutex<Vec<[u16; 3]>>>;
 
 thread_local! {
+    /// The newer release the Updates section offers.
+    static RELEASE: RefCell<Option<update::Release>> = const { RefCell::new(None) };
     /// What each Setup check line's button does, in the page's order.
     static SETUP_FIXES: std::cell::RefCell<Vec<Fix>> = const { std::cell::RefCell::new(Vec::new()) };
 }
@@ -1421,10 +1424,10 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         w.borrow_mut().quit_on_close = i == 1;
         let _ = shimmer_config::save(&wp, &*w.borrow());
     });
-    let (weak, w) = (ui.as_weak(), window.clone());
+    let (weak, w, wp) = (ui.as_weak(), window.clone(), window_path.clone());
     ui.on_close_window(move || {
         w.borrow_mut().close_note_shown = true;
-        let _ = shimmer_config::save(&window_path, &*w.borrow());
+        let _ = shimmer_config::save(&wp, &*w.borrow());
         if let Some(ui) = weak.upgrade() {
             let _ = ui.hide();
         }
@@ -2964,7 +2967,137 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         }
     });
 
+    // ── Updates ─────────────────────────────────────────────────────
+    let now = || {
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_secs())
+    };
+    let u = ui.global::<UpdateState>();
+    u.set_daily(!window.borrow().no_update_check);
+    u.set_betas(window.borrow().betas);
+    u.set_status(match window.borrow().update_checked {
+        0 => "Not looked for yet.".into(),
+        t => format!("Looked for {} hours ago.", now().saturating_sub(t) / 3600).into(),
+    });
+    // asks for the newest release on another thread; the answer shows on the Updates section
+    let check: Rc<dyn Fn()> = {
+        let (weak, w, wp) = (ui.as_weak(), window.clone(), window_path.clone());
+        Rc::new(move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let u = ui.global::<UpdateState>();
+            if u.get_checking() || u.get_installing() {
+                return;
+            }
+            u.set_checking(true);
+            let betas = {
+                let mut ws = w.borrow_mut();
+                ws.update_checked = now();
+                let _ = shimmer_config::save(&wp, &*ws);
+                ws.betas
+            };
+            let weak = weak.clone();
+            std::thread::spawn(move || {
+                let found = update::check(env!("CARGO_PKG_VERSION"), betas);
+                let _ = slint::invoke_from_event_loop(move || {
+                    let Some(ui) = weak.upgrade() else { return };
+                    let u = ui.global::<UpdateState>();
+                    u.set_checking(false);
+                    match found {
+                        Ok(r) => {
+                            let v = r.as_ref().map_or(String::new(), |r| r.version.clone());
+                            u.set_status(if v.is_empty() {
+                                "This is the newest version.".into()
+                            } else {
+                                format!("Version {v} is out.").into()
+                            });
+                            u.set_available(v.into());
+                            RELEASE.set(r);
+                        }
+                        Err(e) => u.set_status(format!("Could not look: {e}").into()),
+                    }
+                });
+            });
+        })
+    };
+    let c = check.clone();
+    u.on_check(move || c());
+    let (w, wp, c) = (window.clone(), window_path.clone(), check.clone());
+    u.on_set_betas(move |on| {
+        {
+            let mut ws = w.borrow_mut();
+            ws.betas = on;
+            let _ = shimmer_config::save(&wp, &*ws);
+        }
+        c(); // what counts as newer changed
+    });
+    let (w, wp, weak) = (window.clone(), window_path.clone(), ui.as_weak());
+    u.on_set_daily(move |on| {
+        if let Some(ui) = weak.upgrade() {
+            ui.global::<UpdateState>().set_daily(on);
+        }
+        let mut ws = w.borrow_mut();
+        ws.no_update_check = !on;
+        let _ = shimmer_config::save(&wp, &*ws);
+    });
+    u.on_notes(|| {
+        if let Some(r) = RELEASE.with_borrow(Clone::clone) {
+            shimmer_platform::open_link(&r.page);
+        }
+    });
+    let weak = ui.as_weak();
+    u.on_install(move || {
+        let (Some(ui), Some(r)) = (weak.upgrade(), RELEASE.with_borrow(Clone::clone)) else {
+            return;
+        };
+        let u = ui.global::<UpdateState>();
+        u.set_installing(true);
+        u.set_status(format!("Downloading version {}…", r.version).into());
+        let weak = weak.clone();
+        std::thread::spawn(move || {
+            let done = update::start_install(&r).err().unwrap_or_default();
+            let _ = weak.upgrade_in_event_loop(move |ui| {
+                ui.global::<UpdateState>().invoke_downloaded(done.into());
+            });
+        });
+    });
+    // downloaded: both programs quit, and the script installs and starts the new version
+    let (weak, a) = (ui.as_weak(), api.clone());
+    u.on_downloaded(move |problem| {
+        if problem.is_empty() {
+            a.send(Command::Quit);
+            let _ = slint::quit_event_loop();
+        } else if let Some(ui) = weak.upgrade() {
+            let u = ui.global::<UpdateState>();
+            u.set_installing(false);
+            u.set_status(format!("Could not download it: {problem}").into());
+        }
+    });
+    // once a day while the window is open, the first time a minute after it opens
+    let (w, c) = (window.clone(), check.clone());
+    let daily = move || {
+        let ws = w.borrow();
+        if !ws.no_update_check && now().saturating_sub(ws.update_checked) >= 24 * 3600 {
+            drop(ws);
+            c();
+        }
+    };
+    let first_check = slint::Timer::default();
+    let d = daily.clone();
+    first_check.start(
+        slint::TimerMode::SingleShot,
+        std::time::Duration::from_secs(60),
+        move || d(),
+    );
+    let update_timer = slint::Timer::default();
+    update_timer.start(
+        slint::TimerMode::Repeated,
+        std::time::Duration::from_secs(3600),
+        daily,
+    );
+
     ui.run()?;
+    drop((first_check, update_timer));
     drop(ui); // releases the callbacks and with them the other handles to `api`
     drop(api); // closes the pipe; the daemon keeps the lighting and waits for the next UI
     Ok(())

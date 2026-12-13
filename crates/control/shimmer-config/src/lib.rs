@@ -1431,6 +1431,15 @@ pub struct WindowState {
     /// Growing memory is not shown in orange (Settings, Performance).
     #[serde(default)]
     pub quiet_growth: bool,
+    /// No daily look for a new version (Settings, Updates).
+    #[serde(default)]
+    pub no_update_check: bool,
+    /// Beta versions count as updates (Settings, Updates).
+    #[serde(default)]
+    pub betas: bool,
+    /// When a new version was last looked for, in seconds since 1970.
+    #[serde(default)]
+    pub update_checked: u64,
     /// Effects marked as favourites (Effects page star).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub favourites: Vec<shimmer_effects::Kind>,

@@ -2,7 +2,7 @@
 import { Theme } from "theme/steel.slint";
 import { NavItem, Performance, IconButton } from "components/basics.slint";
 import { DevicesPage, HeaderView, ComponentRow, FoundState, FoundView, FoundGroup } from "screens/devices.slint";
-import { SettingsPage, Shortcuts, PawnState } from "screens/settings.slint";
+import { SettingsPage, Shortcuts, PawnState, UpdateState } from "screens/settings.slint";
 import { EffectsPage, EffectState, EffectList } from "screens/effects.slint";
 import { LayoutPage, LayoutState, LayoutItem, LayoutDot } from "screens/layout.slint";
 import { SchedulePage, ScheduleState, PeriodView } from "screens/schedule.slint";
@@ -18,7 +18,7 @@ import { Button, ScrollView } from "components/glass.slint";
 import { Card, Units, Tips } from "components/basics.slint";
 import { ColourText } from "components/colours.slint";
 
-export { SetupState, CheckLine, Theme, Units, ColourText, Tips, Performance, Shortcuts, PawnState, FoundState, FoundView, FoundGroup, HeaderView, ComponentRow, EffectState, EffectList, LayoutState, LayoutItem, LayoutDot, ScheduleState, PeriodView, SceneState, SceneView, LayerView, HomeState, InputsState, AutomaticState, RuleView, DiagState, DiagRow, DiagSecond }
+export { SetupState, CheckLine, Theme, Units, ColourText, Tips, Performance, Shortcuts, PawnState, FoundState, FoundView, FoundGroup, HeaderView, ComponentRow, EffectState, EffectList, LayoutState, LayoutItem, LayoutDot, ScheduleState, PeriodView, SceneState, SceneView, LayerView, HomeState, InputsState, AutomaticState, RuleView, DiagState, DiagRow, DiagSecond , UpdateState }
 
 // The soft light behind every page: three colours of what the lights show, set by the glue while
 // Home or Layout draws the effect, and kept on the other pages.
@@ -162,6 +162,7 @@ export component MainWindow inherits Window {
                     text: p.name;
                     icon: p.icon;
                     badge: p.page == 9 ? SetupState.count : 0;
+                    alert: p.page == 7 && UpdateState.available != "" ? "Shimmer RGB " + UpdateState.available + " is ready to install (Settings, Updates)" : "";
                     active: root.page == p.page;
                     clicked => { root.page = p.page; }
                 }
