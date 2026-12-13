@@ -201,6 +201,21 @@ pub fn windows_build() -> Option<u32> {
         .ok()
 }
 
+/// Windows' name, release and build as a report shows them, for example "Windows 11 24H2
+/// (build 26100)".
+pub fn windows_version() -> String {
+    use windows_sys::Win32::System::Registry::HKEY_LOCAL_MACHINE;
+    let key = r"SOFTWARE\Microsoft\Windows NT\CurrentVersion";
+    let build = windows_build().unwrap_or(0);
+    let release = reg_string(HKEY_LOCAL_MACHINE, key, "DisplayVersion").unwrap_or_default();
+    let name = if build >= 22000 {
+        "Windows 11"
+    } else {
+        "Windows 10"
+    };
+    format!("{name} {release} (build {build})").replace("  ", " ")
+}
+
 /// PawnIO's install folder: the `InstallLocation` its uninstall entry holds, else the fixed
 /// folder its installer uses.
 pub fn pawnio_folder() -> PathBuf {

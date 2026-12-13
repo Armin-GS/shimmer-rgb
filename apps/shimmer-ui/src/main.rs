@@ -2915,6 +2915,54 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             shimmer_platform::open_link(&request_link(&s.get_version(), &s.get_windows()));
         }
     });
+    ui.on_open_settings_folder(|| {
+        if let Ok(dir) = shimmer_platform::config_dir() {
+            shimmer_platform::open_link(&dir.to_string_lossy());
+        }
+    });
+    // the report goes to the clipboard, and the bug form opens with the version filled in
+    let report_ui = ui.as_weak();
+    ui.on_report_problem(move || {
+        let Some(ui) = report_ui.upgrade() else { return };
+        let dir = shimmer_platform::config_dir().unwrap_or_default();
+        let read = |name: &str| std::fs::read_to_string(dir.join(name)).unwrap_or_default();
+        let (version, windows) = (env!("CARGO_PKG_VERSION"), shimmer_platform::windows_version());
+        let devices = FOUND.with_borrow(|f| device_report(version, f));
+        let crash = read("crash.txt") + &read("crash-seen.txt");
+        let report = problem_report(
+            &[
+                ("Version", version.to_string()),
+                ("Windows", windows.clone()),
+                ("Window runs as administrator", shimmer_platform::is_elevated().to_string()),
+                ("Start at login", ui.get_start_at_login().to_string()),
+            ],
+            &devices,
+            &(read("log.txt.old") + &read(shimmer_platform::LOG)),
+            &crash,
+        );
+        let copied = shimmer_platform::copy_text(&report);
+        let encode = |v: &str| {
+            v.bytes()
+                .map(|b| match b {
+                    b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' => (b as char).to_string(),
+                    b => format!("%{b:02X}"),
+                })
+                .collect::<String>()
+        };
+        shimmer_platform::open_link(&format!(
+            "https://github.com/Armin-GS/shimmer-rgb/issues/new?template=6-bug.yml&version={}&windows={}",
+            encode(version),
+            encode(&windows)
+        ));
+        ui.set_report_note(
+            if copied {
+                "The report is copied: paste it into the form's Report field, and say what happened."
+            } else {
+                "The report could not be copied; the log is log.txt in your settings folder."
+            }
+            .into(),
+        );
+    });
     ui.on_export_backup(move || {
         let Some(path) = shimmer_platform::pick_file(true, "Shimmer RGB backup.toml", KIND) else {
             return;
@@ -3210,6 +3258,18 @@ fn refresh_home(ui: &MainWindow) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_problem_report_names_no_one() {
+        let text = r"Could not save C:\Users\Sam\AppData\x for SAM on SAMSUNG; sam's PC, Ünï ok";
+        assert_eq!(
+            anonymous(text, Some(r"C:\Users\Sam"), Some("Sam")),
+            r"Could not save %USERPROFILE%\AppData\x for <user> on SAMSUNG; <user>'s PC, Ünï ok"
+        );
+        assert_eq!(anonymous("abc", None, Some("a")), "abc");
+    }
+
+    use super::*;
+
     #[test]
     fn undo_goes_back_one_burst_at_a_time_and_redo_forward() {
         let setup = |leds: u16| {

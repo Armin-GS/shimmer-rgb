@@ -37,17 +37,18 @@ body:
         1. Open Effects
         2. ...
   - type: textarea
-    id: crash
+    id: report
     attributes:
-      label: Crash record
+      label: Report from the app
       description: >-
-        If the app closed unexpectedly, the last lines of `%APPDATA%\Shimmer RGB\crash.txt`.
+        **Settings › About › Report a problem** copies it: the version, Windows, the devices found,
+        the recent log and any crash record, without your name or serial numbers. Paste it here.
       render: text
   - type: input
     id: version
     attributes:
       label: Shimmer RGB version
-      description: Settings › About shows it.
+      description: Settings › Updates shows it.
       placeholder: 0.1.0-beta.1
     validations:
       required: true

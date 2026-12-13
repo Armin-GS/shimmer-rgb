@@ -2121,6 +2121,64 @@ pub fn show_found(ui: &MainWindow, found: &[Found]) {
     s.set_scanned(true);
 }
 
+/// The problem report the About section copies: the version, Windows, how the window runs, the
+/// devices found, and the last lines of the log and of the crash record. The user's profile folder
+/// and account name are replaced, so the report names no one.
+pub fn problem_report(head: &[(&str, String)], devices: &str, log: &str, crash: &str) -> String {
+    let tail = |text: &str, n: usize| {
+        let lines: Vec<&str> = text.lines().collect();
+        lines[lines.len().saturating_sub(n)..].join("\n")
+    };
+    let mut out = String::from("Shimmer RGB problem report\n");
+    for (name, value) in head {
+        out += &format!("{name}: {value}\n");
+    }
+    out += &format!(
+        "\n{}\n\nLog, last lines:\n{}\n",
+        devices.trim(),
+        tail(log, 80)
+    );
+    if !crash.trim().is_empty() {
+        out += &format!("\nCrash record, last lines:\n{}\n", tail(crash, 20));
+    }
+    anonymous(
+        &out,
+        std::env::var("USERPROFILE").ok().as_deref(),
+        std::env::var("USERNAME").ok().as_deref(),
+    )
+}
+
+/// `text` with the profile folder `profile` written as %USERPROFILE% and the account name
+/// `user` (as a whole word) as <user>; letters compare in either case.
+pub fn anonymous(text: &str, profile: Option<&str>, user: Option<&str>) -> String {
+    let swap = |text: &str, what: &str, with: &str, word: bool| {
+        if what.len() < 2 {
+            return text.to_string();
+        }
+        let alnum = |c: Option<char>| c.is_some_and(char::is_alphanumeric);
+        let mut out = String::with_capacity(text.len());
+        let mut i = 0;
+        while let Some(c) = text[i..].chars().next() {
+            let here = text
+                .get(i..i + what.len())
+                .is_some_and(|s| s.eq_ignore_ascii_case(what))
+                && !(word
+                    && (alnum(text[..i].chars().next_back())
+                        || alnum(text[i + what.len()..].chars().next())));
+            if here {
+                out += with;
+                i += what.len();
+            } else {
+                out.push(c);
+                i += c.len_utf8();
+            }
+        }
+        out
+    };
+    let text = swap(text, profile.unwrap_or(""), "%USERPROFILE%", false);
+    swap(&text, user.unwrap_or(""), "<user>", true)
+}
+
 /// The device report: what was found, with IDs and HID usages, as plain text to attach to a
 /// request for support. Nothing in it identifies one unit (no serial numbers or paths).
 pub fn device_report(version: &str, found: &[Found]) -> String {

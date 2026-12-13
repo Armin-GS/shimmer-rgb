@@ -123,6 +123,9 @@ export component MainWindow inherits Window {
     in property <[string]> themes;
     in property <int> theme;
     callback export-backup <=> settings.export-backup;
+    callback report-problem <=> settings.report-problem;
+    callback open-settings-folder <=> settings.open-settings-folder;
+    in property <string> report-note;
     callback import-backup <=> settings.import-backup;
     // the Settings section shown (also set by the page renders)
     in-out property <int> settings-section <=> settings.section;
@@ -275,6 +278,7 @@ export component MainWindow inherits Window {
                     off-with-display: root.off-with-display;
                     on-close: root.on-close;
                     backup-note: root.backup-note;
+                    report-note: root.report-note;
                     themes: root.themes;
                     theme: root.theme;
                     version: root.version;

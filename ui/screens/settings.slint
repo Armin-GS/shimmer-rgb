@@ -160,6 +160,10 @@ export component SettingsPage inherits Rectangle {
     in property <int> theme;
     callback set-theme(int);
     callback export-backup;
+    // copies a problem report and opens the bug form; opens the settings folder
+    callback report-problem;
+    callback open-settings-folder;
+    in property <string> report-note;
     callback import-backup;
     // what the last export or import did
     in property <string> backup-note;
@@ -349,7 +353,18 @@ export component SettingsPage inherits Rectangle {
                     VerticalLayout {
                         SettingRow { name: "Shimmer RGB"; detail: "A lightweight lighting controller for Windows."; }
                         Line { }
-                        SettingRow { name: "Your settings"; detail: "Colours, layout, scenes and the schedule are kept per user, outside the program folder."; Value { text: "%APPDATA%\\Shimmer RGB"; } }
+                        SettingRow {
+                            name: "Your settings";
+                            detail: "Colours, layout, scenes, the schedule and the log are kept per user, outside the program folder.";
+                            Value { text: "%APPDATA%\\Shimmer RGB"; }
+                            Button { text: "Open"; clicked => { root.open-settings-folder(); } }
+                        }
+                        Line { }
+                        SettingRow {
+                            name: "Report a problem";
+                            detail: root.report-note != "" ? root.report-note : "Copies a report (version, Windows, the devices found and the recent log, without your name or serial numbers) and opens the bug form on GitHub, where you paste it.";
+                            Button { text: "Report a problem"; clicked => { root.report-problem(); } }
+                        }
                         Line { }
                         SettingRow {
                             name: "Backup";
