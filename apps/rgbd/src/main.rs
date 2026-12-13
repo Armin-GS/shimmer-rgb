@@ -74,7 +74,7 @@ fn follow_power(queues: &Mutex<Option<Queues>>, done: Option<&Sender<()>>) {
 }
 
 /// The lighting log in the settings folder: each pause, resume and change of schedule period.
-const LOG: &str = "lighting.txt";
+use shimmer_platform::LOG;
 
 /// Changes the preferences file, keeping what the change does not touch.
 fn change_prefs(path: &Path, outbox: &Mutex<Outbox<&File>>, change: impl FnOnce(&mut Preferences)) {
@@ -1230,6 +1230,9 @@ impl<W: Write> Outbox<W> {
     }
 
     fn send(&mut self, event: Event) {
+        if let Event::Problem(ref p) = event {
+            shimmer_platform::note(LOG, &format!("problem: {p}"));
+        }
         match event {
             Event::Status(ref s) if s == "Ready" => self.ready = true,
             Event::Effect(e) => self.effect = Some(e),

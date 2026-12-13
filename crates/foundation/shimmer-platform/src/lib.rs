@@ -401,6 +401,10 @@ pub fn record_crash(program: &str, what: &str) {
     note("crash.txt", &format!("{program}: {what}"));
 }
 
+/// The log both programs write to in the settings folder (`note`): what the lighting did and
+/// every problem shown, for a problem report.
+pub const LOG: &str = "log.txt";
+
 /// Adds a line, after the local date and time, to `file` in the settings folder; past 256 KB the
 /// file is first renamed `<file>.old` (replacing an older one), so it never grows without end.
 pub fn note(file: &str, line: &str) {

@@ -75,6 +75,12 @@ fn main() {
     }
 }
 
+/// Shows a problem at the top of the window and adds it to the log.
+fn show_problem(ui: &MainWindow, text: slint::SharedString) {
+    shimmer_platform::note(shimmer_platform::LOG, &format!("window: {text}"));
+    ui.set_problem(text);
+}
+
 fn run() -> Result<(), Box<dyn std::error::Error>> {
     // previews of a game effect show a sample match while the game runs none
     shimmer_api::sample_when_idle(true);
@@ -448,7 +454,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 if let Some(ui) = weak.upgrade() {
                     ui.set_start_at_login(now);
                     if let (Err(e), true) = (done, now != on) {
-                        ui.set_problem(format!("Start at login was not changed: {e}").into());
+                        show_problem(&ui, format!("Start at login was not changed: {e}").into());
                     }
                 }
             });
@@ -716,7 +722,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         (Some(start), Some(end)) if start % 1440 != end => e(&|s| at(s, i).into_iter().for_each(|p| (p.start, p.end) = (start % 1440, end))),
         _ => {
             if let Some(ui) = weak.upgrade() {
-                ui.set_problem("Times are HH:MM (24-hour), and a period cannot start and end at the same time.".into());
+                show_problem(&ui, "Times are HH:MM (24-hour), and a period cannot start and end at the same time.".into());
             }
         }
     });
@@ -848,7 +854,10 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         }
         _ => {
             if let Some(ui) = weak.upgrade() {
-                ui.set_problem("Minutes without input are a whole number from 1 to 1440.".into());
+                show_problem(
+                    &ui,
+                    "Minutes without input are a whole number from 1 to 1440.".into(),
+                );
             }
         }
     });
@@ -1094,7 +1103,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             shimmer_config::save(&path, &Scenes { scene: vec![s] }),
             weak.upgrade(),
         ) {
-            ui.set_problem(format!("Could not export the scene: {e}").into());
+            show_problem(&ui, format!("Could not export the scene: {e}").into());
         }
     });
     let (e, weak) = (edit_scenes.clone(), ui.as_weak());
@@ -1121,7 +1130,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             }),
             Err(err) => {
                 if let Some(ui) = weak.upgrade() {
-                    ui.set_problem(format!("Could not import scenes: {err}").into());
+                    show_problem(&ui, format!("Could not import scenes: {err}").into());
                 }
             }
         }
@@ -1590,7 +1599,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             s.place_lit();
             let Some(ui) = weak.upgrade() else { return };
             if let Err(e) = shimmer_config::save(&path, &*s) {
-                ui.set_problem(format!("Could not save the setup: {e}").into());
+                show_problem(&ui, format!("Could not save the setup: {e}").into());
             }
             if rebuild {
                 if let Some(i) = row_of(&*headers, n) {
@@ -1639,7 +1648,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             s.place_lit();
             let Some(ui) = weak.upgrade() else { return };
             if let Err(e) = shimmer_config::save(&path, &*s) {
-                ui.set_problem(format!("Could not save the setup: {e}").into());
+                show_problem(&ui, format!("Could not save the setup: {e}").into());
             }
             let views = header_views(&mut s, &blinking.lock().unwrap());
             ui.set_device_counts(device_counts(&views).into());
@@ -1696,7 +1705,8 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         let added = std::cell::Cell::new(None);
         c(&|s| added.set(s.add_network()));
         if let (Some(ui), None) = (weak.upgrade(), added.get()) {
-            ui.set_problem(
+            show_problem(
+                &ui,
                 format!(
                     "Shimmer RGB streams to at most {} network devices.",
                     shimmer_config::MAX_NETWORK
@@ -1758,7 +1768,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             }
             let Some(ui) = weak.upgrade() else { return };
             if let Err(e) = shimmer_config::save(&path, &*s) {
-                ui.set_problem(format!("Could not save the setup: {e}").into());
+                show_problem(&ui, format!("Could not save the setup: {e}").into());
             }
             if n >= shimmer_config::FIRST_NETWORK {
                 api.send(Command::Network(s.network()));
@@ -1938,7 +1948,10 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         let old = s.borrow().layout_name().to_string();
         if !c(&|s| s.rename_layout(&name)) {
             if let Some(ui) = weak.upgrade() {
-                ui.set_problem("A layout needs a name that no other layout has.".into());
+                show_problem(
+                    &ui,
+                    "A layout needs a name that no other layout has.".into(),
+                );
             }
             return;
         }
@@ -1968,7 +1981,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 let mut s = setup.borrow_mut();
                 op(&mut s);
                 if let Err(e) = shimmer_config::save(&path, &*s) {
-                    ui.set_problem(format!("Could not save the setup: {e}").into());
+                    show_problem(&ui, format!("Could not save the setup: {e}").into());
                 }
                 a.send(spaces_command(&s));
                 let placing = s.placing("");
@@ -2014,7 +2027,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             }
             sp.effect = Some(effect);
             if let Err(e) = shimmer_config::save(&p, &*setup) {
-                ui.set_problem(format!("Could not save the setup: {e}").into());
+                show_problem(&ui, format!("Could not save the setup: {e}").into());
             }
             a.send(spaces_command(&setup));
         });
@@ -2034,7 +2047,8 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         e(&|s| ok.set(s.rename_space(id as u16, &name)));
         if !ok.get() {
             if let Some(ui) = weak.upgrade() {
-                ui.set_problem(
+                show_problem(
+                    &ui,
                     "A canvas needs a name that no other canvas on this layout has.".into(),
                 );
             }
@@ -2200,7 +2214,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 shimmer_config::save(&path, &*real)
             };
             if let (Err(err), Some(ui)) = (saved, weak.upgrade()) {
-                ui.set_problem(format!("Could not save the setup: {err}").into());
+                show_problem(&ui, format!("Could not save the setup: {err}").into());
             }
             sl(None);
             show(true);
@@ -2355,7 +2369,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             saved
         };
         if let (Err(err), Some(ui)) = (saved, weak.upgrade()) {
-            ui.set_problem(format!("Could not save the setup: {err}").into());
+            show_problem(&ui, format!("Could not save the setup: {err}").into());
         }
         e(false, true, &|all| {
             if let Some(sc) = all.get_mut(i.max(0) as usize) {
@@ -3020,7 +3034,13 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                             u.set_available(v.into());
                             RELEASE.set(r);
                         }
-                        Err(e) => u.set_status(format!("Could not look: {e}").into()),
+                        Err(e) => {
+                            shimmer_platform::note(
+                                shimmer_platform::LOG,
+                                &format!("window: update check failed: {e}"),
+                            );
+                            u.set_status(format!("Could not look: {e}").into())
+                        }
                     }
                 });
             });
@@ -3076,6 +3096,10 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         } else if let Some(ui) = weak.upgrade() {
             let u = ui.global::<UpdateState>();
             u.set_installing(false);
+            shimmer_platform::note(
+                shimmer_platform::LOG,
+                &format!("window: update download failed: {problem}"),
+            );
             u.set_status(format!("Could not download it: {problem}").into());
         }
     });
@@ -3186,8 +3210,6 @@ fn refresh_home(ui: &MainWindow) {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-
     #[test]
     fn undo_goes_back_one_burst_at_a_time_and_redo_forward() {
         let setup = |leds: u16| {
