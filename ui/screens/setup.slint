@@ -4,6 +4,7 @@
 import { Button, ScrollView } from "../components/glass.slint";
 import { Theme } from "../theme/steel.slint";
 import { Card } from "../components/basics.slint";
+import { PageTitle, ItemText, Hint } from "../components/classes.slint";
 
 export struct CheckLine {
     // 0 to fix, 1 worth a look, 2 fine
@@ -49,8 +50,8 @@ component Line inherits Rectangle {
         VerticalLayout {
             spacing: 3px;
             horizontal-stretch: 1;
-            Text { text: root.c.title; color: Theme.text-high; font-size: 14px; wrap: word-wrap; }
-            Text { text: root.c.detail; color: Theme.text-low; font-size: 13px; wrap: word-wrap; }
+            ItemText { text: root.c.title; wrap: word-wrap; }
+            Hint { text: root.c.detail; wrap: word-wrap; }
         }
         if root.c.action != "": VerticalLayout {
             alignment: center;
@@ -74,8 +75,8 @@ export component SetupPage inherits Rectangle {
                 VerticalLayout {
                     spacing: 4px;
                     horizontal-stretch: 1;
-                    Text { text: "Setup check"; color: Theme.text-high; font-size: 24px; font-weight: 600; }
-                    Text { text: "Is this PC set up for Shimmer RGB? Each problem comes with a fix."; color: Theme.text-low; font-size: 13px; wrap: word-wrap; }
+                    PageTitle { text: "Setup check"; }
+                    Hint { text: "Is this PC set up for Shimmer RGB? Each problem comes with a fix."; wrap: word-wrap; }
                 }
                 VerticalLayout {
                     alignment: center;
@@ -106,7 +107,7 @@ export component SetupPage inherits Rectangle {
                     }
                 }
             }
-            Text { text: "Checked when the page opens or on Check again; nothing runs in the background."; color: Theme.text-low; font-size: 12px; }
+            Hint { text: "Checked when the page opens or on Check again; nothing runs in the background."; }
         }
     }
 }

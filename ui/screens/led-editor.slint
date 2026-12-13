@@ -7,6 +7,7 @@ import { Button, ComboBox } from "../components/glass.slint";
 import { Theme } from "../theme/steel.slint";
 import { Field, Units } from "../components/basics.slint";
 import { LayoutState, LayoutItem, LayoutDot } from "layout.slint";
+import { SectionTitle, BodyText, Hint } from "../components/classes.slint";
 
 // One choice of a segmented control.
 component Segment inherits Rectangle {
@@ -18,7 +19,7 @@ component Segment inherits Rectangle {
     accessible-role: button;
     accessible-label: root.text;
     touch := TouchArea { clicked => { root.clicked(); } }
-    label := Text { text: root.text; color: root.active ? Theme.text-high : Theme.text-mid; font-size: 13px; }
+    label := BodyText { text: root.text; color: root.active ? Theme.text-high : Theme.text-mid; }
 }
 
 // A draggable LED dot at `x-mm`, `y-mm` (`mm` is one millimetre on screen), shifted by `dx`, `dy`
@@ -105,7 +106,7 @@ export component LedEditor inherits Rectangle {
             VerticalLayout {
                 alignment: center;
                 horizontal-stretch: 1;
-                Text { text: root.item.name; color: Theme.text-high; font-size: 17px; font-weight: 600; overflow: elide; }
+                SectionTitle { text: root.item.name; overflow: elide; }
             }
             Rectangle {
                 border-radius: 6px;
@@ -281,13 +282,12 @@ export component LedEditor inherits Rectangle {
                         root.drag-y = 0;
                     }
                 }
-                Text {
-                    x: 16px;
-                    y: parent.height - 28px;
-                    text: "Drag a dot to move it; Ctrl+click or draw a box to pick several. LED 1 is blue. Positions are before turning and stretching.";
-                    color: Theme.text-low;
-                    font-size: 12px;
-                }
+                Hint {
+ x: 16px;
+ y: parent.height - 28px;
+ text: "Drag a dot to move it; Ctrl+click or draw a box to pick several. LED 1 is blue. Positions are before turning and stretching.";
+ 
+ }
             }
             Rectangle { width: 1px; background: Theme.well-edge; }
 
@@ -301,8 +301,8 @@ export component LedEditor inherits Rectangle {
                     alignment: start;
                     if LayoutState.picked-count > 1: VerticalLayout {
                         spacing: 10px;
-                        Text { text: LayoutState.picked-count + " LEDs picked"; color: Theme.text-high; font-size: 15px; font-weight: 600; }
-                        Text { text: "Drag one of them to move them all."; color: Theme.text-low; font-size: 12px; wrap: word-wrap; }
+                        SectionTitle { text: LayoutState.picked-count + " LEDs picked"; }
+                        Hint { text: "Drag one of them to move them all."; wrap: word-wrap; }
                         HorizontalLayout {
                             spacing: 10px;
                             Button { text: "Turn left 15°"; clicked => { LayoutState.turn-picked(root.item.header, root.item.index, -15); } }
@@ -318,7 +318,7 @@ export component LedEditor inherits Rectangle {
                     }
                     if LayoutState.picked-count <= 1: VerticalLayout {
                         spacing: 10px;
-                        Text { text: "LED " + (root.led + 1) + " of " + root.item.leds; color: Theme.text-high; font-size: 15px; font-weight: 600; }
+                        SectionTitle { text: "LED " + (root.led + 1) + " of " + root.item.leds; }
                         HorizontalLayout {
                             spacing: 10px;
                             Field {
@@ -345,15 +345,14 @@ export component LedEditor inherits Rectangle {
                             text: root.dot.spot2 ? "Remove the second spot" : "Add a second spot";
                             clicked => { LayoutState.led-action(root.item.header, root.item.index, root.led, root.dot.spot2 ? 3 : 2); }
                         }
-                        Text {
-                            text: "For one LED seen in two places, like a pump head lit from one LED. It shows the same colour in both.";
-                            color: Theme.text-low;
-                            font-size: 12px;
-                            wrap: word-wrap;
-                        }
+                        Hint {
+ text: "For one LED seen in two places, like a pump head lit from one LED. It shows the same colour in both.";
+ 
+ wrap: word-wrap;
+ }
                     }
                     Rectangle { height: 1px; background: Theme.well-edge; }
-                    Text { text: "All LEDs"; color: Theme.text-high; font-size: 15px; font-weight: 600; }
+                    SectionTitle { text: "All LEDs"; }
                     Button { text: "Pick all"; clicked => { LayoutState.pick(root.item.header, root.item.index, -1, 2); } }
                     Button { text: "Reverse direction"; clicked => { LayoutState.led-action(root.item.header, root.item.index, 0, 0); } }
                     Button { text: "Move LED 1 one step"; clicked => { LayoutState.led-action(root.item.header, root.item.index, 0, 1); } }

@@ -1,6 +1,7 @@
 // Small building blocks shared by the screens.
 import { LineEdit } from "glass.slint";
 import { Theme } from "../theme/steel.slint";
+import { Floating, ItemText, BodyText, Emphasis, Caption } from "classes.slint";
 
 // The tooltip of the control under the mouse: the main window draws it over everything, below
 // the control (above it near the bottom edge), after a short pause.
@@ -91,7 +92,7 @@ export component NavItem inherits Rectangle {
         height: 20px;
         border-radius: 10px;
         background: Theme.attention.with-alpha(0.16);
-        count := Text { text: root.badge; color: Theme.attention; font-size: 12px; horizontal-alignment: center; vertical-alignment: center; }
+        count := Caption { text: root.badge; color: Theme.attention; horizontal-alignment: center; vertical-alignment: center; }
     }
     Text {
         x: root.icon != "" ? 41px : 12px;
@@ -184,8 +185,8 @@ export component ListItem inherits Rectangle {
         alignment: center;
         spacing: 2px;
         // a long name is cut short with an ellipsis, so every row keeps its size
-        Text { text: root.text; color: Theme.text-high; font-size: 14px; overflow: elide; }
-        Text { text: root.detail; color: Theme.text-mid; font-size: 12px; overflow: elide; }
+        ItemText { text: root.text; overflow: elide; }
+        Caption { text: root.detail; overflow: elide; }
     }
 }
 
@@ -280,7 +281,7 @@ export component Field inherits VerticalLayout {
     changed k => { edit.text = Math.round(self.value / self.k * 100) / 100; }
     spacing: 4px;
     horizontal-stretch: 1;
-    Text { text: root.mm ? root.label + (Units.inches ? " (in)" : " (mm)") : root.label; color: Theme.text-mid; font-size: 12px; }
+    Caption { text: root.mm ? root.label + (Units.inches ? " (in)" : " (mm)") : root.label; }
     edit := LineEdit {
         width: root.field-width;
         text: Math.round(root.value / root.k * 100) / 100;
@@ -368,7 +369,7 @@ export component Chip inherits Rectangle {
                 }
             }
         }
-        Text { text: root.text; color: root.active ? Theme.text-high : Theme.text-mid; font-size: 13px; vertical-alignment: center; overflow: elide; max-width: 180px; }
+        BodyText { text: root.text; color: root.active ? Theme.text-high : Theme.text-mid; vertical-alignment: center; overflow: elide; max-width: 180px; }
     }
 }
 
@@ -465,21 +466,17 @@ export component HoldButton inherits Rectangle {
         }
     }
     // a hint beside the button that fades in and out; it takes no clicks, so nothing else waits
-    tip := Rectangle {
+    tip := Floating {
         x: -self.width - 6px;
         y: (root.height - self.height) / 2;
         width: tip-text.preferred-width + 20px;
         height: 28px;
-        background: Theme.menu;
-        drop-shadow-color: Theme.shadow;
-        drop-shadow-blur: 10px;
-        drop-shadow-offset-y: 3px;
+        // a status: the hold deletes
         border-color: Theme.danger;
-        border-width: 1px;
-        border-radius: Theme.radius;
+        radius: Theme.radius;
         opacity: root.tip-on ? 1 : 0;
         animate opacity { duration: root.tip-on ? 150ms : 300ms; }
-        tip-text := Text { text: root.hint; color: Theme.text-high; font-size: 12px; horizontal-alignment: center; vertical-alignment: center; }
+        tip-text := Caption { text: root.hint; color: Theme.text-high; horizontal-alignment: center; vertical-alignment: center; }
     }
     tip-timer := Timer {
         interval: 1800ms;
@@ -496,14 +493,13 @@ export component HoldButton inherits Rectangle {
         stroke-width: 1.5px;
         opacity: root.enabled ? 1 : 0.5;
     }
-    label := Text {
-        visible: root.commands == "";
-        text: root.text;
-        color: root.enabled ? Theme.text-high : Theme.text-low;
-        font-size: 13px;
-        horizontal-alignment: center;
-        vertical-alignment: center;
-    }
+    label := BodyText {
+ visible: root.commands == "";
+ text: root.text;
+ color: root.enabled ? Theme.text-high : Theme.text-low;
+ horizontal-alignment: center;
+ vertical-alignment: center;
+ }
 }
 
 // A button for an action that runs for a while (a preview, an Identify, test lights): while
@@ -549,22 +545,20 @@ export component TimedButton inherits Rectangle {
         enabled: root.enabled && !(root.running && root.note != "");
         clicked => { if root.running { root.stop(); } else { root.start(); } }
     }
-    note-label := Text {
-        visible: root.running && root.note != "";
-        text: root.note;
-        color: Theme.text-high;
-        font-size: 13px;
-        horizontal-alignment: center;
-        vertical-alignment: center;
-    }
-    label := Text {
-        visible: !root.running;
-        text: root.text;
-        color: root.enabled ? Theme.text-high : Theme.text-low;
-        font-size: 13px;
-        horizontal-alignment: center;
-        vertical-alignment: center;
-    }
+    note-label := Emphasis {
+ visible: root.running && root.note != "";
+ text: root.note;
+ 
+ horizontal-alignment: center;
+ vertical-alignment: center;
+ }
+    label := BodyText {
+ visible: !root.running;
+ text: root.text;
+ color: root.enabled ? Theme.text-high : Theme.text-low;
+ horizontal-alignment: center;
+ vertical-alignment: center;
+ }
     Rectangle {
         visible: root.running && root.note == "";
         HorizontalLayout {
@@ -574,7 +568,7 @@ export component TimedButton inherits Rectangle {
                 alignment: center;
                 Rectangle { width: 10px; height: 10px; border-radius: 2px; background: Theme.text-high; }
             }
-            stop-label := Text { text: "Stop"; color: Theme.text-high; font-size: 13px; vertical-alignment: center; }
+            stop-label := Emphasis { text: "Stop"; vertical-alignment: center; }
         }
     }
 }

@@ -8,6 +8,7 @@ import { LayoutItem, LedDots } from "layout.slint";
 import { Theme } from "../theme/steel.slint";
 import { Setting, EffectList, EffectSettings, EffectState, EventDemo, ParamView } from "effects.slint";
 import { Playing, HoldButton, IconButton, Chip } from "../components/basics.slint";
+import { SectionTitle, ItemTitle, ItemText, Caption, Hint, Tiny } from "../components/classes.slint";
 
 // A part of a layer's effect: `bit` names it, `index` is its switch among the effect's settings,
 // `colour` its first colour; its box in canvas pixels, `whole` when that is the whole canvas.
@@ -165,7 +166,7 @@ component AreaNumber inherits HorizontalLayout {
     in property <float> value;
     callback set(float);
     spacing: 4px;
-    Text { text: root.label; color: Theme.text-mid; font-size: 12px; vertical-alignment: center; }
+    Caption { text: root.label; vertical-alignment: center; }
     LineEdit {
         width: 64px;
         text: Math.round(root.value);
@@ -305,15 +306,13 @@ component SceneCanvas inherits Rectangle {
             background: #0C0F14C0;
             border-width: 1px;
             border-color: #FFFFFF1C;
-            scene-name := Text {
-                text: item.name;
-                color: Theme.text-high;
-                width: parent.width - 14px;
-                overflow: elide;
-                horizontal-alignment: center;
-                vertical-alignment: center;
-                font-size: 11px;
-            }
+            scene-name := Tiny {
+ text: item.name;
+ width: parent.width - 14px;
+ overflow: elide;
+ horizontal-alignment: center;
+ vertical-alignment: center;
+ }
         }
     }
 
@@ -335,13 +334,12 @@ component SceneCanvas inherits Rectangle {
             height: cell.h * root.ky;
             border-width: 1px;
             border-color: Theme.text-high.with-alpha(0.55);
-            Text {
-                text: cell.label;
-                color: Theme.text-high;
-                font-size: 10px;
-                horizontal-alignment: center;
-                vertical-alignment: center;
-            }
+            Tiny {
+ text: cell.label;
+ 
+ horizontal-alignment: center;
+ vertical-alignment: center;
+ }
         }
         TouchArea {
             enabled: !root.components;
@@ -407,7 +405,7 @@ component SceneCanvas inherits Rectangle {
             background: Theme.window.with-alpha(0.8);
             border-width: p.picked ? 2px : 1px;
             border-color: p.picked ? Theme.accent : p.colour;
-            pill-text := Text { text: p.label + " · whole"; color: Theme.text-high; font-size: 10px; }
+            pill-text := Tiny { text: p.label + " · whole"; }
             TouchArea {
                 enabled: !root.components;
                 pointer-event(e) => {
@@ -442,22 +440,20 @@ component LayerRow inherits Rectangle {
             checked: root.l.visible;
             toggled => { SceneState.set-layer(SceneState.selected, root.index, { kind: root.l.kind, target: root.l.target, blend: root.l.blend, opacity: root.l.opacity, visible: self.checked, follows: root.l.follows }); }
         }
-        Text {
-            text: EffectList.tiles[root.l.kind].name;
-            color: root.l.visible ? Theme.text-high : Theme.text-low;
-            font-size: 13px;
-            font-weight: 600;
-            vertical-alignment: center;
-            overflow: elide;
-        }
-        Text {
-            text: (root.l.target > 0 ? SceneState.targets[root.l.target] : "") + (root.l.opacity < 100 ? " " + Math.round(root.l.opacity) + "%" : "");
-            color: Theme.text-mid;
-            font-size: 11px;
-            vertical-alignment: center;
-            horizontal-stretch: 1;
-            overflow: elide;
-        }
+        ItemTitle {
+ text: EffectList.tiles[root.l.kind].name;
+ color: root.l.visible ? Theme.text-high : Theme.text-low;
+ 
+ vertical-alignment: center;
+ overflow: elide;
+ }
+        Tiny {
+ text: (root.l.target > 0 ? SceneState.targets[root.l.target] : "") + (root.l.opacity < 100 ? " " + Math.round(root.l.opacity) + "%" : "");
+ color: Theme.text-mid;
+ vertical-alignment: center;
+ horizontal-stretch: 1;
+ overflow: elide;
+ }
         VerticalLayout {
             alignment: center;
             HorizontalLayout {
@@ -494,8 +490,8 @@ component PartRow inherits Rectangle {
             toggled => { SceneState.set-layer-param(SceneState.selected, root.layer, root.p.index, self.checked ? 1 : 0, root.p.colour); }
         }
         VerticalLayout { alignment: center; Rectangle { width: 10px; height: 10px; border-radius: 5px; background: root.p.colour; border-width: 1px; border-color: Theme.well-edge; } }
-        Text { text: root.p.label; color: root.p.on ? Theme.text-high : Theme.text-low; font-size: 12px; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
-        Text { text: root.p.whole ? "Whole" : "Box"; color: Theme.text-mid; font-size: 11px; vertical-alignment: center; }
+        Caption { text: root.p.label; color: root.p.on ? Theme.text-high : Theme.text-low; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+        Tiny { text: root.p.whole ? "Whole" : "Box"; color: Theme.text-mid; vertical-alignment: center; }
         VerticalLayout {
             alignment: center;
             HorizontalLayout {
@@ -551,7 +547,7 @@ export component ScenesPage inherits Rectangle {
             padding-left: 20px;
             padding-right: 20px;
             spacing: 8px;
-            Text { text: "Scene"; color: Theme.text-mid; font-size: 14px; vertical-alignment: center; }
+            ItemText { text: "Scene"; color: Theme.text-mid; vertical-alignment: center; }
             if !root.renaming: ScenePicker {
                 width: 180px;
                 enabled: SceneState.names.length > 0;
@@ -595,7 +591,7 @@ export component ScenesPage inherits Rectangle {
                 }
             }
             Rectangle { width: 8px; }
-            Text { text: "Layout"; color: Theme.text-mid; font-size: 14px; vertical-alignment: center; }
+            ItemText { text: "Layout"; color: Theme.text-mid; vertical-alignment: center; }
             ComboBox {
                 width: 150px;
                 enabled: root.editing;
@@ -627,12 +623,11 @@ export component ScenesPage inherits Rectangle {
             padding: 28px;
             alignment: start;
             vertical-stretch: 1;
-            Text {
-                text: SceneState.scenes.length == 0 ? "No scenes yet. A scene stacks effects in layers over your devices, each layer on all of them or one. Make one with + in the bar." : "Choose a scene in the bar.";
-                color: Theme.text-mid;
-                font-size: 14px;
-                wrap: word-wrap;
-            }
+            ItemText {
+ text: SceneState.scenes.length == 0 ? "No scenes yet. A scene stacks effects in layers over your devices, each layer on all of them or one. Make one with + in the bar." : "Choose a scene in the bar.";
+ color: Theme.text-mid;
+ wrap: word-wrap;
+ }
         }
         if root.editing: HorizontalLayout {
             vertical-stretch: 1;
@@ -674,15 +669,14 @@ export component ScenesPage inherits Rectangle {
                     height: area.cw / area.aspect;
                     components: SceneState.edit-components;
                 }
-                Text {
-                    x: 16px;
-                    y: 52px + area.cw / area.aspect + 22px;
-                    width: area.cw;
-                    text: SceneState.edit-components ? "Drag a component to move it in this scene's layout. Ctrl+click picks more than one; Group keeps picked things together." : "Click a box, or a part in the list, to choose it; drag it to move it, its corner to resize it. Ctrl+click picks more than one; Group keeps picked things together.";
-                    color: Theme.text-low;
-                    font-size: 12px;
-                    wrap: word-wrap;
-                }
+                Hint {
+ x: 16px;
+ y: 52px + area.cw / area.aspect + 22px;
+ width: area.cw;
+ text: SceneState.edit-components ? "Drag a component to move it in this scene's layout. Ctrl+click picks more than one; Group keeps picked things together." : "Click a box, or a part in the list, to choose it; drag it to move it, its corner to resize it. Ctrl+click picks more than one; Group keeps picked things together.";
+ 
+ wrap: word-wrap;
+ }
             }
             Rectangle { width: 1px; background: Theme.well-edge; }
 
@@ -699,7 +693,7 @@ export component ScenesPage inherits Rectangle {
                         spacing: 6px;
                         alignment: start;
                         HorizontalLayout {
-                            Text { text: "Layers (the top one wins)"; color: Theme.text-high; font-size: 14px; font-weight: 600; vertical-alignment: center; horizontal-stretch: 1; }
+                            ItemTitle { text: "Layers (the top one wins)"; vertical-alignment: center; horizontal-stretch: 1; }
                             Button { text: "Add layer"; clicked => { SceneState.add-layer(SceneState.selected); SceneState.pick(0, 0, 0, false); } }
                         }
                         for l[j] in root.current.layers: VerticalLayout {
@@ -728,17 +722,16 @@ export component ScenesPage inherits Rectangle {
                                 }
                             }
                         }
-                        if root.current.layers.length == 0: Text {
-                            text: "No layers yet: add one to start.";
-                            color: Theme.text-low;
-                            font-size: 13px;
-                        }
+                        if root.current.layers.length == 0: Hint {
+ text: "No layers yet: add one to start.";
+ 
+ }
                         Rectangle { height: 10px; }
 
                         // ── The chosen part ──
                         if root.has-part: VerticalLayout {
                             spacing: 12px;
-                            Text { text: root.part.label + " in " + EffectList.tiles[root.shown.kind].name; color: Theme.text-high; font-size: 15px; font-weight: 600; wrap: word-wrap; }
+                            SectionTitle { text: root.part.label + " in " + EffectList.tiles[root.shown.kind].name; wrap: word-wrap; }
                             HorizontalLayout {
                                 spacing: 6px;
                                 alignment: start;
@@ -761,7 +754,7 @@ export component ScenesPage inherits Rectangle {
                         // ── The chosen layer ──
                         if root.has-layer && !root.has-part: VerticalLayout {
                             spacing: 12px;
-                            Text { text: "Layer " + (SceneState.layer + 1); color: Theme.text-high; font-size: 15px; font-weight: 600; }
+                            SectionTitle { text: "Layer " + (SceneState.layer + 1); }
                             Setting {
                                 label: "Effect";
                                 ComboBox {
@@ -830,18 +823,16 @@ export component ScenesPage inherits Rectangle {
                                 params: SceneState.details;
                                 changed(k, v, c) => { SceneState.set-layer-param(SceneState.selected, SceneState.layer, k, v, c); }
                             }
-                            if root.shown.parts.length > 0: Text {
-                                text: "Each part has a box and settings of its own: choose it in the list or on the canvas.";
-                                color: Theme.text-low;
-                                font-size: 12px;
-                                wrap: word-wrap;
-                            }
-                            Text {
-                                text: "Normal covers the layers under it, Add adds its light to theirs, Replace hides them, Lit parts shows only its lit parts. A layer whose opacity follows the sound or a load shows as much as it is high.";
-                                color: Theme.text-low;
-                                font-size: 12px;
-                                wrap: word-wrap;
-                            }
+                            if root.shown.parts.length > 0: Hint {
+ text: "Each part has a box and settings of its own: choose it in the list or on the canvas.";
+ 
+ wrap: word-wrap;
+ }
+                            Hint {
+ text: "Normal covers the layers under it, Add adds its light to theirs, Replace hides them, Lit parts shows only its lit parts. A layer whose opacity follows the sound or a load shows as much as it is high.";
+ 
+ wrap: word-wrap;
+ }
                         }
                     }
                 }

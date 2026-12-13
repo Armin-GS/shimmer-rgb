@@ -4,6 +4,7 @@
 
 import { Theme } from "../theme/steel.slint";
 import { Card } from "../components/basics.slint";
+import { SectionTitle, ItemTitle, BodyText, Emphasis, Caption, Hint } from "../components/classes.slint";
 
 export struct DiagSecond {
     // frames shown, and held back or failed, as shares of the target
@@ -75,28 +76,27 @@ component Number inherits Text {
 export component DiagnosticsSection inherits VerticalLayout {
     spacing: 14px;
     alignment: start;
-    Text { text: "Frames each device gets"; color: Theme.text-high; font-size: 17px; font-weight: 600; }
-    Text {
-        text: "Frames reaching each device a second: the frame rate set above while the lights move, 10 while they stand still. Amber means the device showed fewer than were drawn for it: its own pace held frames back (wireless, Dynamic Lighting) or sends failed.";
-        color: Theme.text-mid;
-        font-size: 13px;
-        wrap: word-wrap;
-    }
+    SectionTitle { text: "Frames each device gets"; }
+    BodyText {
+ text: "Frames reaching each device a second: the frame rate set above while the lights move, 10 while they stand still. Amber means the device showed fewer than were drawn for it: its own pace held frames back (wireless, Dynamic Lighting) or sends failed.";
+ 
+ wrap: word-wrap;
+ }
     Card {
         VerticalLayout {
             padding: 18px;
             spacing: 10px;
             HorizontalLayout {
-                Text { text: "Frames a second, every device together"; color: Theme.text-high; font-size: 14px; font-weight: 600; horizontal-stretch: 1; }
-                Text { text: DiagState.target; color: Theme.text-mid; font-size: 12px; vertical-alignment: center; }
+                ItemTitle { text: "Frames a second, every device together"; horizontal-stretch: 1; }
+                Caption { text: DiagState.target; vertical-alignment: center; }
             }
             Bars { height: 120px; seconds: DiagState.total; }
             HorizontalLayout {
                 spacing: 16px;
                 alignment: start;
-                HorizontalLayout { spacing: 6px; Rectangle { width: 10px; height: 10px; y: 3px; border-radius: 2px; background: Theme.verified; } Text { text: "shown"; color: Theme.text-mid; font-size: 12px; } }
-                HorizontalLayout { spacing: 6px; Rectangle { width: 10px; height: 10px; y: 3px; border-radius: 2px; background: Theme.attention; } Text { text: "held back or failed"; color: Theme.text-mid; font-size: 12px; } }
-                Text { text: "last 60 s"; color: Theme.text-low; font-size: 12px; }
+                HorizontalLayout { spacing: 6px; Rectangle { width: 10px; height: 10px; y: 3px; border-radius: 2px; background: Theme.verified; } Caption { text: "shown"; } }
+                HorizontalLayout { spacing: 6px; Rectangle { width: 10px; height: 10px; y: 3px; border-radius: 2px; background: Theme.attention; } Caption { text: "held back or failed"; } }
+                Hint { text: "last 60 s"; }
             }
         }
     }
@@ -105,11 +105,11 @@ export component DiagnosticsSection inherits VerticalLayout {
         padding-right: 12px;
         spacing: 14px;
         Rectangle { width: 10px; }
-        Text { text: "Device"; color: Theme.text-low; font-size: 12px; min-width: 120px; horizontal-stretch: 1; }
-        Text { text: "Last 60 s"; color: Theme.text-low; font-size: 12px; width: 120px; }
-        Text { text: "Shown"; color: Theme.text-low; font-size: 12px; width: 64px; horizontal-alignment: right; }
-        Text { text: "Held back"; color: Theme.text-low; font-size: 12px; width: 64px; horizontal-alignment: right; }
-        Text { text: "Failed"; color: Theme.text-low; font-size: 12px; width: 64px; horizontal-alignment: right; }
+        Hint { text: "Device"; min-width: 120px; horizontal-stretch: 1; }
+        Hint { text: "Last 60 s"; width: 120px; }
+        Hint { text: "Shown"; width: 64px; horizontal-alignment: right; }
+        Hint { text: "Held back"; width: 64px; horizontal-alignment: right; }
+        Hint { text: "Failed"; width: 64px; horizontal-alignment: right; }
     }
     for row in DiagState.rows: Rectangle {
         height: 52px;
@@ -131,17 +131,16 @@ export component DiagnosticsSection inherits VerticalLayout {
                     animate background { duration: 300ms; }
                 }
             }
-            Text { text: row.name; color: Theme.text-high; font-size: 13px; vertical-alignment: center; overflow: elide; min-width: 120px; horizontal-stretch: 1; }
+            Emphasis { text: row.name; vertical-alignment: center; overflow: elide; min-width: 120px; horizontal-stretch: 1; }
             VerticalLayout { alignment: center; Spark { width: 120px; seconds: row.seconds; } }
             Number { text: row.shown; }
             Number { text: row.held; }
             Number { text: row.failed; color: row.failed == "0" ? Theme.text-high : Theme.danger; }
         }
     }
-    if DiagState.rows.length == 0: Text {
-        text: "No device is drawing effect frames now. Rows appear within a second of a device sending.";
-        color: Theme.text-low;
-        font-size: 13px;
-        wrap: word-wrap;
-    }
+    if DiagState.rows.length == 0: Hint {
+ text: "No device is drawing effect frames now. Rows appear within a second of a device sending.";
+ 
+ wrap: word-wrap;
+ }
 }

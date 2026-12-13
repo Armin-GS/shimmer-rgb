@@ -8,6 +8,7 @@ import { HeaderView } from "devices.slint";
 import { LayoutState } from "layout.slint";
 import { SceneState } from "scenes.slint";
 import { SetupState } from "setup.slint";
+import { PageTitle, SectionTitle, ItemText, BodyText, Emphasis, Caption, Hint } from "../components/classes.slint";
 
 // The page state the glue reads and writes (`apps/shimmer-ui`).
 export global HomeState {
@@ -40,7 +41,7 @@ export component Stat inherits VerticalLayout {
     in property <bool> warn;
     spacing: 2px;
     horizontal-stretch: 1;
-    Text { text: root.label; color: Theme.text-mid; font-size: 12px; }
+    Caption { text: root.label; }
     Text { text: root.value; color: root.warn ? Theme.attention : Theme.text-high; font-size: 20px; font-family: "Cascadia Mono"; }
 }
 
@@ -78,14 +79,13 @@ component DeviceTile inherits Rectangle {
                 border-color: Theme.text-low;
             }
         }
-        Text {
-            text: root.h.name;
-            color: root.lit ? Theme.text-high : Theme.text-mid;
-            font-size: 13px;
-            vertical-alignment: center;
-            horizontal-stretch: 1;
-            overflow: elide;
-        }
+        BodyText {
+ text: root.h.name;
+ color: root.lit ? Theme.text-high : Theme.text-mid;
+ vertical-alignment: center;
+ horizontal-stretch: 1;
+ overflow: elide;
+ }
         if root.warning != "": warn := Rectangle {
             width: 16px;
             Path {
@@ -115,8 +115,8 @@ component Quick inherits HorizontalLayout {
     VerticalLayout {
         alignment: center;
         horizontal-stretch: 1;
-        Text { text: root.text; color: Theme.text-high; font-size: 13px; overflow: elide; }
-        Text { text: root.detail; color: Theme.text-low; font-size: 12px; overflow: elide; }
+        Emphasis { text: root.text; overflow: elide; }
+        Hint { text: root.detail; overflow: elide; }
     }
     Switch {
         checked: root.checked;
@@ -160,7 +160,7 @@ export component HomePage inherits Rectangle {
                 VerticalLayout {
                     spacing: 2px;
                     horizontal-stretch: 1;
-                    Text { text: HomeState.now-detail; color: Theme.text-low; font-size: 13px; overflow: elide; }
+                    Hint { text: HomeState.now-detail; overflow: elide; }
                     Text { text: HomeState.now; color: Theme.text-high; font-size: 40px; font-weight: 300; overflow: elide; }
                 }
             }
@@ -197,15 +197,14 @@ export component HomePage inherits Rectangle {
                     spacing: 10px;
                     HorizontalLayout {
                         spacing: 10px;
-                        Text { text: "Canvas"; color: Theme.text-high; font-size: 15px; font-weight: 500; vertical-alignment: center; }
-                        Text {
-                            text: SceneState.running != "" ? "Click the running scene above to stop it." : SceneState.scenes.length == 0 ? "No scenes yet: make one with New scene." : "Click a scene above to run it.";
-                            color: Theme.text-low;
-                            font-size: 12px;
-                            vertical-alignment: center;
-                            horizontal-stretch: 1;
-                            overflow: elide;
-                        }
+                        SectionTitle { text: "Canvas"; vertical-alignment: center; }
+                        Hint {
+ text: SceneState.running != "" ? "Click the running scene above to stop it." : SceneState.scenes.length == 0 ? "No scenes yet: make one with New scene." : "Click a scene above to run it.";
+ 
+ vertical-alignment: center;
+ horizontal-stretch: 1;
+ overflow: elide;
+ }
                         Link { text: "Open layout"; clicked => { root.go(2); } }
                     }
                     Rectangle {
@@ -221,26 +220,24 @@ export component HomePage inherits Rectangle {
                             source: LayoutState.preview;
                             image-fit: fill;
                         }
-                        if !LayoutState.previewing: Text {
-                            text: root.devices-found ? "No effect or scene is running: each device shows its colours from the Devices page." : "No device is turned on yet: turn one on on the Devices page.";
-                            color: Theme.text-low;
-                            font-size: 13px;
-                            wrap: word-wrap;
-                            horizontal-alignment: center;
-                            width: parent.width - 40px;
-                        }
+                        if !LayoutState.previewing: Hint {
+ text: root.devices-found ? "No effect or scene is running: each device shows its colours from the Devices page." : "No device is turned on yet: turn one on on the Devices page.";
+ 
+ wrap: word-wrap;
+ horizontal-alignment: center;
+ width: parent.width - 40px;
+ }
                     }
                 }
             }
             HorizontalLayout {
-                Text { text: "Devices"; color: Theme.text-high; font-size: 15px; font-weight: 500; horizontal-stretch: 1; }
+                SectionTitle { text: "Devices"; horizontal-stretch: 1; }
                 Link { text: "All devices"; clicked => { root.go(5); } }
             }
-            if root.headers.length == 0: Text {
-                text: "No devices yet: the Devices page finds them.";
-                color: Theme.text-mid;
-                font-size: 13px;
-            }
+            if root.headers.length == 0: BodyText {
+ text: "No devices yet: the Devices page finds them.";
+ 
+ }
             tiles := Rectangle {
                 height: Math.max(0, root.tile-rows * (40px + root.tile-gap) - root.tile-gap);
                 for h[i] in root.headers: DeviceTile {
@@ -264,8 +261,8 @@ export component HomePage inherits Rectangle {
                     padding: 16px;
                     spacing: 10px;
                     HorizontalLayout {
-                        Text { text: "Brightness"; color: Theme.text-high; font-size: 15px; font-weight: 500; vertical-alignment: center; horizontal-stretch: 1; }
-                        Text { text: Math.round(bright.value) + "%"; color: Theme.text-high; font-size: 24px; font-weight: 300; }
+                        SectionTitle { text: "Brightness"; vertical-alignment: center; horizontal-stretch: 1; }
+                        PageTitle { text: Math.round(bright.value) + "%"; }
                     }
                     bright := Slider {
                         minimum: 0;
@@ -284,7 +281,7 @@ export component HomePage inherits Rectangle {
                 VerticalLayout {
                     padding: 16px;
                     spacing: 12px;
-                    Text { text: "Quick switches"; color: Theme.text-high; font-size: 15px; font-weight: 500; }
+                    SectionTitle { text: "Quick switches"; }
                     Quick {
                         text: "Follow the schedule";
                         detail: "Periods on the Schedule page";
@@ -319,7 +316,7 @@ export component HomePage inherits Rectangle {
                     VerticalLayout {
                         spacing: 6px;
                         horizontal-stretch: 1;
-                        Text { text: SetupState.count == 1 ? "1 thing worth a look" : SetupState.count + " things worth a look"; color: Theme.text-high; font-size: 14px; }
+                        ItemText { text: SetupState.count == 1 ? "1 thing worth a look" : SetupState.count + " things worth a look"; }
                         Link { text: "Open Setup check"; clicked => { root.go(9); } }
                     }
                 }
@@ -330,7 +327,7 @@ export component HomePage inherits Rectangle {
                 VerticalLayout {
                     padding: 16px;
                     spacing: 10px;
-                    Text { text: "Resources"; color: Theme.text-high; font-size: 15px; font-weight: 500; }
+                    SectionTitle { text: "Resources"; }
                     GridLayout {
                         spacing: 10px;
                         Row {
@@ -360,7 +357,7 @@ export component HomePage inherits Rectangle {
                             }
                         }
                     }
-                    Text { text: "Memory over the last hour, background program only"; color: Theme.text-low; font-size: 12px; overflow: elide; }
+                    Hint { text: "Memory over the last hour, background program only"; overflow: elide; }
                 }
             }
             Rectangle { }

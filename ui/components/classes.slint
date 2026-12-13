@@ -1,0 +1,97 @@
+// The UI's classes: one component per kind of element, holding that kind's look, so every
+// element of the kind looks the same and a change here reaches all of them. Screens build
+// from these and set only content, size and place; a class's colour is overridden only for
+// a status (attention, danger, verified) or a state (disabled, hover).
+//
+// Surfaces
+//   Floating      anything drawn over the page: popups, menus, sheets, tooltips, hints, toasts
+//   Scrim         the dim layer under a sheet; it takes the clicks meant for the page
+//   Card          a group on the page (basics.slint)
+//   Well          an inset box holding read-only text or a list
+// Text
+//   PageTitle     a page's or a Settings section's name
+//   SectionTitle  a card's, panel's or sheet's name
+//   ItemTitle     a row's or an item's name
+//   ItemText      a name in a list
+//   BodyText      descriptions
+//   Emphasis      short statements and values that stand out
+//   Caption       labels above fields, small facts
+//   Hint          footnotes and help lines
+//   Tiny          only where space is tight (labels on the canvas)
+// Controls, each 32 px high (glass.slint, basics.slint)
+//   Button, HoldButton, TimedButton, Chip: pills; IconButton: round, named in a tooltip;
+//   CheckBox, Switch, ComboBox, LineEdit, Slider: inputs with 10 px corners. Controls in a row
+//   sit on one centre line.
+
+import { Theme } from "../theme/steel.slint";
+
+export component Floating inherits Rectangle {
+    in property <length> radius: 12px;
+    background: Theme.menu;
+    border-color: Theme.edge;
+    border-width: 1px;
+    border-radius: root.radius;
+    drop-shadow-color: Theme.shadow;
+    drop-shadow-blur: 18px;
+    drop-shadow-offset-y: 6px;
+}
+
+export component Scrim inherits Rectangle {
+    background: #000000A8;
+    TouchArea { }
+}
+
+export component Well inherits Rectangle {
+    background: Theme.window;
+    border-color: Theme.well-edge;
+    border-width: 1px;
+    border-radius: Theme.radius;
+}
+
+export component PageTitle inherits Text {
+    color: Theme.text-high;
+    font-size: 24px;
+    font-weight: 600;
+}
+
+export component SectionTitle inherits Text {
+    color: Theme.text-high;
+    font-size: 17px;
+    font-weight: 600;
+}
+
+export component ItemTitle inherits Text {
+    color: Theme.text-high;
+    font-size: 14px;
+    font-weight: 600;
+}
+
+export component ItemText inherits Text {
+    color: Theme.text-high;
+    font-size: 14px;
+}
+
+export component BodyText inherits Text {
+    color: Theme.text-mid;
+    font-size: 13px;
+}
+
+export component Emphasis inherits Text {
+    color: Theme.text-high;
+    font-size: 13px;
+}
+
+export component Caption inherits Text {
+    color: Theme.text-mid;
+    font-size: 12px;
+}
+
+export component Hint inherits Text {
+    color: Theme.text-low;
+    font-size: 12px;
+}
+
+export component Tiny inherits Text {
+    color: Theme.text-high;
+    font-size: 11px;
+}

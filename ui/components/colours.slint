@@ -3,6 +3,7 @@
 import { LineEdit, Slider } from "glass.slint";
 import { Theme } from "../theme/steel.slint";
 import { IconButton, Swatch, Tips } from "basics.slint";
+import { Floating, Caption } from "classes.slint";
 
 // Hex text of a colour and back, done by the glue.
 export global ColourText {
@@ -18,7 +19,7 @@ component Channel inherits HorizontalLayout {
     callback accepted(int);
     spacing: 6px;
     height: 32px;
-    Text { text: root.label; width: 34px; color: Theme.text-mid; font-size: 12px; vertical-alignment: center; }
+    Caption { text: root.label; width: 34px; vertical-alignment: center; }
     edit := LineEdit {
         width: 72px;
         text: root.value;
@@ -100,7 +101,7 @@ component Wheel inherits VerticalLayout {
             HorizontalLayout {
                 spacing: 6px;
                 height: 32px;
-                Text { text: "Hex"; width: 34px; color: Theme.text-mid; font-size: 12px; vertical-alignment: center; }
+                Caption { text: "Hex"; width: 34px; vertical-alignment: center; }
                 hex := LineEdit {
                     width: 72px;
                     text: ColourText.hex(root.made);
@@ -114,7 +115,7 @@ component Wheel inherits VerticalLayout {
     }
     HorizontalLayout {
         spacing: 8px;
-        Text { text: "Brightness"; color: Theme.text-mid; font-size: 12px; vertical-alignment: center; }
+        Caption { text: "Brightness"; vertical-alignment: center; }
         bright := Slider {
             horizontal-stretch: 1;
             minimum: 0;
@@ -123,7 +124,7 @@ component Wheel inherits VerticalLayout {
             accessible-label: "Brightness";
             changed(v) => { root.val = v / 100; }
         }
-        Text { text: Math.round(root.val * 100) + "%"; width: 34px; color: Theme.text-mid; font-size: 12px; vertical-alignment: center; horizontal-alignment: right; }
+        Caption { text: Math.round(root.val * 100) + "%"; width: 34px; vertical-alignment: center; horizontal-alignment: right; }
     }
     // the colour now and the one made, side by side, then the buttons
     HorizontalLayout {
@@ -204,14 +205,7 @@ export component ColourChoice inherits HorizontalLayout {
         y: root.height + 6px;
         width: 300px;
         height: wheel.preferred-height;
-        Rectangle {
-            background: Theme.card;
-            border-color: Theme.well-edge;
-            border-width: 1px;
-            border-radius: Theme.card-radius;
-            drop-shadow-blur: 12px;
-            drop-shadow-color: #00000080;
-        }
+        Floating { }
         wheel := Wheel {
             padding: 14px;
             colour: root.colour;

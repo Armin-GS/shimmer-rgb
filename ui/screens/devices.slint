@@ -5,6 +5,7 @@ import { Theme } from "../theme/steel.slint";
 import { ListItem, Card, HoldButton, TimedButton, IconButton, Chip } from "../components/basics.slint";
 import { ColourChoice } from "../components/colours.slint";
 import { LineEdit, SpinBox, ComboBox, Slider, Button, ScrollView, CheckBox, Switch } from "../components/glass.slint";
+import { Floating, Well, PageTitle, SectionTitle, ItemTitle, ItemText, BodyText, Emphasis, Caption, Hint } from "../components/classes.slint";
 
 export struct ComponentRow {
     name: string,
@@ -136,8 +137,8 @@ component FoundRow inherits Rectangle {
             alignment: center;
             spacing: 2px;
             horizontal-stretch: 1;
-            Text { text: root.item.name; color: Theme.text-high; font-size: 14px; overflow: elide; }
-            Text { text: root.item.detail; color: Theme.text-mid; font-size: 12px; overflow: elide; }
+            ItemText { text: root.item.name; overflow: elide; }
+            Caption { text: root.item.detail; overflow: elide; }
         }
     }
 }
@@ -185,21 +186,14 @@ component ReportButtons inherits Rectangle {
         y: root.height + 6px;
         width: 420px;
         height: panel.preferred-height;
-        Rectangle {
-            background: Theme.card;
-            border-color: Theme.well-edge;
-            border-width: 1px;
-            border-radius: Theme.card-radius;
-            drop-shadow-blur: 12px;
-            drop-shadow-color: #00000080;
-        }
+        Floating { }
         panel := VerticalLayout {
             padding: 16px;
             spacing: 10px;
-            Text { text: root.kind == 0 ? "Report that it works" : "Report a problem"; color: Theme.text-high; font-size: 15px; font-weight: 600; }
+            SectionTitle { text: root.kind == 0 ? "Report that it works" : "Report a problem"; }
             if root.kind > 0: VerticalLayout {
                 spacing: 6px;
-                Text { text: "What happened"; color: Theme.text-mid; font-size: 12px; }
+                Caption { text: "What happened"; }
                 HorizontalLayout {
                     spacing: 6px;
                     alignment: start;
@@ -213,23 +207,18 @@ component ReportButtons inherits Rectangle {
                     Chip { playable: false; text: "Something else"; active: root.kind == 4; clicked => { root.kind = 4; } }
                 }
             }
-            Text { text: "Filled in for you"; color: Theme.text-mid; font-size: 12px; }
-            Rectangle {
-                background: Theme.window;
-                border-color: Theme.well-edge;
-                border-width: 1px;
-                border-radius: Theme.radius;
+            Caption { text: "Filled in for you"; }
+            Well {
                 VerticalLayout {
                     padding: 10px;
-                    Text { text: FoundState.report-text(root.header, root.kind); color: Theme.text-high; font-size: 12px; wrap: word-wrap; }
+                    Caption { text: FoundState.report-text(root.header, root.kind); color: Theme.text-high; wrap: word-wrap; }
                 }
             }
-            Text {
-                text: "Never included: serial numbers, file paths, your user name or your setup. GitHub opens in your browser: read the report, add a photo if you like, and press Submit there. Submitting needs a free GitHub account.";
-                color: Theme.text-low;
-                font-size: 12px;
-                wrap: word-wrap;
-            }
+            Hint {
+ text: "Never included: serial numbers, file paths, your user name or your setup. GitHub opens in your browser: read the report, add a photo if you like, and press Submit there. Submitting needs a free GitHub account.";
+ 
+ wrap: word-wrap;
+ }
             HorizontalLayout {
                 spacing: 8px;
                 alignment: end;
@@ -253,17 +242,7 @@ component ReportButtons inherits Rectangle {
     }
 }
 
-component SectionTitle inherits Text {
-    color: Theme.text-high;
-    font-size: 15px;
-    font-weight: 600;
-}
 
-component Hint inherits Text {
-    color: Theme.text-mid;
-    font-size: 12px;
-    wrap: word-wrap;
-}
 
 // One setting a Slash bar keeps: its switch and any control after it.
 component KeptRow inherits HorizontalLayout {
@@ -316,19 +295,19 @@ component BalanceCard inherits Card {
         }
         // the test colour line
         @children
-        Hint { text: "With the header white, lower the colour that shows too strongly."; }
+        Caption { wrap: word-wrap; text: "With the header white, lower the colour that shows too strongly."; }
         HorizontalLayout {
             spacing: 6px;
-            Text { text: "R"; color: Theme.text-mid; font-size: 12px; vertical-alignment: center; }
+            Caption { text: "R"; vertical-alignment: center; }
             red := Slider { minimum: 0; maximum: 100; step: 1; enabled: root.names.length > 0; changed(v) => { root.set(round(v), round(green.value), round(blue.value)); } }
-            Text { text: "G"; color: Theme.text-mid; font-size: 12px; vertical-alignment: center; }
+            Caption { text: "G"; vertical-alignment: center; }
             green := Slider { minimum: 0; maximum: 100; step: 1; enabled: root.names.length > 0; changed(v) => { root.set(round(red.value), round(v), round(blue.value)); } }
-            Text { text: "B"; color: Theme.text-mid; font-size: 12px; vertical-alignment: center; }
+            Caption { text: "B"; vertical-alignment: center; }
             blue := Slider { minimum: 0; maximum: 100; step: 1; enabled: root.names.length > 0; changed(v) => { root.set(round(red.value), round(green.value), round(v)); } }
         }
         HorizontalLayout {
             spacing: 8px;
-            Text { text: "Colour order"; color: Theme.text-mid; font-size: 12px; vertical-alignment: center; horizontal-stretch: 1; }
+            Caption { text: "Colour order"; vertical-alignment: center; horizontal-stretch: 1; }
             ComboBox {
                 width: 150px;
                 enabled: root.names.length > 0;
@@ -337,10 +316,10 @@ component BalanceCard inherits Card {
                 selected => { root.order(self.current-index); }
             }
         }
-        Hint { text: "If the test colours light the wrong colours, pick the order that shows them right."; }
+        Caption { wrap: word-wrap; text: "If the test colours light the wrong colours, pick the order that shows them right."; }
         HorizontalLayout {
             spacing: 8px;
-            Text { text: "Gamma"; color: Theme.text-mid; font-size: 12px; vertical-alignment: center; }
+            Caption { text: "Gamma"; vertical-alignment: center; }
             gamma := Slider {
                 minimum: 1;
                 maximum: 3;
@@ -348,15 +327,14 @@ component BalanceCard inherits Card {
                 enabled: root.names.length > 0;
                 changed(v) => { root.gamma(round(v * 10) / 10); }
             }
-            Text {
-                text: gamma.value.to-fixed(1);
-                min-width: 28px;
-                color: Theme.text-mid;
-                font-size: 12px;
-                vertical-alignment: center;
-            }
+            Caption {
+ text: gamma.value.to-fixed(1);
+ min-width: 28px;
+ 
+ vertical-alignment: center;
+ }
         }
-        Hint { text: "Above 1, dim colours get dimmer and mixed colours look deeper. 1 sends colours as drawn."; }
+        Caption { wrap: word-wrap; text: "Above 1, dim colours get dimmer and mixed colours look deeper. 1 sends colours as drawn."; }
     }
 }
 
@@ -369,7 +347,7 @@ component OutputLevel inherits HorizontalLayout {
     init => { slider.value = root.level; }
     changed number => { slider.value = root.level; }
     spacing: 8px;
-    Text { text: "Brightness"; color: Theme.text-mid; font-size: 12px; vertical-alignment: center; }
+    Caption { text: "Brightness"; vertical-alignment: center; }
     slider := Slider {
         width: 140px;
         minimum: 0;
@@ -378,7 +356,7 @@ component OutputLevel inherits HorizontalLayout {
         enabled: root.enabled;
         changed(v) => { root.set(round(v)); }
     }
-    Text { text: round(slider.value) + "%"; min-width: 36px; color: Theme.text-mid; font-size: 12px; vertical-alignment: center; }
+    Caption { text: round(slider.value) + "%"; min-width: 36px; vertical-alignment: center; }
 }
 
 // The first line of the Colour calibration card: a colour to light the whole output in, and its
@@ -395,10 +373,10 @@ component TestColours inherits HorizontalLayout {
         self.pick(c, self.brightness);
     }
     spacing: 10px;
-    Text { text: "Test colour"; color: Theme.text-mid; font-size: 12px; vertical-alignment: center; }
+    Caption { text: "Test colour"; vertical-alignment: center; }
     ColourChoice { horizontal-stretch: 0; colour: root.last; pick(c) => { root.choose(c); } }
     Rectangle { }
-    Text { text: "Brightness"; color: Theme.text-mid; font-size: 12px; vertical-alignment: center; }
+    Caption { text: "Brightness"; vertical-alignment: center; }
     Slider {
         width: 140px;
         minimum: 0;
@@ -410,7 +388,7 @@ component TestColours inherits HorizontalLayout {
             }
         }
     }
-    Text { text: round(root.brightness) + "%"; color: Theme.text-mid; font-size: 12px; width: 36px; vertical-alignment: center; }
+    Caption { text: round(root.brightness) + "%"; width: 36px; vertical-alignment: center; }
 }
 
 export component DevicesPage inherits Rectangle {
@@ -513,7 +491,7 @@ export component DevicesPage inherits Rectangle {
             VerticalLayout {
                 padding: 14px;
                 spacing: 6px;
-                Text { text: "Devices"; color: Theme.text-high; font-size: 20px; font-weight: 600; }
+                SectionTitle { text: "Devices"; }
                 LineEdit {
                     placeholder-text: "Search devices";
                     text: root.query;
@@ -536,7 +514,7 @@ export component DevicesPage inherits Rectangle {
                         width: devices.visible-width;
                         spacing: 6px;
                         alignment: start;
-                        Text { text: "Network devices"; color: Theme.text-low; font-size: 12px; }
+                        Hint { text: "Network devices"; }
                         // one block, so hidden devices leave no gaps
                         VerticalLayout {
                             for i in root.network-count: network-item := VerticalLayout {
@@ -563,7 +541,7 @@ export component DevicesPage inherits Rectangle {
                         if root.openrgb-state > 0 || root.openrgb-count > 0: HorizontalLayout {
                             spacing: 6px;
                             alignment: start;
-                            Text { text: "Through OpenRGB"; color: Theme.text-low; font-size: 12px; }
+                            Hint { text: "Through OpenRGB"; }
                             // connected: steady; waiting for its SDK server: pulsing; not running: dim
                             Rectangle {
                                 width: 8px;
@@ -573,12 +551,11 @@ export component DevicesPage inherits Rectangle {
                                 opacity: root.openrgb-state == 1 ? 0.5 + 0.5 * Math.sin(animation-tick() / 1ms * 0.2deg) : 1;
                             }
                         }
-                        if root.openrgb-state == 1: Text {
-                            text: "Start the SDK server in OpenRGB.";
-                            color: Theme.text-low;
-                            font-size: 12px;
-                            wrap: word-wrap;
-                        }
+                        if root.openrgb-state == 1: Hint {
+ text: "Start the SDK server in OpenRGB.";
+ 
+ wrap: word-wrap;
+ }
                         // one block, so hidden devices leave no gaps
                         VerticalLayout {
                             for i in root.openrgb-count: openrgb-item := VerticalLayout {
@@ -598,7 +575,7 @@ export component DevicesPage inherits Rectangle {
                         if root.lamps-count > 0: HorizontalLayout {
                             spacing: 6px;
                             alignment: start;
-                            Text { text: "Windows Dynamic Lighting"; color: Theme.text-low; font-size: 12px; }
+                            Hint { text: "Windows Dynamic Lighting"; }
                             // lit: steady; Windows keeps them from Shimmer RGB: pulsing; another app owns the devices: dim
                             Rectangle {
                                 width: 8px;
@@ -608,12 +585,11 @@ export component DevicesPage inherits Rectangle {
                                 opacity: root.lamps-state == 1 ? 0.5 + 0.5 * Math.sin(animation-tick() / 1ms * 0.2deg) : 1;
                             }
                         }
-                        if root.lamps-count > 0 && root.lamps-state == 1: Text {
-                            text: "Windows lights these through the app first under Background light control in Settings, Personalization, Dynamic Lighting.";
-                            color: Theme.text-low;
-                            font-size: 12px;
-                            wrap: word-wrap;
-                        }
+                        if root.lamps-count > 0 && root.lamps-state == 1: Hint {
+ text: "Windows lights these through the app first under Background light control in Settings, Personalization, Dynamic Lighting.";
+ 
+ wrap: word-wrap;
+ }
                         // one block, so hidden devices leave no gaps
                         VerticalLayout {
                             for i in root.lamps-count: lamps-item := VerticalLayout {
@@ -630,7 +606,7 @@ export component DevicesPage inherits Rectangle {
                                 }
                             }
                         }
-                        if root.usb-count > 0: Text { text: "USB devices"; color: Theme.text-low; font-size: 12px; }
+                        if root.usb-count > 0: Hint { text: "USB devices"; }
                         // one block, so hidden devices leave no gaps
                         VerticalLayout {
                             for i in root.usb-count: usb-item := VerticalLayout {
@@ -652,7 +628,7 @@ export component DevicesPage inherits Rectangle {
                                 }
                             }
                         }
-                        Text { text: "Other devices"; color: Theme.text-low; font-size: 12px; }
+                        Hint { text: "Other devices"; }
                         ListItem {
                             text: "Plugged in";
                             detail: !FoundState.scanned ? "Lighting devices on USB" : FoundState.total == 1 ? "1 device" : FoundState.total + " devices";
@@ -680,12 +656,11 @@ export component DevicesPage inherits Rectangle {
                     spacing: 12px;
                     VerticalLayout {
                         spacing: 4px;
-                        Text { text: root.header.name; color: Theme.text-high; font-size: 24px; font-weight: 600; overflow: elide; }
-                        Text {
-                            text: root.header.usb ? root.header.total + " LEDs set up · USB " + root.header.address + (root.owner == "" ? "" : " while Shimmer RGB drives the devices") : root.header.lamps ? root.header.total + " LEDs set up · Windows Dynamic Lighting" + (root.lamps-state == 2 ? "" : root.lamps-state == 1 ? ", waiting for Windows" : " while Shimmer RGB drives the devices") : root.header.openrgb ? root.header.total + " LEDs set up · through OpenRGB" + (root.openrgb-state == 2 ? "" : root.openrgb-state == 1 ? ", waiting for its SDK server" : " while it runs") : root.header.network ? (root.header.address == "" ? "Enter its address below" : root.header.total + " LEDs set up · WLED at " + root.header.address) : "";
-                            color: Theme.text-mid;
-                            font-size: 13px;
-                        }
+                        PageTitle { text: root.header.name; overflow: elide; }
+                        BodyText {
+ text: root.header.usb ? root.header.total + " LEDs set up · USB " + root.header.address + (root.owner == "" ? "" : " while Shimmer RGB drives the devices") : root.header.lamps ? root.header.total + " LEDs set up · Windows Dynamic Lighting" + (root.lamps-state == 2 ? "" : root.lamps-state == 1 ? ", waiting for Windows" : " while Shimmer RGB drives the devices") : root.header.openrgb ? root.header.total + " LEDs set up · through OpenRGB" + (root.openrgb-state == 2 ? "" : root.openrgb-state == 1 ? ", waiting for its SDK server" : " while it runs") : root.header.network ? (root.header.address == "" ? "Enter its address below" : root.header.total + " LEDs set up · WLED at " + root.header.address) : "";
+ 
+ }
                         // where its packets come from, as a colour and what it means
                         HorizontalLayout {
                             spacing: 8px;
@@ -699,28 +674,25 @@ export component DevicesPage inherits Rectangle {
                                     background: Theme.levels[root.header.level - 1];
                                 }
                             }
-                            Text {
-                                text: root.source-texts[root.header.source - 1] + (root.header.level > root.header.source ? " A failure case is known for this kind of device (below)." : "");
-                                color: Theme.text-mid;
-                                font-size: 12px;
-                                wrap: word-wrap;
-                            }
+                            Caption {
+ text: root.source-texts[root.header.source - 1] + (root.header.level > root.header.source ? " A failure case is known for this kind of device (below)." : "");
+ 
+ wrap: word-wrap;
+ }
                         }
-                        if root.header.untested: Text {
-                            text: "Needs testing: not yet confirmed on this device. Turn it on to try it" + (root.header.write ? "" : "; it gets colours only, nothing it stores") + ".";
-                            color: Theme.attention;
-                            font-size: 12px;
-                            wrap: word-wrap;
-                        }
+                        if root.header.untested: Caption {
+ text: "Needs testing: not yet confirmed on this device. Turn it on to try it" + (root.header.write ? "" : "; it gets colours only, nothing it stores") + ".";
+ color: Theme.attention;
+ wrap: word-wrap;
+ }
                         // Risky tier: the known case, and the switch that must be ticked before On
                         if root.header.risk != "": VerticalLayout {
                             spacing: 4px;
-                            Text {
-                                text: "Risk: " + root.header.risk;
-                                color: Theme.attention;
-                                font-size: 12px;
-                                wrap: word-wrap;
-                            }
+                            Caption {
+ text: "Risk: " + root.header.risk;
+ color: Theme.attention;
+ wrap: word-wrap;
+ }
                             HorizontalLayout {
                                 alignment: start;
                                 CheckBox {
@@ -731,13 +703,12 @@ export component DevicesPage inherits Rectangle {
                             }
                         }
                         // the current limit (docs/safety.md rule 9): 3 A a header, 2.4 A used
-                        if root.header.full-white-ma > 0: Text {
-                            property <string> amps: Math.round(root.header.full-white-ma / 100) / 10;
-                            text: root.header.full-white-ma > 2400 ? "Full white would draw about " + self.amps + " A; Shimmer RGB dims this header to stay under 2.4 A." : "Full white draws about " + self.amps + " A; Shimmer RGB keeps each header under 2.4 A.";
-                            color: root.header.full-white-ma > 2400 ? Theme.attention : Theme.text-low;
-                            font-size: 12px;
-                            wrap: word-wrap;
-                        }
+                        if root.header.full-white-ma > 0: Caption {
+ property <string> amps: Math.round(root.header.full-white-ma / 100) / 10;
+ text: root.header.full-white-ma > 2400 ? "Full white would draw about " + self.amps + " A; Shimmer RGB dims this header to stay under 2.4 A." : "Full white draws about " + self.amps + " A; Shimmer RGB keeps each header under 2.4 A.";
+ color: root.header.full-white-ma > 2400 ? Theme.attention : Theme.text-low;
+ wrap: word-wrap;
+ }
                     }
                     Rectangle { }
                     VerticalLayout {
@@ -792,14 +763,13 @@ export component DevicesPage inherits Rectangle {
                                 stroke-width: 1.5px;
                             }
                         }
-                        Text {
-                            text: "Did every LED light the right colour? Your report helps mark this device as tested for everyone.";
-                            color: Theme.text-high;
-                            font-size: 13px;
-                            wrap: word-wrap;
-                            vertical-alignment: center;
-                            horizontal-stretch: 1;
-                        }
+                        Emphasis {
+ text: "Did every LED light the right colour? Your report helps mark this device as tested for everyone.";
+ 
+ wrap: word-wrap;
+ vertical-alignment: center;
+ horizontal-stretch: 1;
+ }
                         VerticalLayout { alignment: center; Button { text: "Yes, it works"; primary: true; clicked => { root.report-ask = 0; } } }
                         VerticalLayout { alignment: center; Button { text: "Something is wrong"; clicked => { root.report-ask = 1; } } }
                         VerticalLayout {
@@ -819,7 +789,7 @@ export component DevicesPage inherits Rectangle {
                         padding: 16px;
                         spacing: 8px;
                         SectionTitle { text: "Model"; }
-                        Hint { text: "Several models share this device's ID. Pick the one plugged in so its LEDs sit where they are."; }
+                        Caption { wrap: word-wrap; text: "Several models share this device's ID. Pick the one plugged in so its LEDs sit where they are."; }
                         HorizontalLayout {
                             alignment: start;
                             ComboBox {
@@ -845,7 +815,7 @@ export component DevicesPage inherits Rectangle {
                                 toggled => { root.set-output-kept(root.number, 4, self.checked ? 1 : 0); }
                             }
                         }
-                        Hint { text: "The bar keeps these itself, also while Shimmer RGB is closed. Each is sent once when you change it."; }
+                        Caption { wrap: word-wrap; text: "The bar keeps these itself, also while Shimmer RGB is closed. Each is sent once when you change it."; }
                         KeptRow {
                             text: "Light up on battery";
                             checked: root.header.kept[0];
@@ -880,7 +850,7 @@ export component DevicesPage inherits Rectangle {
                         padding: 16px;
                         spacing: 8px;
                         SectionTitle { text: "Device memory"; }
-                        Hint { text: "Keeps the lighting on the device while Shimmer RGB is not running. Sent once when the device starts, never with each frame."; }
+                        Caption { wrap: word-wrap; text: "Keeps the lighting on the device while Shimmer RGB is not running. Sent once when the device starts, never with each frame."; }
                         HorizontalLayout {
                             alignment: start;
                             CheckBox {
@@ -899,12 +869,11 @@ export component DevicesPage inherits Rectangle {
                                 border-radius: 5px;
                                 background: root.header.save == 1 ? Theme.levels[0] : Theme.levels[4];
                             }
-                            Text {
-                                text: root.header.save == 1 ? "Known safe: an established lighting app sends this write each time it starts the device." : "Not known safe: no established lighting app is known to send this write safely.";
-                                color: root.header.save == 1 ? Theme.text-mid : Theme.attention;
-                                font-size: 12px;
-                                wrap: word-wrap;
-                            }
+                            Caption {
+ text: root.header.save == 1 ? "Known safe: an established lighting app sends this write each time it starts the device." : "Not known safe: no established lighting app is known to send this write safely.";
+ color: root.header.save == 1 ? Theme.text-mid : Theme.attention;
+ wrap: word-wrap;
+ }
                         }
                     }
                 }
@@ -917,17 +886,16 @@ export component DevicesPage inherits Rectangle {
                     VerticalLayout {
                         padding: 18px;
                         spacing: 8px;
-                        Text { text: "This device is experimental"; color: Theme.text-high; font-size: 15px; font-weight: 600; }
-                        Text {
-                            text: "No known source drives this exact device, so Shimmer RGB drives it like the closest match it knows.";
-                            color: Theme.text-mid;
-                            font-size: 13px;
-                            wrap: word-wrap;
-                        }
-                        Text { text: "What can happen"; color: Theme.text-high; font-size: 13px; font-weight: 600; }
-                        Text { text: "• It may not light, show wrong colours, or light the wrong LEDs.\n• It may stop answering until it is unplugged or the PC is shut down.\n• In rare cases a device needs its maker's software or support to work again."; color: Theme.text-mid; font-size: 13px; wrap: word-wrap; }
-                        Text { text: "What Shimmer RGB still does"; color: Theme.text-high; font-size: 13px; font-weight: 600; }
-                        Text { text: (root.header.write ? "• Sends colours and the memory write turned on below; no firmware or settings commands." : "• Sends colours only: nothing is saved to the device, no firmware or settings commands.") + "\n• Every packet passes the same safety check as every other device."; color: Theme.text-mid; font-size: 13px; wrap: word-wrap; }
+                        SectionTitle { text: "This device is experimental"; }
+                        BodyText {
+ text: "No known source drives this exact device, so Shimmer RGB drives it like the closest match it knows.";
+ 
+ wrap: word-wrap;
+ }
+                        ItemTitle { text: "What can happen"; }
+                        BodyText { text: "• It may not light, show wrong colours, or light the wrong LEDs.\n• It may stop answering until it is unplugged or the PC is shut down.\n• In rare cases a device needs its maker's software or support to work again."; wrap: word-wrap; }
+                        ItemTitle { text: "What Shimmer RGB still does"; }
+                        BodyText { text: (root.header.write ? "• Sends colours and the memory write turned on below; no firmware or settings commands." : "• Sends colours only: nothing is saved to the device, no firmware or settings commands.") + "\n• Every packet passes the same safety check as every other device."; wrap: word-wrap; }
                         HorizontalLayout {
                             alignment: start;
                             CheckBox {
@@ -936,7 +904,7 @@ export component DevicesPage inherits Rectangle {
                                 toggled => { root.set-output-accepted(root.number, self.checked); }
                             }
                         }
-                        Hint { text: "On stays off until the box is ticked."; }
+                        Caption { wrap: word-wrap; text: "On stays off until the box is ticked."; }
                     }
                 }
 
@@ -945,14 +913,14 @@ export component DevicesPage inherits Rectangle {
                         padding: 16px;
                         spacing: 8px;
                         SectionTitle { text: "What is plugged in"; }
-                        Hint { text: root.header.argb ? "In chain order, starting at the header. Fans on a splitter show the same colours: add them as one component with copies." : root.header.usb ? "In the device's own LED order (row by row on a keyboard); the device gives the count." : root.header.lamps ? "In the order of the device's lamps, placed where the device reports them; Windows gives their count." : root.header.openrgb ? "In OpenRGB's order of the zone's LEDs, whose count is set in OpenRGB. Parts that show the same colours can be one component with copies." : root.header.network ? "In chain order, starting at the WLED controller. Parts that show the same colours can be one component with copies." : "In chain order, starting at the header. Fans on a splitter show the same colours: add them as one component with copies."; }
+                        Caption { wrap: word-wrap; text: root.header.argb ? "In chain order, starting at the header. Fans on a splitter show the same colours: add them as one component with copies." : root.header.usb ? "In the device's own LED order (row by row on a keyboard); the device gives the count." : root.header.lamps ? "In the order of the device's lamps, placed where the device reports them; Windows gives their count." : root.header.openrgb ? "In OpenRGB's order of the zone's LEDs, whose count is set in OpenRGB. Parts that show the same colours can be one component with copies." : root.header.network ? "In chain order, starting at the WLED controller. Parts that show the same colours can be one component with copies." : "In chain order, starting at the header. Fans on a splitter show the same colours: add them as one component with copies."; }
                         HorizontalLayout {
                             spacing: 8px;
-                            Text { text: "Name"; min-width: 100px; horizontal-stretch: 1; color: Theme.text-low; font-size: 12px; }
-                            Text { text: "Type"; width: 96px; color: Theme.text-low; font-size: 12px; }
-                            Text { text: "LEDs"; width: 84px; color: Theme.text-low; font-size: 12px; }
-                            Text { text: "Copies"; width: 84px; color: Theme.text-low; font-size: 12px; }
-                            Text { text: "Range"; width: 72px; color: Theme.text-low; font-size: 12px; }
+                            Hint { text: "Name"; min-width: 100px; horizontal-stretch: 1; }
+                            Hint { text: "Type"; width: 96px; }
+                            Hint { text: "LEDs"; width: 84px; }
+                            Hint { text: "Copies"; width: 84px; }
+                            Hint { text: "Range"; width: 72px; }
                             Rectangle { width: 228px; }
                         }
                         for c[j] in root.header.components: HorizontalLayout {
@@ -984,13 +952,12 @@ export component DevicesPage inherits Rectangle {
                                 value: c.copies;
                                 edited(v) => { root.edit-component(root.number, j, c.name, c.kind, c.leds, v); }
                             }
-                            Text {
-                                text: c.first + " to " + (c.first + c.leds - 1) + (c.copies > 1 ? " (×" + c.copies + ")" : "");
-                                color: Theme.text-mid;
-                                font-size: 13px;
-                                vertical-alignment: center;
-                                width: 72px;
-                            }
+                            BodyText {
+ text: c.first + " to " + (c.first + c.leds - 1) + (c.copies > 1 ? " (×" + c.copies + ")" : "");
+ 
+ vertical-alignment: center;
+ width: 72px;
+ }
                             TimedButton {
                                 text: "Identify";
                                 running: c.identifying;
@@ -1015,17 +982,17 @@ export component DevicesPage inherits Rectangle {
                         padding: 16px;
                         spacing: 8px;
                         SectionTitle { text: "Network device"; }
-                        Hint { text: "A WLED device on your network. Shimmer RGB streams to it while it runs; WLED goes back to its own lighting 2 s after the stream stops."; }
+                        Caption { wrap: word-wrap; text: "A WLED device on your network. Shimmer RGB streams to it while it runs; WLED goes back to its own lighting 2 s after the stream stops."; }
                         HorizontalLayout {
                             spacing: 8px;
-                            Text { text: "Name"; width: 64px; color: Theme.text-mid; font-size: 13px; vertical-alignment: center; }
+                            BodyText { text: "Name"; width: 64px; vertical-alignment: center; }
                             name := LineEdit {
                                 min-width: 160px;
                                 horizontal-stretch: 1;
                                 text: root.header.name;
                                 accepted(t) => { root.edit-network(root.number, t, address.text); }
                             }
-                            Text { text: "Address"; width: 64px; color: Theme.text-mid; font-size: 13px; vertical-alignment: center; horizontal-alignment: right; }
+                            BodyText { text: "Address"; width: 64px; vertical-alignment: center; horizontal-alignment: right; }
                             address := LineEdit {
                                 min-width: 200px;
                                 horizontal-stretch: 1;
@@ -1042,7 +1009,7 @@ export component DevicesPage inherits Rectangle {
                                 }
                             }
                         }
-                        Hint { text: "Press Enter to keep a change. If it does not light, check WLED's Sync settings for realtime UDP on port 21324."; }
+                        Caption { wrap: word-wrap; text: "Press Enter to keep a change. If it does not light, check WLED's Sync settings for realtime UDP on port 21324."; }
                     }
                 }
 
@@ -1054,7 +1021,7 @@ export component DevicesPage inherits Rectangle {
                             padding: 16px;
                             spacing: 8px;
                             SectionTitle { text: "Find the LED count"; }
-                            Hint { text: "Lights the header from the chosen LED (white) to the end (red), blue between. Move it up until nothing lights: that is the LED count (counting from 0). The header goes back to its lighting 10 s after the last move."; }
+                            Caption { wrap: word-wrap; text: "Lights the header from the chosen LED (white) to the end (red), blue between. Move it up until nothing lights: that is the LED count (counting from 0). The header goes back to its lighting 10 s after the last move."; }
                             HorizontalLayout {
                                 spacing: 12px;
                                 Slider {
@@ -1070,7 +1037,7 @@ export component DevicesPage inherits Rectangle {
                                         }
                                     }
                                 }
-                                Text { text: "From LED " + root.from-led; color: Theme.text-high; font-size: 13px; width: 100px; vertical-alignment: center; }
+                                Emphasis { text: "From LED " + root.from-led; width: 100px; vertical-alignment: center; }
                                 TimedButton {
                                     text: "Light";
                                     running: root.testing;
@@ -1087,7 +1054,7 @@ export component DevicesPage inherits Rectangle {
                             padding: 16px;
                             spacing: 8px;
                             SectionTitle { text: "Map LED positions"; }
-                            Hint { text: "Lights one LED at a time to show where each sits. The header goes back to its lighting 10 s after the last click."; }
+                            Caption { wrap: word-wrap; text: "Lights one LED at a time to show where each sits. The header goes back to its lighting 10 s after the last click."; }
                             HorizontalLayout {
                                 spacing: 8px;
                                 alignment: start;
@@ -1096,7 +1063,7 @@ export component DevicesPage inherits Rectangle {
                                     enabled: root.header.on && root.one-led > 0;
                                     clicked => { root.one-led -= 1; root.light-one(root.number, root.one-led); root.tested(); }
                                 }
-                                Text { text: "LED " + root.one-led; color: Theme.text-high; font-size: 13px; width: 70px; horizontal-alignment: center; vertical-alignment: center; }
+                                Emphasis { text: "LED " + root.one-led; width: 70px; horizontal-alignment: center; vertical-alignment: center; }
                                 Button {
                                     text: "Next";
                                     enabled: root.header.on && root.one-led < root.finder-max;
@@ -1144,19 +1111,19 @@ export component DevicesPage inherits Rectangle {
                     VerticalLayout {
                         spacing: 4px;
                         horizontal-stretch: 1;
-                        Text { text: "Other devices"; color: Theme.text-high; font-size: 24px; font-weight: 600; }
-                        Hint { text: "Lighting devices plugged in by USB, from the list Windows keeps. Shimmer RGB sends them nothing."; }
+                        PageTitle { text: "Other devices"; }
+                        Caption { wrap: word-wrap; text: "Lighting devices plugged in by USB, from the list Windows keeps. Shimmer RGB sends them nothing."; }
                     }
                     VerticalLayout { alignment: center; Button { text: "Scan again"; clicked => { FoundState.detect(); } } }
                     VerticalLayout { alignment: center; Button { text: "Request a device"; clicked => { FoundState.request-device(); } } }
                     VerticalLayout { alignment: center; Button { text: "Export device report"; enabled: FoundState.scanned; clicked => { FoundState.export-report(); } } }
                 }
-                if FoundState.note != "": Hint { text: FoundState.note; }
+                if FoundState.note != "": Caption { wrap: word-wrap; text: FoundState.note; }
                 for group in FoundState.groups: VerticalLayout {
                     spacing: 8px;
                     padding-top: 8px;
                     SectionTitle { text: ["Controlled", "In the device list", "Windows Dynamic Lighting", "Not in the device list"][group.status]; }
-                    Hint {
+                    Caption { wrap: word-wrap;
                         text: [
                             "Shimmer RGB drives these.",
                             "Known devices that Shimmer RGB cannot drive yet. A device report helps add them.",
@@ -1166,7 +1133,7 @@ export component DevicesPage inherits Rectangle {
                     }
                     for f in group.devices: FoundRow { item: f; status: group.status; }
                 }
-                if FoundState.scanned && FoundState.total == 0: Hint { text: "No lighting devices found on USB."; }
+                if FoundState.scanned && FoundState.total == 0: Caption { wrap: word-wrap; text: "No lighting devices found on USB."; }
             }
         }
     }

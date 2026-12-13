@@ -6,6 +6,7 @@
 import { Button, ComboBox, ScrollView, Slider } from "../components/glass.slint";
 import { Theme } from "../theme/steel.slint";
 import { Card, HoldButton } from "../components/basics.slint";
+import { PageTitle, SectionTitle, ItemTitle, BodyText, Emphasis, Caption, Hint, Tiny } from "../components/classes.slint";
 
 export global InputsState {
     // the inputs running now, as bits: 1 audio, 2 screen, 4 a game, 8 key presses, 16 sensors
@@ -71,8 +72,8 @@ component Tile inherits Card {
         HorizontalLayout {
             spacing: 10px;
             Live { on: root.on; }
-            Text { text: root.title; color: Theme.text-high; font-size: 16px; font-weight: 600; vertical-alignment: center; horizontal-stretch: 1; }
-            Text { text: root.used; color: Theme.text-low; font-size: 12px; vertical-alignment: center; }
+            SectionTitle { text: root.title; vertical-alignment: center; horizontal-stretch: 1; }
+            Hint { text: root.used; vertical-alignment: center; }
         }
         @children
     }
@@ -83,7 +84,7 @@ component Meter inherits HorizontalLayout {
     in property <float> value;
     in property <bool> on;
     spacing: 12px;
-    Text { text: root.label; color: Theme.text-mid; font-size: 13px; width: 110px; vertical-alignment: center; }
+    BodyText { text: root.label; width: 110px; vertical-alignment: center; }
     VerticalLayout {
         alignment: center;
         horizontal-stretch: 1;
@@ -100,7 +101,7 @@ component Meter inherits HorizontalLayout {
             }
         }
     }
-    Text { text: root.on ? Math.round(root.value * 100) + " %" : "-"; color: Theme.text-high; font-size: 13px; width: 48px; horizontal-alignment: right; vertical-alignment: center; }
+    Emphasis { text: root.on ? Math.round(root.value * 100) + " %" : "-"; width: 48px; horizontal-alignment: right; vertical-alignment: center; }
 }
 
 component GameRow inherits Rectangle {
@@ -122,8 +123,8 @@ component GameRow inherits Rectangle {
         VerticalLayout {
             alignment: center;
             horizontal-stretch: 1;
-            Text { text: root.name; color: Theme.text-high; font-size: 13px; font-weight: 600; overflow: elide; }
-            Text { text: root.detail; color: Theme.text-mid; font-size: 12px; overflow: elide; }
+            ItemTitle { text: root.name; overflow: elide; }
+            Caption { text: root.detail; overflow: elide; }
         }
         if root.setup > 0: VerticalLayout {
             alignment: center;
@@ -149,8 +150,8 @@ export component InputsPage inherits Rectangle {
             padding-right: 28px;
             spacing: 14px;
             alignment: start;
-            Text { text: "Inputs"; color: Theme.text-high; font-size: 24px; font-weight: 600; }
-            Text { text: "What effects can react to. Each input runs only while an effect follows it; nothing leaves this PC."; color: Theme.text-mid; font-size: 13px; wrap: word-wrap; }
+            PageTitle { text: "Inputs"; }
+            BodyText { text: "What effects can react to. Each input runs only while an effect follows it; nothing leaves this PC."; wrap: word-wrap; }
             GridLayout {
                 spacing: 16px;
                 Tile {
@@ -179,12 +180,12 @@ export component InputsPage inherits Rectangle {
                                     animate height { duration: 100ms; }
                                 }
                             }
-                            Text { text: ["Level", "Bass", "Middle", "Treble"][i]; color: Theme.text-low; font-size: 11px; horizontal-alignment: center; }
+                            Tiny { text: ["Level", "Bass", "Middle", "Treble"][i]; color: Theme.text-low; horizontal-alignment: center; }
                         }
                     }
                     HorizontalLayout {
                         spacing: 12px;
-                        Text { text: "Sensitivity"; color: Theme.text-mid; font-size: 13px; vertical-alignment: center; }
+                        BodyText { text: "Sensitivity"; vertical-alignment: center; }
                         sense := Slider {
                             horizontal-stretch: 1;
                             minimum: 50;
@@ -197,7 +198,7 @@ export component InputsPage inherits Rectangle {
                                 InputsState.set-sensitivity(self.value);
                             }
                         }
-                        Text { text: Math.round(sense.value / 25) * 25 + " %"; color: Theme.text-high; font-size: 13px; width: 48px; horizontal-alignment: right; vertical-alignment: center; }
+                        Emphasis { text: Math.round(sense.value / 25) * 25 + " %"; width: 48px; horizontal-alignment: right; vertical-alignment: center; }
                     }
                     Rectangle { }
                 }
@@ -229,7 +230,7 @@ export component InputsPage inherits Rectangle {
                                 image-rendering: pixelated;
                             }
                         }
-                        Text { text: "A small grid of the screen, as the Screen effect sees it, while an effect follows it. Black bars are left out."; color: Theme.text-mid; font-size: 13px; wrap: word-wrap; horizontal-stretch: 1; }
+                        BodyText { text: "A small grid of the screen, as the Screen effect sees it, while an effect follows it. Black bars are left out."; wrap: word-wrap; horizontal-stretch: 1; }
                     }
                     Rectangle { }
                 }
@@ -241,7 +242,7 @@ export component InputsPage inherits Rectangle {
                     on: root.sensors-on;
                     Meter { label: "Processor"; value: InputsState.load; on: root.sensors-on; }
                     Meter { label: "Graphics card"; value: InputsState.graphics-load; on: root.sensors-on; }
-                    Text { text: "The same numbers Task Manager shows, read while an effect follows them. The graphics card is its busiest engine."; color: Theme.text-mid; font-size: 13px; wrap: word-wrap; }
+                    BodyText { text: "The same numbers Task Manager shows, read while an effect follows them. The graphics card is its busiest engine."; wrap: word-wrap; }
                     Rectangle { }
                 }
                 Tile {

@@ -5,6 +5,7 @@
 import { Button, CheckBox, LineEdit, ComboBox, Slider } from "../components/glass.slint";
 import { Theme } from "../theme/steel.slint";
 import { HoldButton, TimedButton } from "../components/basics.slint";
+import { PageTitle, ItemTitle, ItemText, BodyText, Caption, Hint, Tiny } from "../components/classes.slint";
 
 export struct PeriodView {
     name: string,
@@ -87,13 +88,12 @@ component Block inherits Rectangle {
         spacing: 5px;
         alignment: start;
         Rectangle { width: 8px; height: 8px; y: (parent.height - 8px) / 2; border-radius: 2px; background: root.p.colour; }
-        Text {
-            text: root.paused ? root.p.name + " · paused" : root.p.label;
-            color: root.p.lighting == 0 ? Theme.text-low : Theme.text-high;
-            font-size: 11px;
-            vertical-alignment: center;
-            overflow: elide;
-        }
+        Tiny {
+ text: root.paused ? root.p.name + " · paused" : root.p.label;
+ color: root.p.lighting == 0 ? Theme.text-low : Theme.text-high;
+ vertical-alignment: center;
+ overflow: elide;
+ }
     }
     TouchArea {
         mouse-cursor: move;
@@ -173,7 +173,7 @@ export component SchedulePage inherits Rectangle {
             alignment: start;
             HorizontalLayout {
                 spacing: 12px;
-                Text { text: "Schedule"; color: Theme.text-high; font-size: 24px; font-weight: 600; vertical-alignment: center; }
+                PageTitle { text: "Schedule"; vertical-alignment: center; }
                 on := CheckBox {
                     text: "On";
                     checked: ScheduleState.on;
@@ -195,8 +195,8 @@ export component SchedulePage inherits Rectangle {
                     VerticalLayout {
                         spacing: 2px;
                         horizontal-stretch: 1;
-                        Text { text: ScheduleState.held-title; color: Theme.text-high; font-size: 14px; font-weight: 600; }
-                        Text { text: ScheduleState.held-detail; color: Theme.text-mid; font-size: 13px; wrap: word-wrap; }
+                        ItemTitle { text: ScheduleState.held-title; }
+                        BodyText { text: ScheduleState.held-detail; wrap: word-wrap; }
                     }
                     Button { text: "Back to schedule"; primary: true; clicked => { ScheduleState.back(); } }
                 }
@@ -210,12 +210,11 @@ export component SchedulePage inherits Rectangle {
                     // each label centred on its hour mark
                     scale := Rectangle {
                         height: 14px;
-                        for h in 9: Text {
-                            x: scale.width * h / 8 - self.width / 2;
-                            text: h * 3 < 10 ? "0" + (h * 3) : h * 3;
-                            color: Theme.text-low;
-                            font-size: 11px;
-                        }
+                        for h in 9: Tiny {
+ x: scale.width * h / 8 - self.width / 2;
+ text: h * 3 < 10 ? "0" + (h * 3) : h * 3;
+ color: Theme.text-low;
+ }
                     }
                 }
                 for d in 7: HorizontalLayout {
@@ -273,7 +272,7 @@ export component SchedulePage inherits Rectangle {
                 }
                 HorizontalLayout {
                     padding-left: 48px;
-                    Text { text: "Click a period to edit it; drag it to move it, or its edges to change its times. Gaps show your own lighting."; color: Theme.text-low; font-size: 12px; }
+                    Hint { text: "Click a period to edit it; drag it to move it, or its edges to change its times. Gaps show your own lighting."; }
                 }
             }
 
@@ -292,8 +291,8 @@ export component SchedulePage inherits Rectangle {
                     VerticalLayout {
                         padding: 14px;
                         spacing: 6px;
-                        Text { text: card.title; color: Theme.text-high; font-size: 14px; font-weight: 600; }
-                        Text { text: card.body; color: Theme.text-mid; font-size: 12px; wrap: word-wrap; }
+                        ItemTitle { text: card.title; }
+                        Caption { text: card.body; wrap: word-wrap; }
                     }
                 }
                 Rectangle {
@@ -305,7 +304,7 @@ export component SchedulePage inherits Rectangle {
                     VerticalLayout {
                         padding: 14px;
                         spacing: 8px;
-                        Text { text: "When I change things by hand"; color: Theme.text-high; font-size: 14px; font-weight: 600; }
+                        ItemTitle { text: "When I change things by hand"; }
                         hold-box := ComboBox {
                             model: ["Hold until this period ends", "Hold until I go back"];
                             current-index: ScheduleState.hold-until-back ? 1 : 0;
@@ -325,12 +324,11 @@ export component SchedulePage inherits Rectangle {
                 visible: !root.editing;
                 padding: 18px;
                 alignment: start;
-                Text {
-                    text: "Click a period in the week to edit it, or add one.";
-                    color: Theme.text-mid;
-                    font-size: 13px;
-                    wrap: word-wrap;
-                }
+                BodyText {
+ text: "Click a period in the week to edit it, or add one.";
+ 
+ wrap: word-wrap;
+ }
             }
             VerticalLayout {
                 visible: root.editing;
@@ -343,7 +341,7 @@ export component SchedulePage inherits Rectangle {
                 }
                 VerticalLayout {
                     spacing: 6px;
-                    Text { text: "Days"; color: Theme.text-mid; font-size: 12px; }
+                    Caption { text: "Days"; }
                     HorizontalLayout {
                         spacing: 4px;
                         alignment: start;
@@ -359,7 +357,7 @@ export component SchedulePage inherits Rectangle {
                             accessible-checked: root.current.days[d];
                             accessible-label: root.day-names[d];
                             TouchArea { clicked => { ScheduleState.toggle-day(ScheduleState.selected, d); } }
-                            Text { text: name; color: root.current.days[d] ? Theme.text-high : Theme.text-mid; font-size: 12px; }
+                            Caption { text: name; color: root.current.days[d] ? Theme.text-high : Theme.text-mid; }
                         }
                     }
                 }
@@ -367,18 +365,18 @@ export component SchedulePage inherits Rectangle {
                     spacing: 10px;
                     VerticalLayout {
                         spacing: 6px;
-                        Text { text: "From"; color: Theme.text-mid; font-size: 12px; }
+                        Caption { text: "From"; }
                         from := LineEdit { width: 122px; text: root.current.from; accepted => { ScheduleState.set-times(ScheduleState.selected, from.text, to.text); } }
                     }
                     VerticalLayout {
                         spacing: 6px;
-                        Text { text: "To"; color: Theme.text-mid; font-size: 12px; }
+                        Caption { text: "To"; }
                         to := LineEdit { width: 122px; text: root.current.to; accepted => { ScheduleState.set-times(ScheduleState.selected, from.text, to.text); } }
                     }
                 }
                 VerticalLayout {
                     spacing: 6px;
-                    Text { text: "Lighting"; color: Theme.text-mid; font-size: 12px; }
+                    Caption { text: "Lighting"; }
                     lighting-box := ComboBox {
                         model: ScheduleState.lightings;
                         current-index: root.current.lighting;
@@ -388,8 +386,8 @@ export component SchedulePage inherits Rectangle {
                 VerticalLayout {
                     spacing: 6px;
                     HorizontalLayout {
-                        Text { text: "Brightness"; color: Theme.text-mid; font-size: 12px; horizontal-stretch: 1; }
-                        Text { text: Math.round(root.current.brightness) + "%"; color: Theme.text-high; font-size: 12px; }
+                        Caption { text: "Brightness"; horizontal-stretch: 1; }
+                        Caption { text: Math.round(root.current.brightness) + "%"; color: Theme.text-high; }
                     }
                     bright := Slider {
                         minimum: 0;
@@ -400,7 +398,7 @@ export component SchedulePage inherits Rectangle {
                 }
                 VerticalLayout {
                     spacing: 6px;
-                    Text { text: "Fade in"; color: Theme.text-mid; font-size: 12px; }
+                    Caption { text: "Fade in"; }
                     HorizontalLayout {
                         spacing: 8px;
                         fade-edit := LineEdit {
@@ -423,22 +421,20 @@ export component SchedulePage inherits Rectangle {
                 }
                 if root.current.overlaps != "": HorizontalLayout {
                     spacing: 8px;
-                    Text { text: "⚠"; color: Theme.attention; font-size: 14px; vertical-alignment: top; }
-                    Text {
-                        text: "Overlaps \"" + root.current.overlaps + "\". Where both are on, the one that started later shows.";
-                        color: Theme.attention;
-                        font-size: 12px;
-                        wrap: word-wrap;
-                        horizontal-stretch: 1;
-                    }
+                    ItemText { text: "⚠"; color: Theme.attention; vertical-alignment: top; }
+                    Caption {
+ text: "Overlaps \"" + root.current.overlaps + "\". Where both are on, the one that started later shows.";
+ color: Theme.attention;
+ wrap: word-wrap;
+ horizontal-stretch: 1;
+ }
                 }
                 Rectangle { }
-                Text {
-                    text: "24-hour times; press Enter to apply. An end before the start runs past midnight. A fade rises from dark as the period starts. Preview shows the period for 10 seconds.";
-                    color: Theme.text-low;
-                    font-size: 12px;
-                    wrap: word-wrap;
-                }
+                Hint {
+ text: "24-hour times; press Enter to apply. An end before the start runs past midnight. A fade rises from dark as the period starts. Preview shows the period for 10 seconds.";
+ 
+ wrap: word-wrap;
+ }
                 HorizontalLayout {
                     spacing: 8px;
                     TimedButton {

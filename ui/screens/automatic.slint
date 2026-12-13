@@ -7,6 +7,7 @@ import { Button, CheckBox, ComboBox, LineEdit, ScrollView, Slider } from "../com
 import { Theme } from "../theme/steel.slint";
 import { HoldButton, IconButton } from "../components/basics.slint";
 import { ScheduleState } from "schedule.slint";
+import { PageTitle, SectionTitle, ItemTitle, BodyText, Caption, Hint } from "../components/classes.slint";
 
 export struct RuleView {
     // "Rocket League in front", "No input for 10 minutes", "PC locked"
@@ -110,8 +111,8 @@ component RuleRow inherits Rectangle {
             alignment: center;
             spacing: 2px;
             horizontal-stretch: 1;
-            Text { text: root.rule.title; color: root.rule.on ? Theme.text-high : Theme.text-low; font-size: 13px; font-weight: 600; overflow: elide; }
-            Text { text: root.rule.detail; color: Theme.text-mid; font-size: 12px; overflow: elide; }
+            ItemTitle { text: root.rule.title; color: root.rule.on ? Theme.text-high : Theme.text-low; overflow: elide; }
+            Caption { text: root.rule.detail; overflow: elide; }
         }
         VerticalLayout {
             alignment: center;
@@ -147,7 +148,7 @@ export component AutomaticPage inherits Rectangle {
             spacing: 10px;
             HorizontalLayout {
                 spacing: 12px;
-                Text { text: "Automation"; color: Theme.text-high; font-size: 24px; font-weight: 600; vertical-alignment: center; }
+                PageTitle { text: "Automation"; vertical-alignment: center; }
                 CheckBox {
                     text: "On";
                     checked: !AutomaticState.paused;
@@ -162,12 +163,11 @@ export component AutomaticPage inherits Rectangle {
                     }
                 }
             }
-            Text {
-                text: "Lighting that changes by itself. The top rule that holds wins over the schedule; when it ends, what was showing comes back.";
-                color: Theme.text-mid;
-                font-size: 13px;
-                wrap: word-wrap;
-            }
+            BodyText {
+ text: "Lighting that changes by itself. The top rule that holds wins over the schedule; when it ends, what was showing comes back.";
+ 
+ wrap: word-wrap;
+ }
             ScrollView {
                 vertical-stretch: 1;
                 VerticalLayout {
@@ -178,12 +178,11 @@ export component AutomaticPage inherits Rectangle {
                         index: i;
                         last: i == AutomaticState.rules.length - 1;
                     }
-                    if AutomaticState.rules.length == 0: Text {
-                        text: "No rules yet. Add one to switch the lighting when a game is in front, when you step away, or when the PC is locked.";
-                        color: Theme.text-low;
-                        font-size: 13px;
-                        wrap: word-wrap;
-                    }
+                    if AutomaticState.rules.length == 0: Hint {
+ text: "No rules yet. Add one to switch the lighting when a game is in front, when you step away, or when the PC is locked.";
+ 
+ wrap: word-wrap;
+ }
                 }
             }
         }
@@ -197,7 +196,7 @@ export component AutomaticPage inherits Rectangle {
             if !root.editing: VerticalLayout {
                 padding: 18px;
                 alignment: start;
-                Text { text: "Select a rule to change it, or add one."; color: Theme.text-mid; font-size: 13px; wrap: word-wrap; }
+                BodyText { text: "Select a rule to change it, or add one."; wrap: word-wrap; }
             }
             if root.editing: VerticalLayout {
                 padding: 18px;
@@ -205,7 +204,7 @@ export component AutomaticPage inherits Rectangle {
                 alignment: start;
                 HorizontalLayout {
                     spacing: 12px;
-                    Text { text: "Rule " + (AutomaticState.selected + 1); color: Theme.text-high; font-size: 16px; font-weight: 600; vertical-alignment: center; horizontal-stretch: 1; }
+                    SectionTitle { text: "Rule " + (AutomaticState.selected + 1); vertical-alignment: center; horizontal-stretch: 1; }
                     HoldButton {
                         text: "Delete";
                         confirmed => {
@@ -216,7 +215,7 @@ export component AutomaticPage inherits Rectangle {
                 }
                 VerticalLayout {
                     spacing: 6px;
-                    Text { text: "When"; color: Theme.text-mid; font-size: 12px; }
+                    Caption { text: "When"; }
                     ComboBox {
                         model: ["An app is in front", "No mouse or keyboard input for", "The PC is locked"];
                         current-index: root.current.kind;
@@ -225,7 +224,7 @@ export component AutomaticPage inherits Rectangle {
                 }
                 if root.current.kind == 0: VerticalLayout {
                     spacing: 6px;
-                    Text { text: "App (those with a window open now, or Browse)"; color: Theme.text-mid; font-size: 12px; }
+                    Caption { text: "App (those with a window open now, or Browse)"; }
                     HorizontalLayout {
                         spacing: 8px;
                         ComboBox {
@@ -237,7 +236,7 @@ export component AutomaticPage inherits Rectangle {
                         }
                         Button { text: "Browse"; clicked => { AutomaticState.browse(AutomaticState.selected); } }
                     }
-                    Text { text: "Matched by its program file; the app itself is never read or touched."; color: Theme.text-low; font-size: 12px; wrap: word-wrap; }
+                    Hint { text: "Matched by its program file; the app itself is never read or touched."; wrap: word-wrap; }
                 }
                 if root.current.kind == 1: HorizontalLayout {
                     spacing: 8px;
@@ -250,11 +249,11 @@ export component AutomaticPage inherits Rectangle {
                             if !self.has-focus { AutomaticState.set-idle(AutomaticState.selected, self.text); }
                         }
                     }
-                    Text { text: "minutes (Windows' own count; keys are never read)"; color: Theme.text-mid; font-size: 12px; vertical-alignment: center; wrap: word-wrap; horizontal-stretch: 1; }
+                    Caption { text: "minutes (Windows' own count; keys are never read)"; vertical-alignment: center; wrap: word-wrap; horizontal-stretch: 1; }
                 }
                 VerticalLayout {
                     spacing: 6px;
-                    Text { text: "Then show"; color: Theme.text-mid; font-size: 12px; }
+                    Caption { text: "Then show"; }
                     ComboBox {
                         model: ScheduleState.lightings;
                         current-index: root.current.lighting;
@@ -264,8 +263,8 @@ export component AutomaticPage inherits Rectangle {
                 VerticalLayout {
                     spacing: 6px;
                     HorizontalLayout {
-                        Text { text: "Brightness"; color: Theme.text-mid; font-size: 12px; horizontal-stretch: 1; }
-                        Text { text: Math.round(root.current.brightness) + "%"; color: Theme.text-high; font-size: 12px; }
+                        Caption { text: "Brightness"; horizontal-stretch: 1; }
+                        Caption { text: Math.round(root.current.brightness) + "%"; color: Theme.text-high; }
                     }
                     Slider {
                         minimum: 0;
@@ -276,7 +275,7 @@ export component AutomaticPage inherits Rectangle {
                 }
                 VerticalLayout {
                     spacing: 6px;
-                    Text { text: "Fade in"; color: Theme.text-mid; font-size: 12px; }
+                    Caption { text: "Fade in"; }
                     HorizontalLayout {
                         spacing: 8px;
                         alignment: start;
@@ -299,12 +298,11 @@ export component AutomaticPage inherits Rectangle {
                         }
                     }
                 }
-                Text {
-                    text: "When it ends, the schedule or your own lighting comes back. A change by hand holds everything until Back to schedule.";
-                    color: Theme.text-low;
-                    font-size: 12px;
-                    wrap: word-wrap;
-                }
+                Hint {
+ text: "When it ends, the schedule or your own lighting comes back. A change by hand holds everything until Back to schedule.";
+ 
+ wrap: word-wrap;
+ }
             }
         }
     }

@@ -7,6 +7,7 @@ import { Theme } from "../theme/steel.slint";
 import { ListItem, Card, Units, Performance, TimedButton, Tips } from "../components/basics.slint";
 import { HomeState, Stat } from "home.slint";
 import { DiagnosticsSection } from "diagnostics.slint";
+import { Floating, Scrim, PageTitle, SectionTitle, ItemTitle, BodyText } from "../components/classes.slint";
 
 // Settings, RAM lighting: PawnIO, the signed driver it needs. 0 nothing to show (installed, or RAM
 // lighting not asked for), 1 missing when RAM lighting was turned on, 2 installing, 3 the install
@@ -67,13 +68,12 @@ component KeyField inherits Rectangle {
     HorizontalLayout {
         padding-left: 12px;
         padding-right: 12px;
-        Text {
-            text: root.waiting ? "Press the keys" : root.keys == "" ? "None" : root.keys;
-            color: root.waiting ? Theme.accent-text : root.keys == "" ? Theme.text-low : Theme.text-high;
-            font-size: 13px;
-            vertical-alignment: center;
-            font-family: root.keys != "" && !root.waiting ? "Cascadia Mono" : "";
-        }
+        BodyText {
+ text: root.waiting ? "Press the keys" : root.keys == "" ? "None" : root.keys;
+ color: root.waiting ? Theme.accent-text : root.keys == "" ? Theme.text-low : Theme.text-high;
+ vertical-alignment: center;
+ font-family: root.keys != "" && !root.waiting ? "Cascadia Mono" : "";
+ }
     }
 }
 
@@ -110,8 +110,8 @@ component SettingRow inherits HorizontalLayout {
         alignment: center;
         spacing: 3px;
         horizontal-stretch: 1;
-        Text { text: root.name; color: Theme.text-high; font-size: 14px; font-weight: 600; }
-        if root.detail != "": Text { text: root.detail; color: Theme.text-mid; font-size: 13px; wrap: word-wrap; }
+        ItemTitle { text: root.name; }
+        if root.detail != "": BodyText { text: root.detail; wrap: word-wrap; }
     }
     // the controls, side by side and centred on the row's height, whatever their own heights
     VerticalLayout {
@@ -181,7 +181,7 @@ export component SettingsPage inherits Rectangle {
             VerticalLayout {
                 padding: 14px;
                 spacing: 4px;
-                Text { text: "Settings"; color: Theme.text-high; font-size: 20px; font-weight: 600; }
+                SectionTitle { text: "Settings"; }
                 ListItem { text: "Setup check"; detail: SetupState.count > 0 ? SetupState.count + " to look at" : "Is this PC set up"; mark: SetupState.count > 0 ? "M 8 2 L 14.5 13.5 L 1.5 13.5 Z M 8 6.5 L 8 9.5 M 8 11.5 L 8 11.6" : ""; mark-label: SetupState.count + " to look at"; active: root.section == 8; clicked => { root.section = 8; } }
                 ListItem { text: "General"; detail: "Start, look, RAM lighting"; active: root.section == 0; clicked => { root.section = 0; } }
                 ListItem { text: "Performance"; detail: "Frame rate, resources, frames"; active: root.section == 4; clicked => { root.section = 4; } }
@@ -206,8 +206,8 @@ export component SettingsPage inherits Rectangle {
             padding-right: 28px;
             spacing: 14px;
             alignment: start;
-            Text { text: "General"; color: Theme.text-high; font-size: 24px; font-weight: 600; }
-            Text { text: "How Shimmer RGB starts, looks and measures."; color: Theme.text-mid; font-size: 13px; }
+            PageTitle { text: "General"; }
+            BodyText { text: "How Shimmer RGB starts, looks and measures."; }
             Card {
                 VerticalLayout {
                     SettingRow {
@@ -249,12 +249,11 @@ export component SettingsPage inherits Rectangle {
                         padding-right: 18px;
                         padding-bottom: 14px;
                         spacing: 8px;
-                        Text {
-                            text: "G.Skill, TeamGroup, XPG and GeIL memory";
-                            color: root.ram-lighting ? Theme.text-high : Theme.text-low;
-                            font-size: 13px;
-                            vertical-alignment: center;
-                        }
+                        BodyText {
+ text: "G.Skill, TeamGroup, XPG and GeIL memory";
+ color: root.ram-lighting ? Theme.text-high : Theme.text-low;
+ vertical-alignment: center;
+ }
                         // the risk, in its tooltip
                         VerticalLayout {
                             alignment: center;
@@ -348,7 +347,7 @@ export component SettingsPage inherits Rectangle {
                 padding-right: 28px;
                 spacing: 14px;
                 alignment: start;
-                Text { text: "About"; color: Theme.text-high; font-size: 24px; font-weight: 600; }
+                PageTitle { text: "About"; }
                 Card {
                     VerticalLayout {
                         SettingRow { name: "Shimmer RGB"; detail: "A lightweight lighting controller for Windows."; }
@@ -383,19 +382,18 @@ export component SettingsPage inherits Rectangle {
                             padding-left: 18px;
                             padding-right: 18px;
                             spacing: 6px;
-                            Text { text: "Built-in limits"; color: Theme.text-high; font-size: 14px; font-weight: 600; }
+                            ItemTitle { text: "Built-in limits"; }
                             for l in [
                                 { n: "Reduce flashing", d: "no LED flashes more than 3 times a second, whatever an effect draws." },
                                 { n: "ARGB header current", d: "a header whose LEDs would draw more than 2.4 A is dimmed evenly." },
                                 { n: "Device memory", d: "temporary commands only; a device that can store its lighting has its own switch on the Devices page." },
                                 { n: "Quitting and sleep", d: "the lights go off while Shimmer RGB is not running." },
                                 { n: "Other RGB apps", d: "Shimmer RGB does not start beside another lighting app, and leaves the motherboard to Windows Dynamic Lighting while it uses it." },
-                            ]: Text {
-                                text: l.n + ": " + l.d;
-                                color: Theme.text-mid;
-                                font-size: 13px;
-                                wrap: word-wrap;
-                            }
+                            ]: BodyText {
+ text: l.n + ": " + l.d;
+ 
+ wrap: word-wrap;
+ }
                         }
                         Line { }
                         SettingRow { name: "Acknowledgements"; detail: "With thanks to the open-source lighting community, whose public research into devices made this app possible."; }
@@ -427,8 +425,8 @@ export component SettingsPage inherits Rectangle {
             padding-right: 28px;
             spacing: 14px;
             alignment: start;
-            Text { text: "Performance"; color: Theme.text-high; font-size: 24px; font-weight: 600; }
-            Text { text: "What the background program uses, measured every 10 seconds."; color: Theme.text-mid; font-size: 13px; }
+            PageTitle { text: "Performance"; }
+            BodyText { text: "What the background program uses, measured every 10 seconds."; }
             Card {
                 HorizontalLayout {
                     padding: 18px;
@@ -462,7 +460,7 @@ export component SettingsPage inherits Rectangle {
                                     Performance.set-frame-rate(self.value);
                                 }
                             }
-                            Text { text: Math.round(rate.value / 5) * 5 + " a second"; color: Theme.text-mid; font-size: 13px; vertical-alignment: center; horizontal-alignment: right; min-width: 80px; }
+                            BodyText { text: Math.round(rate.value / 5) * 5 + " a second"; vertical-alignment: center; horizontal-alignment: right; min-width: 80px; }
                         }
                     }
                     Line { }
@@ -512,8 +510,8 @@ export component SettingsPage inherits Rectangle {
             padding-right: 28px;
             spacing: 14px;
             alignment: start;
-            Text { text: "Shortcuts"; color: Theme.text-high; font-size: 24px; font-weight: 600; }
-            Text { text: "These keys work in every app while Shimmer RGB runs. Click a field and press Ctrl, Alt or Win with a key, or an F key alone. Escape keeps the old keys; Backspace removes them."; color: Theme.text-mid; font-size: 13px; wrap: word-wrap; }
+            PageTitle { text: "Shortcuts"; }
+            BodyText { text: "These keys work in every app while Shimmer RGB runs. Click a field and press Ctrl, Alt or Win with a key, or an F key alone. Escape keeps the old keys; Backspace removes them."; wrap: word-wrap; }
             Card {
                 VerticalLayout {
                     SettingRow { name: "Lights off and on"; detail: "Brightness to 0, and back to where it was."; KeyField { action: 0; } }
@@ -527,8 +525,8 @@ export component SettingsPage inherits Rectangle {
                     SettingRow { name: "Back to schedule"; detail: "Ends a change by hand, so the schedule's period shows again."; KeyField { action: 4; } }
                 }
             }
-            if Shortcuts.note != "": Text { text: Shortcuts.note; color: Theme.attention; font-size: 13px; wrap: word-wrap; }
-            Text { text: "Scripts and stream decks can do the same with shimmerctl.exe in the Shimmer RGB folder, for example \"shimmerctl scene Evening\" or \"shimmerctl brightness 40\". Run it alone to see every command."; color: Theme.text-mid; font-size: 13px; wrap: word-wrap; }
+            if Shortcuts.note != "": BodyText { text: Shortcuts.note; color: Theme.attention; wrap: word-wrap; }
+            BodyText { text: "Scripts and stream decks can do the same with shimmerctl.exe in the Shimmer RGB folder, for example \"shimmerctl scene Evening\" or \"shimmerctl brightness 40\". Run it alone to see every command."; wrap: word-wrap; }
         }
 
         // ── Updates ──────────────────────────────────────────────
@@ -541,7 +539,7 @@ export component SettingsPage inherits Rectangle {
             padding-right: 28px;
             spacing: 14px;
             alignment: start;
-            Text { text: "Updates"; color: Theme.text-high; font-size: 24px; font-weight: 600; }
+            PageTitle { text: "Updates"; }
             Card {
                 VerticalLayout {
                     SettingRow { name: "This version"; Value { text: root.version; } }
@@ -609,22 +607,12 @@ export component SettingsPage inherits Rectangle {
     }
 
     // ── RAM lighting sheet ───────────────────────────────────────
-    if root.ram-sheet: Rectangle {
-        background: #000000A8;
-        // the page under it takes no clicks while it is open
-        TouchArea { }
-        sheet := Rectangle {
+    if root.ram-sheet: Scrim {
+        sheet := Floating {
             x: (parent.width - self.width) / 2;
             y: (parent.height - self.height) / 2;
             width: Math.min(parent.width - 48px, 680px);
             height: Math.min(parent.height - 48px, body.preferred-height + 2px);
-            background: Theme.menu;
-            border-color: Theme.edge;
-            border-width: 1px;
-            border-radius: Theme.card-radius;
-            drop-shadow-color: Theme.shadow;
-            drop-shadow-blur: 24px;
-            drop-shadow-offset-y: 8px;
             clip: true;
             sheet-scroll := ScrollView {
                 body := VerticalLayout {
@@ -636,8 +624,8 @@ export component SettingsPage inherits Rectangle {
                         padding-right: 18px;
                         padding-bottom: 14px;
                         spacing: 4px;
-                        Text { text: "RAM lighting"; color: Theme.text-high; font-size: 20px; font-weight: 600; }
-                        Text { text: "Memory lighting through PawnIO, a signed driver Shimmer RGB installs when you turn this on. Needs Start at login."; color: Theme.text-mid; font-size: 13px; wrap: word-wrap; }
+                        SectionTitle { text: "RAM lighting"; }
+                        BodyText { text: "Memory lighting through PawnIO, a signed driver Shimmer RGB installs when you turn this on. Needs Start at login."; wrap: word-wrap; }
                     }
         // PawnIO missing: what it is, and its installer to run
         if PawnState.state > 0: HorizontalLayout {
@@ -645,14 +633,13 @@ export component SettingsPage inherits Rectangle {
             padding-right: 18px;
             padding-bottom: 16px;
             spacing: 16px;
-            Text {
-                text: PawnState.state == 3 ? PawnState.note : PawnState.state == 2 ? "Installing PawnIO. Windows asks for permission first." : "RAM lighting needs PawnIO, a signed driver (pawnio.eu) that lets Shimmer RGB reach the memory bus. Shimmer RGB includes its installer; Windows asks for permission once, and RAM lighting turns on when it is done.";
-                color: PawnState.state == 3 ? Theme.attention : Theme.text-mid;
-                font-size: 13px;
-                wrap: word-wrap;
-                vertical-alignment: center;
-                horizontal-stretch: 1;
-            }
+            BodyText {
+ text: PawnState.state == 3 ? PawnState.note : PawnState.state == 2 ? "Installing PawnIO. Windows asks for permission first." : "RAM lighting needs PawnIO, a signed driver (pawnio.eu) that lets Shimmer RGB reach the memory bus. Shimmer RGB includes its installer; Windows asks for permission once, and RAM lighting turns on when it is done.";
+ color: PawnState.state == 3 ? Theme.attention : Theme.text-mid;
+ wrap: word-wrap;
+ vertical-alignment: center;
+ horizontal-stretch: 1;
+ }
             VerticalLayout {
                 alignment: center;
                 Button {
@@ -669,11 +656,11 @@ export component SettingsPage inherits Rectangle {
             padding-right: 18px;
             padding-bottom: 16px;
             spacing: 4px;
-            Text { text: "Keeping your memory safe"; color: Theme.text-high; font-size: 13px; font-weight: 600; }
+            ItemTitle { text: "Keeping your memory safe"; }
             // the protection as the board reports it: a tick when on, a cross when off
             HorizontalLayout {
                 spacing: 6px;
-                if root.spd-protection < 2: Text { text: "•"; color: Theme.text-mid; font-size: 13px; }
+                if root.spd-protection < 2: BodyText { text: "•"; }
                 if root.spd-protection >= 2: VerticalLayout {
                     padding-top: 2px;
                     alignment: start;
@@ -689,20 +676,18 @@ export component SettingsPage inherits Rectangle {
                         accessible-label: root.spd-protection == 3 ? "On" : "Off";
                     }
                 }
-                Text {
-                    horizontal-stretch: 1;
-                    text: "In the BIOS, keep SPD write protection on where the board has it (often \"SPD Write Disable\" set to Enabled or True). It stops any program from changing the data the memory needs to start. Shimmer RGB never writes that data, so it works with the protection on." + (root.spd-protection == 3 ? " Your board reports it on." : root.spd-protection == 2 ? " Your board reports it off." : root.spd-protection == 1 ? " This board's memory bus does not report it, so check it in the BIOS." : " Shimmer RGB reads it on Intel boards once RAM lighting is on.");
-                    color: root.spd-protection == 3 ? Theme.verified : root.spd-protection == 2 ? Theme.danger : Theme.text-mid;
-                    font-size: 13px;
-                    wrap: word-wrap;
-                }
+                BodyText {
+ horizontal-stretch: 1;
+ text: "In the BIOS, keep SPD write protection on where the board has it (often \"SPD Write Disable\" set to Enabled or True). It stops any program from changing the data the memory needs to start. Shimmer RGB never writes that data, so it works with the protection on." + (root.spd-protection == 3 ? " Your board reports it on." : root.spd-protection == 2 ? " Your board reports it off." : root.spd-protection == 1 ? " This board's memory bus does not report it, so check it in the BIOS." : " Shimmer RGB reads it on Intel boards once RAM lighting is on.");
+ color: root.spd-protection == 3 ? Theme.verified : root.spd-protection == 2 ? Theme.danger : Theme.text-mid;
+ wrap: word-wrap;
+ }
             }
-            Text {
-                text: "• If other software needed the protection off, turn it back on afterwards.\n• Most reported failures happened at wake from sleep or with another program on the memory bus. Shimmer RGB looks for modules once per start, never after sleep, waits 10 s after a wake and takes the shared bus lock for every transfer.\n• While RAM lighting is on, stop memory or SMBus scanning in hardware monitors (HWiNFO, AIDA64) and other RGB tools.";
-                color: Theme.text-mid;
-                font-size: 13px;
-                wrap: word-wrap;
-            }
+            BodyText {
+ text: "• If other software needed the protection off, turn it back on afterwards.\n• Most reported failures happened at wake from sleep or with another program on the memory bus. Shimmer RGB looks for modules once per start, never after sleep, waits 10 s after a wake and takes the shared bus lock for every transfer.\n• While RAM lighting is on, stop memory or SMBus scanning in hardware monitors (HWiNFO, AIDA64) and other RGB tools.";
+ 
+ wrap: word-wrap;
+ }
         }
                     Line { }
                     HorizontalLayout {

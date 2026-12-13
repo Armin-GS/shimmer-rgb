@@ -17,6 +17,7 @@ import { SetupState, CheckLine } from "screens/setup.slint";
 import { Button, ScrollView } from "components/glass.slint";
 import { Card, Units, Tips } from "components/basics.slint";
 import { ColourText } from "components/colours.slint";
+import { Floating, SectionTitle, ItemText, Emphasis, Caption } from "components/classes.slint";
 
 export { SetupState, CheckLine, Theme, Units, ColourText, Tips, Performance, Shortcuts, PawnState, FoundState, FoundView, FoundGroup, HeaderView, ComponentRow, EffectState, EffectList, LayoutState, LayoutItem, LayoutDot, ScheduleState, PeriodView, SceneState, SceneView, LayerView, HomeState, InputsState, AutomaticState, RuleView, DiagState, DiagRow, DiagSecond , UpdateState }
 
@@ -174,7 +175,7 @@ export component MainWindow inherits Window {
                     VerticalLayout {
                         padding: 12px;
                         spacing: 4px;
-                        Text { text: root.status; color: Theme.text-mid; font-size: 12px; overflow: elide; }
+                        Caption { text: root.status; overflow: elide; }
                         // the daemon's committed memory (docs/architecture.md, "Memory watchdog")
                         // a memory chip, the megabytes, and an up arrow while it rises
                         if root.memory != "" && Performance.show-resources: mem := HorizontalLayout {
@@ -195,8 +196,8 @@ export component MainWindow inherits Window {
                                     stroke-width: 1.2px;
                                 }
                             }
-                            Text { text: root.memory; color: mem.tone; font-size: 12px; overflow: elide; horizontal-stretch: 1; }
-                            if mem.rising: Text { text: "↑"; color: Theme.attention; font-size: 12px; }
+                            Caption { text: root.memory; color: mem.tone; overflow: elide; horizontal-stretch: 1; }
+                            if mem.rising: Caption { text: "↑"; color: Theme.attention; }
                         }
                     }
                 }
@@ -208,7 +209,7 @@ export component MainWindow inherits Window {
                 background: Theme.attention-fill;
                 border-color: Theme.attention;
                 border-width: 1px;
-                Text { text: root.problem; color: Theme.text-high; font-size: 13px; x: 14px; vertical-alignment: center; width: parent.width - 70px; overflow: elide; }
+                Emphasis { text: root.problem; x: 14px; vertical-alignment: center; width: parent.width - 70px; overflow: elide; }
                 IconButton {
                     x: parent.width - 42px;
                     y: 6px;
@@ -348,13 +349,12 @@ export component MainWindow inherits Window {
             note := VerticalLayout {
                 padding: 28px;
                 spacing: 14px;
-                Text { text: "Your lights keep running"; color: Theme.text-high; font-size: 20px; font-weight: 600; }
-                Text {
-                    text: "Closing the window leaves Shimmer RGB running in the notification area, so effects, scenes and the schedule go on. To stop it, right-click its icon there and pick Quit.";
-                    color: Theme.text-mid;
-                    font-size: 14px;
-                    wrap: word-wrap;
-                }
+                SectionTitle { text: "Your lights keep running"; }
+                ItemText {
+ text: "Closing the window leaves Shimmer RGB running in the notification area, so effects, scenes and the schedule go on. To stop it, right-click its icon there and pick Quit.";
+ color: Theme.text-mid;
+ wrap: word-wrap;
+ }
                 HorizontalLayout {
                     alignment: end;
                     Button { text: "Close the window"; primary: true; clicked => { root.close-window(); } }
@@ -365,20 +365,14 @@ export component MainWindow inherits Window {
 
     // the tooltip of the control under the mouse, over everything and inside the window; it
     // takes no clicks
-    Rectangle {
+    Floating {
+        radius: 10px;
         property <bool> below: Tips.bottom + 6px + self.height <= root.height;
         x: Math.clamp(Tips.x - self.width / 2, 4px, root.width - self.width - 4px);
         y: self.below ? Tips.bottom + 6px : Tips.top - self.height - 6px;
         // one line up to 360 px, then wrapped
         width: Math.min(tip-text.preferred-width, 342px) + 18px;
         height: tip-text.preferred-height + 10px;
-        background: Theme.menu;
-        border-color: Theme.edge;
-        border-width: 1px;
-        border-radius: 10px;
-        drop-shadow-color: Theme.shadow;
-        drop-shadow-blur: 14px;
-        drop-shadow-offset-y: 4px;
         opacity: 0;
         states [
             shown when Tips.text != "": {
@@ -386,14 +380,13 @@ export component MainWindow inherits Window {
                 in { animate opacity { delay: 450ms; duration: 120ms; } }
             }
         ]
-        tip-text := Text {
-            x: 9px;
-            width: parent.width - 18px;
-            text: Tips.text;
-            color: Theme.text-high;
-            font-size: 12px;
-            wrap: word-wrap;
-            vertical-alignment: center;
-        }
+        tip-text := Caption {
+ x: 9px;
+ width: parent.width - 18px;
+ text: Tips.text;
+ color: Theme.text-high;
+ wrap: word-wrap;
+ vertical-alignment: center;
+ }
     }
 }

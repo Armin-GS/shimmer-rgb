@@ -5,6 +5,7 @@ import { Slider, Button, ScrollView, LineEdit, ComboBox, CheckBox } from "../com
 import { Theme } from "../theme/steel.slint";
 import { Chip, IconButton, Playing, TimedButton } from "../components/basics.slint";
 import { ColourChoice } from "../components/colours.slint";
+import { PageTitle, SectionTitle, BodyText, Emphasis, Caption, Hint } from "../components/classes.slint";
 
 // A tile of the Effects page. The order is the engine's (`shimmer_effects::Kind::ALL`); the settings
 // come from the engine (`ParamView`).
@@ -118,7 +119,7 @@ component Tile inherits Rectangle {
             height: 48px;
             padding: 8px;
             padding-left: 10px;
-            Text { text: root.tile.name; color: Theme.text-high; font-size: 13px; horizontal-stretch: 1; overflow: elide; vertical-alignment: center; }
+            Emphasis { text: root.tile.name; horizontal-stretch: 1; overflow: elide; vertical-alignment: center; }
             VerticalLayout { alignment: center; Playing { on: root.running; } }
         }
     }
@@ -130,8 +131,8 @@ export component Setting inherits VerticalLayout {
     spacing: 6px;
     vertical-stretch: 0;
     HorizontalLayout {
-        Text { text: root.label; color: Theme.text-high; font-size: 13px; horizontal-stretch: 1; }
-        Text { text: root.value; color: Theme.text-mid; font-size: 13px; font-family: "Cascadia Mono"; }
+        Emphasis { text: root.label; horizontal-stretch: 1; }
+        BodyText { text: root.value; font-family: "Cascadia Mono"; }
     }
     @children
 }
@@ -154,7 +155,7 @@ export component EventDemo inherits VerticalLayout {
         }
     }
     spacing: 6px;
-    Text { text: root.list.label; color: Theme.text-high; font-size: 13px; }
+    Emphasis { text: root.list.label; }
     HorizontalLayout {
         spacing: 8px;
         ComboBox {
@@ -211,7 +212,7 @@ export component EffectSettings inherits VerticalLayout {
         if p.kind == 1: HorizontalLayout {
             horizontal-stretch: 1;
             spacing: 10px;
-            Text { text: p.label; color: Theme.text-high; font-size: 13px; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+            Emphasis { text: p.label; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
             ColourChoice { colour: p.colour; pick(c) => { root.changed(p.index, 0, c); } }
         }
         if p.kind == 2: Setting {
@@ -287,7 +288,7 @@ export component EffectsPage inherits Rectangle {
                 padding: 20px;
                 spacing: 14px;
                 alignment: start;
-                Text { text: "Effects"; color: Theme.text-high; font-size: 24px; font-weight: 600; }
+                PageTitle { text: "Effects"; }
                 // search and chips (the approved sketch's top bar; My effects and Install from file come with user effects)
                 HorizontalLayout {
                     spacing: 6px;
@@ -330,17 +331,15 @@ export component EffectsPage inherits Rectangle {
                         }
                     }
                 }
-                if EffectState.shown.length == 0: Text {
-                    text: EffectState.category == 1 && EffectState.search == "" ? "No favourites yet: pick an effect and press its star." : "No effect matches.";
-                    color: Theme.text-mid;
-                    font-size: 13px;
-                }
-                Text {
-                    text: root.devices-found ? "Effects run on every device turned on, at the places set on the Layout page (components not placed there sit in one row per device)." : "No device is turned on, so effects have nothing to run on. Turn devices on on the Devices page.";
-                    color: root.devices-found ? Theme.text-low : Theme.attention;
-                    font-size: 13px;
-                    wrap: word-wrap;
-                }
+                if EffectState.shown.length == 0: BodyText {
+ text: EffectState.category == 1 && EffectState.search == "" ? "No favourites yet: pick an effect and press its star." : "No effect matches.";
+ 
+ }
+                BodyText {
+ text: root.devices-found ? "Effects run on every device turned on, at the places set on the Layout page (components not placed there sit in one row per device)." : "No device is turned on, so effects have nothing to run on. Turn devices on on the Devices page.";
+ color: root.devices-found ? Theme.text-low : Theme.attention;
+ wrap: word-wrap;
+ }
             }
         }
         Rectangle { width: 1px; background: Theme.well-edge; }
@@ -356,7 +355,7 @@ export component EffectsPage inherits Rectangle {
                     spacing: 4px;
                     HorizontalLayout {
                         spacing: 8px;
-                        Text { text: root.shown.name; color: Theme.text-high; font-size: 17px; font-weight: 600; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+                        SectionTitle { text: root.shown.name; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
                         // amber while a favourite
                         IconButton {
                             label: EffectState.favourites[EffectState.selected] ? "Remove from favourites" : "Add to favourites";
@@ -367,13 +366,12 @@ export component EffectsPage inherits Rectangle {
                     }
                     HorizontalLayout {
                         spacing: 6px;
-                        Text {
-                            text: EffectState.running == EffectState.selected ? "Built-in · running on the motherboard headers" : "Built-in · not running";
-                            color: Theme.text-mid;
-                            font-size: 12px;
-                            horizontal-stretch: 1;
-                            wrap: word-wrap;
-                        }
+                        Caption {
+ text: EffectState.running == EffectState.selected ? "Built-in · running on the motherboard headers" : "Built-in · not running";
+ 
+ horizontal-stretch: 1;
+ wrap: word-wrap;
+ }
                         // a game effect: green while the game's data arrives, a pulse while it
                         // runs without data (no match yet, or the game is not set up)
                         if root.shown.game: VerticalLayout {
@@ -408,12 +406,11 @@ export component EffectsPage inherits Rectangle {
                             text: root.shown.setup;
                             clicked => { EffectState.set-up(); }
                         }
-                if root.shown.hint != "": Text {
-                    text: root.shown.hint;
-                    color: Theme.text-low;
-                    font-size: 12px;
-                    wrap: word-wrap;
-                }
+                if root.shown.hint != "": Hint {
+ text: root.shown.hint;
+ 
+ wrap: word-wrap;
+ }
                     }
                 }
                 Button {

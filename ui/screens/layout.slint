@@ -8,6 +8,7 @@ import { Button, CheckBox, LineEdit, ComboBox, ScrollView } from "../components/
 import { Theme } from "../theme/steel.slint";
 import { Field, IconButton, Units, HoldButton, TimedButton, Playing, Chip } from "../components/basics.slint";
 import { EffectSettings, EffectState, EffectList, ParamView } from "effects.slint";
+import { Floating, SectionTitle, ItemText, BodyText, Emphasis, Caption, Hint, Tiny } from "../components/classes.slint";
 
 export struct LayoutDot {
     x: float,
@@ -291,12 +292,11 @@ component CanvasPanel inherits Rectangle {
         background: root.chosen ? #16243AE0 : #000000B0;
         border-width: 1px;
         border-color: #FFFFFF30;
-        tag := Text {
-            text: root.c.name + "  " + Math.round(root.c.w) + " × " + Math.round(root.c.h) + " mm";
-            color: Theme.text-high;
-            font-size: 12px;
-            vertical-alignment: center;
-        }
+        tag := Caption {
+ text: root.c.name + " " + Math.round(root.c.w) + " × " + Math.round(root.c.h) + " mm";
+ color: Theme.text-high;
+ vertical-alignment: center;
+ }
         TouchArea {
             mouse-cursor: move;
             pointer-event(e) => {
@@ -353,13 +353,12 @@ component CanvasPanel inherits Rectangle {
         border-width: 2px;
         border-color: Theme.accent-text;
         background: Theme.accent.with-alpha(0.12);
-        Text {
-            x: 10px;
-            y: parent.height - 24px;
-            text: Math.round(root.c.w + root.dr - root.dl) + " × " + Math.round(root.c.h + root.db - root.dt) + " mm";
-            color: Theme.text-high;
-            font-size: 12px;
-        }
+        Caption {
+ x: 10px;
+ y: parent.height - 24px;
+ text: Math.round(root.c.w + root.dr - root.dl) + " × " + Math.round(root.c.h + root.db - root.dt) + " mm";
+ color: Theme.text-high;
+ }
     }
 }
 
@@ -452,7 +451,7 @@ export component LayoutPage inherits FocusScope {
                 padding-left: 20px;
                 padding-right: 20px;
                 spacing: 10px;
-                Text { text: "Layout"; color: Theme.text-mid; font-size: 14px; vertical-alignment: center; }
+                ItemText { text: "Layout"; color: Theme.text-mid; vertical-alignment: center; }
                 if !root.renaming: ComboBox {
                     width: 160px;
                     model: LayoutState.layouts;
@@ -520,40 +519,31 @@ export component LayoutPage inherits FocusScope {
                     width: 320px;
                     height: list.preferred-height;
                     close-policy: close-on-click;
-                    Rectangle {
-                        border-radius: 12px;
-                        background: Theme.menu;
-                        border-width: 1px;
-                        border-color: Theme.edge;
-                        drop-shadow-color: Theme.shadow;
-                        drop-shadow-blur: 18px;
-                        drop-shadow-offset-y: 6px;
+                    Floating {
                     }
                     list := VerticalLayout {
                         padding: 4px;
                         HorizontalLayout {
                             padding-left: 10px;
-                            Text {
-                                text: "Put the layout back as it was";
-                                color: Theme.text-low;
-                                font-size: 12px;
-                                height: 28px;
-                                vertical-alignment: center;
-                            }
+                            Hint {
+ text: "Put the layout back as it was";
+ 
+ height: 28px;
+ vertical-alignment: center;
+ }
                         }
                         for name[i] in LayoutState.backups: Rectangle {
                             height: 30px;
                             border-radius: 8px;
                             background: backup-touch.has-hover ? Theme.glass-hover : transparent;
-                            Text {
-                                x: 10px;
-                                width: parent.width - 20px;
-                                text: name;
-                                color: Theme.text-high;
-                                font-size: 13px;
-                                vertical-alignment: center;
-                                overflow: elide;
-                            }
+                            Emphasis {
+ x: 10px;
+ width: parent.width - 20px;
+ text: name;
+ 
+ vertical-alignment: center;
+ overflow: elide;
+ }
                             backup-touch := TouchArea { clicked => { LayoutState.restore-backup(i); } }
                         }
                     }
@@ -585,15 +575,14 @@ export component LayoutPage inherits FocusScope {
                 property <length> mm: min((self.width - 32px) / LayoutState.world-w, (self.height - 84px) / LayoutState.world-h);
                 property <length> left: (self.width - LayoutState.world-w * self.mm) / 2 - LayoutState.world-x * self.mm;
                 property <length> top: 4px + (self.height - LayoutState.world-h * self.mm) / 2 - LayoutState.world-y * self.mm;
-                Text {
-                    x: 16px;
-                    y: 6px;
-                    width: parent.width - 32px;
-                    text: LayoutState.canvases.length > 1 ? "Drag a canvas by its name to move it, a side or corner of the chosen one to resize it, and a device onto another canvas to move it there." : "Drag the canvas by its name to move it; choose it to resize it by its sides and corners. Add a space for a second canvas with its own effect.";
-                    color: Theme.text-low;
-                    font-size: 12px;
-                    overflow: elide;
-                }
+                Hint {
+ x: 16px;
+ y: 6px;
+ width: parent.width - 32px;
+ text: LayoutState.canvases.length > 1 ? "Drag a canvas by its name to move it, a side or corner of the chosen one to resize it, and a device onto another canvas to move it there." : "Drag the canvas by its name to move it; choose it to resize it by its sides and corners. Add a space for a second canvas with its own effect.";
+ 
+ overflow: elide;
+ }
                 for c[i] in LayoutState.canvases: CanvasPanel {
                     x: area.left + c.x * area.mm;
                     y: area.top + c.y * area.mm;
@@ -699,15 +688,13 @@ export component LayoutPage inherits FocusScope {
                         background: #0C0F14C0;
                         border-width: 1px;
                         border-color: #FFFFFF1C;
-                        name-text := Text {
-                            text: item.name;
-                            color: Theme.text-high;
-                            width: parent.width - 14px;
-                            overflow: elide;
-                            horizontal-alignment: center;
-                            vertical-alignment: center;
-                            font-size: 11px;
-                        }
+                        name-text := Tiny {
+ text: item.name;
+ width: parent.width - 14px;
+ overflow: elide;
+ horizontal-alignment: center;
+ vertical-alignment: center;
+ }
                     }
                     // ── Handles: turn (above), stretch width (right), stretch height (below) ──
                     if it.chosen: Handle {
@@ -768,7 +755,7 @@ export component LayoutPage inherits FocusScope {
                         padding-top: 14px;
                         padding-bottom: 14px;
                         spacing: 10px;
-                        Text { text: "Not placed yet, click to place:"; color: Theme.text-mid; font-size: 13px; vertical-alignment: center; horizontal-stretch: 0; }
+                        BodyText { text: "Not placed yet, click to place:"; vertical-alignment: center; horizontal-stretch: 0; }
                         // scrolls sideways when the buttons are wider than the page, the plain
                         // mouse wheel included
                         TouchArea {
@@ -812,7 +799,7 @@ export component LayoutPage inherits FocusScope {
                 spacing: 12px;
                 VerticalLayout {
                     spacing: 4px;
-                    Text { text: canvas-panel.main ? "Main canvas (Enter renames it)" : "Space (Enter renames it)"; color: Theme.text-low; font-size: 12px; }
+                    Hint { text: canvas-panel.main ? "Main canvas (Enter renames it)" : "Space (Enter renames it)"; }
                     LineEdit {
                         text: canvas-panel.sp.name;
                         accepted(t) => { LayoutState.rename-space(canvas-panel.sp.id, t); }
@@ -820,7 +807,7 @@ export component LayoutPage inherits FocusScope {
                 }
                 VerticalLayout {
                     spacing: 4px;
-                    Text { text: "Effect here"; color: Theme.text-mid; font-size: 12px; }
+                    Caption { text: "Effect here"; }
                     if !canvas-panel.main: ComboBox {
                         model: LayoutState.space-effects;
                         current-index: canvas-panel.sp.effect;
@@ -828,13 +815,12 @@ export component LayoutPage inherits FocusScope {
                     }
                     if canvas-panel.main: HorizontalLayout {
                         spacing: 8px;
-                        Text {
-                            text: root.effect-shown ? EffectList.tiles[EffectState.running].name + ", the effect running" : "The effect running; choose one on the Effects page.";
-                            color: Theme.text-high;
-                            font-size: 14px;
-                            wrap: word-wrap;
-                            horizontal-stretch: 1;
-                        }
+                        ItemText {
+ text: root.effect-shown ? EffectList.tiles[EffectState.running].name + ", the effect running" : "The effect running; choose one on the Effects page.";
+ 
+ wrap: word-wrap;
+ horizontal-stretch: 1;
+ }
                         if root.effect-shown: VerticalLayout { alignment: center; Playing { on: true; } }
                     }
                 }
@@ -864,31 +850,30 @@ export component LayoutPage inherits FocusScope {
                         }
                     }
                 }
-                if !canvas-panel.main && canvas-panel.sp.effect == 0: Text {
-                    text: "A canvas of its own: its effect fills it, whatever the others show. Drag devices onto it, or place them here from the tray below.";
-                    color: Theme.text-low;
-                    font-size: 12px;
-                    wrap: word-wrap;
-                }
+                if !canvas-panel.main && canvas-panel.sp.effect == 0: Hint {
+ text: "A canvas of its own: its effect fills it, whatever the others show. Drag devices onto it, or place them here from the tray below.";
+ 
+ wrap: word-wrap;
+ }
                 if !(canvas-panel.main && root.effect-shown) && !(!canvas-panel.main && canvas-panel.sp.effect > 0): Rectangle { vertical-stretch: 1; }
                 // its devices go to the main canvas
                 if !canvas-panel.main: HoldButton {
                     text: "Remove this space";
                     confirmed => { LayoutState.remove-space(canvas-panel.sp.id); }
                 }
-                Text { text: "Choose a device on a canvas to edit it; Esc comes back here."; color: Theme.text-low; font-size: 12px; wrap: word-wrap; }
+                Hint { text: "Choose a device on a canvas to edit it; Esc comes back here."; wrap: word-wrap; }
             }
             if root.current.placed: VerticalLayout {
                 padding: 18px;
                 spacing: 10px;
                 VerticalLayout {
                     spacing: 4px;
-                    Text { text: root.current.name; color: Theme.text-high; font-size: 17px; font-weight: 600; overflow: elide; }
-                    Text { text: root.current.detail; color: Theme.text-mid; font-size: 12px; wrap: word-wrap; }
+                    SectionTitle { text: root.current.name; overflow: elide; }
+                    Caption { text: root.current.detail; wrap: word-wrap; }
                 }
                 if LayoutState.canvases.length > 1: VerticalLayout {
                     spacing: 4px;
-                    Text { text: "Canvas"; color: Theme.text-mid; font-size: 12px; }
+                    Caption { text: "Canvas"; }
                     ComboBox {
                         model: LayoutState.canvas-names;
                         current-index: root.current.space;
@@ -900,7 +885,7 @@ export component LayoutPage inherits FocusScope {
                 }
                 VerticalLayout {
                     spacing: 4px;
-                    Text { text: "Shape"; color: Theme.text-mid; font-size: 12px; }
+                    Caption { text: "Shape"; }
                     ComboBox {
                         model: ["Ring (fan, pump)", "Line (strip)", "LED by LED"];
                         current-index: root.current.shape;
@@ -963,14 +948,13 @@ export component LayoutPage inherits FocusScope {
                         value: root.current.led-size;
                         accepted(v) => { LayoutState.set-led-size(root.current.header, root.current.index, v); }
                     }
-                    Text {
-                        text: "Each LED averages a circle this wide; 0 reads one point.";
-                        color: Theme.text-low;
-                        font-size: 12px;
-                        wrap: word-wrap;
-                        vertical-alignment: center;
-                        horizontal-stretch: 1;
-                    }
+                    Hint {
+ text: "Each LED averages a circle this wide; 0 reads one point.";
+ 
+ wrap: word-wrap;
+ vertical-alignment: center;
+ horizontal-stretch: 1;
+ }
                 }
                 Button {
                     text: "Edit LED positions";
@@ -1006,12 +990,11 @@ export component LayoutPage inherits FocusScope {
                     }
                 }
                 Rectangle { }
-                Text {
-                    text: "Drag to move, the handles to turn or stretch. LED 1 is the larger dot: Identify shows where it really is.";
-                    color: Theme.text-low;
-                    font-size: 12px;
-                    wrap: word-wrap;
-                }
+                Hint {
+ text: "Drag to move, the handles to turn or stretch. LED 1 is the larger dot: Identify shows where it really is.";
+ 
+ wrap: word-wrap;
+ }
             }
         }
     }

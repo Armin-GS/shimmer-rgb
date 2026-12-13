@@ -3,6 +3,7 @@
 import { Button, CheckBox } from "../components/glass.slint";
 import { Theme } from "../theme/steel.slint";
 import { Card, Playing } from "../components/basics.slint";
+import { SectionTitle, ItemText, BodyText, Emphasis, Tiny } from "../components/classes.slint";
 
 // A round mark: a tick when `ok`, an empty ring when not.
 component Mark inherits Rectangle {
@@ -38,7 +39,7 @@ component Check inherits HorizontalLayout {
         if !root.busy: Mark { ok: root.ok; }
         if root.busy: Playing { on: true; }
     }
-    Text { text: root.text; color: Theme.text-high; font-size: 14px; vertical-alignment: center; }
+    ItemText { text: root.text; vertical-alignment: center; }
 }
 
 // A choice of what the lights show first.
@@ -60,7 +61,7 @@ component Start inherits Rectangle {
         padding: 12px;
         spacing: 10px;
         Rectangle { height: 44px; border-radius: Theme.radius; background: root.look; border-width: 1px; border-color: Theme.well-edge; }
-        Text { text: root.text; color: Theme.text-high; font-size: 13px; horizontal-alignment: center; }
+        Emphasis { text: root.text; horizontal-alignment: center; }
     }
 }
 
@@ -104,77 +105,70 @@ export component FirstRun inherits Rectangle {
                             width: (600px - 64px - 18px) / 4;
                             spacing: 6px;
                             Rectangle { height: 4px; border-radius: 2px; background: i <= root.step ? Theme.accent-text : Theme.glass; }
-                            Text { text: name; color: i == root.step ? Theme.text-high : Theme.text-low; font-size: 11px; }
+                            Tiny { text: name; color: i == root.step ? Theme.text-high : Theme.text-low; }
                         }
                     }
 
                     if root.step == 0: VerticalLayout {
                         spacing: 14px;
-                        Text { text: "Before you start"; color: Theme.text-high; font-size: 22px; font-weight: 600; }
-                        Text {
-                            text: "Shimmer RGB talks directly to the lighting controllers in your PC. It only sends lighting commands that are known to be safe, keeps effects out of device memory, and never touches fans, pumps, voltages or firmware.";
-                            color: Theme.text-mid;
-                            font-size: 14px;
-                            wrap: word-wrap;
-                        }
-                        Text {
-                            text: "Controlling lighting outside the maker's own app still carries a small risk. Shimmer RGB is free software, offered as is, without any warranty.";
-                            color: Theme.text-mid;
-                            font-size: 14px;
-                            wrap: word-wrap;
-                        }
+                        SectionTitle { text: "Before you start"; }
+                        ItemText {
+ text: "Shimmer RGB talks directly to the lighting controllers in your PC. It only sends lighting commands that are known to be safe, keeps effects out of device memory, and never touches fans, pumps, voltages or firmware.";
+ color: Theme.text-mid;
+ wrap: word-wrap;
+ }
+                        ItemText {
+ text: "Controlling lighting outside the maker's own app still carries a small risk. Shimmer RGB is free software, offered as is, without any warranty.";
+ color: Theme.text-mid;
+ wrap: word-wrap;
+ }
                         CheckBox { text: "I understand"; checked <=> root.understood; }
                     }
 
                     if root.step == 1: VerticalLayout {
                         spacing: 14px;
-                        Text { text: "Other lighting apps"; color: Theme.text-high; font-size: 22px; font-weight: 600; }
-                        Text {
-                            text: "Two lighting apps sending to the same device make it flicker or freeze. Shimmer RGB only starts when no other lighting app is running.";
-                            color: Theme.text-mid;
-                            font-size: 14px;
-                            wrap: word-wrap;
-                        }
+                        SectionTitle { text: "Other lighting apps"; }
+                        ItemText {
+ text: "Two lighting apps sending to the same device make it flicker or freeze. Shimmer RGB only starts when no other lighting app is running.";
+ color: Theme.text-mid;
+ wrap: word-wrap;
+ }
                         Check { ok: root.conflict == ""; text: root.conflict == "" ? "No other lighting app is running" : root.conflict + " is running"; }
-                        if root.conflict != "": Text {
-                            text: "Quit " + root.conflict + " (also from its tray icon), then check again.";
-                            color: Theme.attention;
-                            font-size: 13px;
-                            wrap: word-wrap;
-                        }
+                        if root.conflict != "": BodyText {
+ text: "Quit " + root.conflict + " (also from its tray icon), then check again.";
+ color: Theme.attention;
+ wrap: word-wrap;
+ }
                     }
 
                     if root.step == 2: VerticalLayout {
                         spacing: 14px;
-                        Text { text: "Find devices"; color: Theme.text-high; font-size: 22px; font-weight: 600; }
-                        Text {
-                            text: "Shimmer RGB looks for the lighting controllers it supports and reads what they are. The scan changes nothing on them.";
-                            color: Theme.text-mid;
-                            font-size: 14px;
-                            wrap: word-wrap;
-                        }
+                        SectionTitle { text: "Find devices"; }
+                        ItemText {
+ text: "Shimmer RGB looks for the lighting controllers it supports and reads what they are. The scan changes nothing on them.";
+ color: Theme.text-mid;
+ wrap: word-wrap;
+ }
                         if root.scanning || root.scanned: VerticalLayout {
                             spacing: 6px;
                             Check { busy: !root.scanned; ok: root.usb-count > 0; text: root.usb-count == 1 ? "1 lighting output on USB" : root.usb-count + " lighting outputs on USB"; }
                         }
-                        if root.problem != "": Text { text: root.problem; color: Theme.attention; font-size: 13px; wrap: word-wrap; }
-                        if root.scanned && root.usb-count == 0: Text {
-                            text: "No supported device answered. You can still look around; devices are found again each time Shimmer RGB starts.";
-                            color: Theme.text-mid;
-                            font-size: 13px;
-                            wrap: word-wrap;
-                        }
+                        if root.problem != "": BodyText { text: root.problem; color: Theme.attention; wrap: word-wrap; }
+                        if root.scanned && root.usb-count == 0: BodyText {
+ text: "No supported device answered. You can still look around; devices are found again each time Shimmer RGB starts.";
+ 
+ wrap: word-wrap;
+ }
                     }
 
                     if root.step == 3: VerticalLayout {
                         spacing: 14px;
-                        Text { text: "First lighting"; color: Theme.text-high; font-size: 22px; font-weight: 600; }
-                        Text {
-                            text: "Pick what the lights show now. You can change it any time on the Effects page.";
-                            color: Theme.text-mid;
-                            font-size: 14px;
-                            wrap: word-wrap;
-                        }
+                        SectionTitle { text: "First lighting"; }
+                        ItemText {
+ text: "Pick what the lights show now. You can change it any time on the Effects page.";
+ color: Theme.text-mid;
+ wrap: word-wrap;
+ }
                         HorizontalLayout {
                             spacing: 12px;
                             alignment: start;
@@ -193,12 +187,11 @@ export component FirstRun inherits Rectangle {
                             Start { text: "Soft white"; look: #ffe8c8; active: root.choice == 2; clicked => { root.choice = 2; } }
                             Start { text: "Lights off"; look: #000000; active: root.choice == 3; clicked => { root.choice = 3; } }
                         }
-                        if root.usb-count > 0: Text {
-                            text: "Next, turn your devices on on the Devices page and say what is plugged into each ARGB header, so effects reach every LED.";
-                            color: Theme.text-mid;
-                            font-size: 13px;
-                            wrap: word-wrap;
-                        }
+                        if root.usb-count > 0: BodyText {
+ text: "Next, turn your devices on on the Devices page and say what is plugged into each ARGB header, so effects reach every LED.";
+ 
+ wrap: word-wrap;
+ }
                     }
 
                     HorizontalLayout {

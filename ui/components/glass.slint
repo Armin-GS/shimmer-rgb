@@ -4,6 +4,7 @@
 // its import.
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "../theme/steel.slint";
+import { Floating, BodyText, Emphasis } from "classes.slint";
 
 export { ScrollView }
 
@@ -32,7 +33,7 @@ component Key inherits Rectangle {
 }
 
 // A pressed-in well, for fields and slider tracks.
-component Well inherits Rectangle {
+component InputWell inherits Rectangle {
     background: Theme.well;
     border-width: 1px;
     border-color: Theme.well-edge;
@@ -70,14 +71,13 @@ export component Button inherits Rectangle {
         on: root.primary || root.checked;
         enabled: root.enabled;
     }
-    label := Text {
-        text: root.text;
-        color: !root.enabled ? Theme.text-low : root.primary || root.checked || touch.has-hover ? Theme.text-high : Theme.text-mid;
-        font-size: 13px;
-        horizontal-alignment: center;
-        vertical-alignment: center;
-        overflow: elide;
-    }
+    label := BodyText {
+ text: root.text;
+ color: !root.enabled ? Theme.text-low : root.primary || root.checked || touch.has-hover ? Theme.text-high : Theme.text-mid;
+ horizontal-alignment: center;
+ vertical-alignment: center;
+ overflow: elide;
+ }
     touch := TouchArea {
         enabled: root.enabled;
         clicked => {
@@ -152,12 +152,11 @@ export component CheckBox inherits Rectangle {
                 }
             }
         }
-        if root.text != "": Text {
-            text: root.text;
-            color: root.enabled ? Theme.text-high : Theme.text-low;
-            font-size: 13px;
-            vertical-alignment: center;
-        }
+        if root.text != "": BodyText {
+ text: root.text;
+ color: root.enabled ? Theme.text-high : Theme.text-low;
+ vertical-alignment: center;
+ }
     }
     touch := TouchArea {
         enabled: root.enabled;
@@ -237,12 +236,11 @@ export component Switch inherits Rectangle {
                 }
             }
         }
-        if root.text != "": Text {
-            text: root.text;
-            color: root.enabled ? Theme.text-high : Theme.text-low;
-            font-size: 13px;
-            vertical-alignment: center;
-        }
+        if root.text != "": BodyText {
+ text: root.text;
+ color: root.enabled ? Theme.text-high : Theme.text-low;
+ vertical-alignment: center;
+ }
     }
     touch := TouchArea {
         enabled: root.enabled;
@@ -301,7 +299,7 @@ export component Slider inherits Rectangle {
             root.changed(next);
         }
     }
-    Well {
+    InputWell {
         x: root.knob-size / 2;
         y: (root.height - self.height) / 2;
         width: root.width - root.knob-size;
@@ -406,7 +404,7 @@ export component LineEdit inherits Rectangle {
     accessible-value: root.text;
     accessible-placeholder-text: root.placeholder-text;
     accessible-enabled: root.enabled;
-    Well {
+    InputWell {
         width: 100%;
         height: 100%;
         border-radius: 10px;
@@ -480,7 +478,7 @@ export component SpinBox inherits Rectangle {
     accessible-action-increment => { root.set(root.value + root.step-size); }
     accessible-action-decrement => { root.set(root.value - root.step-size); }
     changed value => { if !input.has-focus { input.text = root.value; } }
-    Well {
+    InputWell {
         width: 100%;
         height: 100%;
         border-radius: 10px;
@@ -575,14 +573,13 @@ export component ComboBox inherits Rectangle {
         padding-left: 12px;
         padding-right: 10px;
         spacing: 8px;
-        value := Text {
-            text: root.current-value;
-            color: root.enabled ? Theme.text-high : Theme.text-low;
-            font-size: 13px;
-            vertical-alignment: center;
-            overflow: elide;
-            horizontal-stretch: 1;
-        }
+        value := BodyText {
+ text: root.current-value;
+ color: root.enabled ? Theme.text-high : Theme.text-low;
+ vertical-alignment: center;
+ overflow: elide;
+ horizontal-stretch: 1;
+ }
         Path {
             width: 12px;
             height: 12px;
@@ -631,14 +628,7 @@ export component ComboBox inherits Rectangle {
         width: root.width;
         height: root.rows * root.item-height + 8px;
         close-policy: close-on-click;
-        Rectangle {
-            border-radius: 12px;
-            background: Theme.menu;
-            border-width: 1px;
-            border-color: Theme.edge;
-            drop-shadow-color: Theme.shadow;
-            drop-shadow-blur: 18px;
-            drop-shadow-offset-y: 6px;
+        Floating {
         }
         ScrollView {
             x: 4px;
@@ -653,15 +643,14 @@ export component ComboBox inherits Rectangle {
                 width: parent.width;
                 border-radius: 8px;
                 background: i == root.current-index ? Theme.glass-on : item-touch.has-hover ? Theme.glass-hover : transparent;
-                Text {
-                    x: 10px;
-                    width: parent.width - 20px;
-                    text: item;
-                    color: Theme.text-high;
-                    font-size: 13px;
-                    vertical-alignment: center;
-                    overflow: elide;
-                }
+                Emphasis {
+ x: 10px;
+ width: parent.width - 20px;
+ text: item;
+ 
+ vertical-alignment: center;
+ overflow: elide;
+ }
                 item-touch := TouchArea {
                     clicked => { root.pick(i); }
                 }
