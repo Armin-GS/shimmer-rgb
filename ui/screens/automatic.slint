@@ -1,4 +1,4 @@
-// Automatic page: rules that switch the lighting by themselves (an app in front, minutes without
+// Automation page: rules that switch the lighting by themselves (an app in front, minutes without
 // input, the PC locked), as rows of one height; the top rule that holds wins over the schedule.
 // The selected rule is edited on the right. The background program runs the rules, so they work
 // with the window closed.
@@ -147,7 +147,7 @@ export component AutomaticPage inherits Rectangle {
             spacing: 10px;
             HorizontalLayout {
                 spacing: 12px;
-                Text { text: "Automatic"; color: Theme.text-high; font-size: 24px; font-weight: 600; vertical-alignment: center; }
+                Text { text: "Automation"; color: Theme.text-high; font-size: 24px; font-weight: 600; vertical-alignment: center; }
                 CheckBox {
                     text: "On";
                     checked: !AutomaticState.paused;

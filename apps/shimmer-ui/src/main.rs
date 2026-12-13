@@ -762,7 +762,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     let a = api.clone();
     schedule.on_back(move || a.send(Command::BackToSchedule));
 
-    // Automatic page: the rules live in the schedule and are sent with it
+    // Automation page: the rules live in the schedule and are sent with it
     let auto = ui.global::<AutomaticState>();
     fn rule(s: &mut Schedule, i: i32) -> Option<&mut Rule> {
         s.rule.get_mut(i.max(0) as usize)

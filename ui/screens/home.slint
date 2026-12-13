@@ -129,7 +129,7 @@ export component HomePage inherits Rectangle {
     in property <bool> devices-found;
     // every device, in the Devices list's order
     in property <[HeaderView]> headers;
-    // the quick switches: the schedule's and the Automatic page's own, and Settings' display one
+    // the quick switches: the schedule's and the Automation page's own, and Settings' display one
     in property <bool> schedule-on;
     in property <bool> rules-paused;
     in property <bool> off-with-display;
@@ -291,8 +291,8 @@ export component HomePage inherits Rectangle {
                         toggled(on) => { root.set-schedule-on(on); }
                     }
                     Quick {
-                        text: "Automatic rules";
-                        detail: "Rules on the Automatic page";
+                        text: "Automation";
+                        detail: "Rules on the Automation page";
                         checked: !root.rules-paused;
                         toggled(on) => { root.set-rules-paused(!on); }
                     }

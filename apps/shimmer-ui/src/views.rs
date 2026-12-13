@@ -770,7 +770,7 @@ fn when_text(when: &When) -> String {
     }
 }
 
-/// Fills the Automatic page: the rules, which one holds (`rule`), and the apps to pick from,
+/// Fills the Automation page: the rules, which one holds (`rule`), and the apps to pick from,
 /// those with a window open now (`running`, kept from the last time) plus each rule's own.
 pub fn show_rules(
     ui: &MainWindow,
