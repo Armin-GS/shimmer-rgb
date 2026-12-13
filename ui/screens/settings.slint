@@ -3,7 +3,7 @@
 import { Button, CheckBox, ComboBox, Slider } from "../components/glass.slint";
 import { AboutSlint } from "std-widgets.slint";
 import { Theme } from "../theme/steel.slint";
-import { ListItem, Card, Units, Performance } from "../components/basics.slint";
+import { ListItem, Card, Units, Performance, TimedButton } from "../components/basics.slint";
 import { HomeState, Stat } from "home.slint";
 import { DiagnosticsSection } from "diagnostics.slint";
 
@@ -84,6 +84,8 @@ export global UpdateState {
     // the last check's outcome, in words
     in property <string> status;
     in property <bool> checking;
+    // a check just found this is the newest version: the button says so for a few seconds
+    in-out property <bool> up-to-date;
     in property <bool> installing;
     in-out property <bool> daily: true;
     in-out property <bool> betas;
@@ -586,10 +588,18 @@ export component SettingsPage inherits Rectangle {
                     SettingRow {
                         name: "Newest version";
                         detail: UpdateState.status;
-                        Button {
+                        TimedButton {
                             text: UpdateState.checking ? "Checking…" : "Check now";
+                            note: "✓ Up to date";
+                            running: UpdateState.up-to-date;
+                            length: 4s;
                             enabled: !UpdateState.checking && !UpdateState.installing;
-                            clicked => { UpdateState.check(); }
+                            start => { UpdateState.check(); }
+                        }
+                        Timer {
+                            interval: 4s;
+                            running: UpdateState.up-to-date;
+                            triggered => { UpdateState.up-to-date = false; }
                         }
                     }
                     if UpdateState.available != "": Line { }

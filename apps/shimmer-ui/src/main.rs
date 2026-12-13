@@ -3011,6 +3011,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                             } else {
                                 format!("Version {v} is out.").into()
                             });
+                            u.set_up_to_date(v.is_empty());
                             u.set_available(v.into());
                             RELEASE.set(r);
                         }

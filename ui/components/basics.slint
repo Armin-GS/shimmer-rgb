@@ -376,31 +376,25 @@ export component Chip inherits Rectangle {
 // instead of the text, at the icon buttons' size.
 // The part of a pill (or a circle) left of `reach` from its left edge, so a button's fill keeps
 // to its round ends at every width. Sized to its parent.
-export component PillFill inherits Path {
+export component PillFill inherits Rectangle {
     in property <length> reach;
     in property <brush> colour;
-    // in pixels: width, height, end radius, the fill's right edge
-    property <float> w: self.width / 1px;
-    property <float> h: self.height / 1px;
-    property <float> r: Math.min(self.w, self.h) / 2;
-    property <float> f: Math.clamp(self.reach / 1px, 0, self.w);
-    // how far the outline is from the middle line at the fill's edge, inside a round end
-    property <float> left-gap: self.r - Math.min(self.f, self.r);
-    property <float> right-gap: Math.max(0, self.f - (self.w - self.r));
-    property <float> half: Math.sqrt(Math.max(0, self.r * self.r - (self.f <= self.r ? self.left-gap * self.left-gap : self.right-gap * self.right-gap)));
-    viewbox-width: self.w;
-    viewbox-height: self.h;
-    visible: self.f > 0.5;
-    fill: root.colour;
-    stroke-width: 0;
-    commands: self.f <= self.r
-        // inside the left end: the slice of the circle left of the edge
-        ? "M " + self.f + " " + (self.r - self.half) + " A " + self.r + " " + self.r + " 0 0 0 " + self.f + " " + (self.r + self.half) + " Z"
-        : self.f <= self.w - self.r
-        // the left end and a straight part
-        ? "M " + self.f + " 0 L " + self.r + " 0 A " + self.r + " " + self.r + " 0 0 0 " + self.r + " " + self.h + " L " + self.f + " " + self.h + " Z"
-        // into the right end
-        : "M " + self.r + " 0 L " + (self.w - self.r) + " 0 A " + self.r + " " + self.r + " 0 0 1 " + self.f + " " + (self.r - self.half) + " L " + self.f + " " + (self.r + self.half) + " A " + self.r + " " + self.r + " 0 0 1 " + (self.w - self.r) + " " + self.h + " L " + self.r + " " + self.h + " A " + self.r + " " + self.r + " 0 0 1 " + self.r + " 0 Z";
+    // the whole pill or circle, cut off at the fill's right edge: plain shapes, so the fill moves
+    // as smoothly on a wide button as on a small one
+    visible: self.reach > 0.5px;
+    cut := Rectangle {
+        x: 0;
+        width: Math.clamp(root.reach, 0, root.width);
+        height: root.height;
+        clip: true;
+        Rectangle {
+            x: 0;
+            width: root.width;
+            height: root.height;
+            border-radius: Math.min(root.width, root.height) / 2;
+            background: root.colour;
+        }
+    }
 }
 
 export component HoldButton inherits Rectangle {
@@ -475,7 +469,10 @@ export component HoldButton inherits Rectangle {
         y: (root.height - self.height) / 2;
         width: tip-text.preferred-width + 20px;
         height: 28px;
-        background: Theme.glass;
+        background: Theme.menu;
+        drop-shadow-color: Theme.shadow;
+        drop-shadow-blur: 10px;
+        drop-shadow-offset-y: 3px;
         border-color: Theme.danger;
         border-width: 1px;
         border-radius: Theme.radius;
@@ -518,6 +515,8 @@ export component TimedButton inherits Rectangle {
     in property <int> round;
     in property <bool> enabled: true;
     in property <bool> primary;
+    // what it says while running instead of Stop (then it takes no clicks until the time is up)
+    in property <string> note;
     callback start();
     callback stop();
     property <duration> started;
@@ -525,7 +524,7 @@ export component TimedButton inherits Rectangle {
     changed round => { self.started = animation-tick(); }
     // the clock is read only while running, so an idle button never asks for redraws
     property <float> left: root.running ? Math.max(0, 1 - (animation-tick() - root.started) / root.length) : 0;
-    min-width: max(label.preferred-width, stop-label.preferred-width + 18px) + 28px;
+    min-width: max(label.preferred-width, stop-label.preferred-width + 18px, note-label.preferred-width) + 28px;
     height: 32px;
     border-radius: 16px;
     border-width: root.running ? 1px : 0;
@@ -546,8 +545,16 @@ export component TimedButton inherits Rectangle {
         colour: Theme.accent.with-alpha(0.5);
     }
     touch := TouchArea {
-        enabled: root.enabled;
+        enabled: root.enabled && !(root.running && root.note != "");
         clicked => { if root.running { root.stop(); } else { root.start(); } }
+    }
+    note-label := Text {
+        visible: root.running && root.note != "";
+        text: root.note;
+        color: Theme.text-high;
+        font-size: 13px;
+        horizontal-alignment: center;
+        vertical-alignment: center;
     }
     label := Text {
         visible: !root.running;
@@ -558,7 +565,7 @@ export component TimedButton inherits Rectangle {
         vertical-alignment: center;
     }
     Rectangle {
-        visible: root.running;
+        visible: root.running && root.note == "";
         HorizontalLayout {
             alignment: center;
             spacing: 8px;
