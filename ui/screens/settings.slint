@@ -4,7 +4,7 @@ import { Button, CheckBox, ComboBox, Slider, ScrollView } from "../components/gl
 import { SetupPage, SetupState } from "setup.slint";
 import { AboutSlint } from "std-widgets.slint";
 import { Theme } from "../theme/steel.slint";
-import { ListItem, Card, Units, Performance, TimedButton } from "../components/basics.slint";
+import { ListItem, Card, Units, Performance, TimedButton, Tips } from "../components/basics.slint";
 import { HomeState, Stat } from "home.slint";
 import { DiagnosticsSection } from "diagnostics.slint";
 
@@ -168,6 +168,7 @@ export component SettingsPage inherits Rectangle {
     in-out property <int> section: 0;
     // the RAM lighting sheet: what it needs and how memory stays safe, before turning it on
     in-out property <bool> ram-sheet;
+    property <string> risk-text: "Risk: memory with these controllers has failed to boot, or lost its SPD data, after lighting software moved or probed it, mostly on DDR5 and after sleep. Shimmer RGB moves each module once per start of the background program, never after sleep. Takes effect at the next start. Turn RAM lighting on first.";
 
     HorizontalLayout {
         // ── Sections ─────────────────────────────────────────────
@@ -234,6 +235,47 @@ export component SettingsPage inherits Rectangle {
                                         self.checked = root.ram-lighting;
                                     }
                                 }
+                            }
+                        }
+                    }
+                    // Risky tier (docs/safety.md rule 13): detection itself moves these modules, so the
+                    // consent comes before the scan, for the whole family; a sub-item of RAM lighting
+                    HorizontalLayout {
+                        padding-left: 36px;
+                        padding-right: 18px;
+                        padding-bottom: 14px;
+                        spacing: 8px;
+                        Text {
+                            text: "G.Skill, TeamGroup, XPG and GeIL memory";
+                            color: root.ram-lighting ? Theme.text-high : Theme.text-low;
+                            font-size: 13px;
+                            vertical-alignment: center;
+                        }
+                        // the risk, in its tooltip
+                        VerticalLayout {
+                            alignment: center;
+                            risk := Rectangle {
+                                width: 18px;
+                                height: 18px;
+                                border-radius: 9px;
+                                border-width: 1px;
+                                border-color: Theme.attention;
+                                accessible-role: text;
+                                accessible-label: root.risk-text;
+                                Text { text: "i"; color: Theme.attention; font-size: 12px; font-weight: 600; horizontal-alignment: center; vertical-alignment: center; }
+                                TouchArea {
+                                    changed has-hover => { Tips.hover(self.has-hover, root.risk-text, risk.absolute-position, risk.width, risk.height); }
+                                }
+                            }
+                        }
+                        Rectangle { horizontal-stretch: 1; }
+                        VerticalLayout {
+                            alignment: center;
+                            CheckBox {
+                                text: "I understand the risk";
+                                enabled: root.ram-lighting;
+                                checked: root.ene-memory;
+                                toggled => { root.set-ene-memory(self.checked); self.checked = root.ene-memory; }
                             }
                         }
                     }
@@ -645,19 +687,6 @@ export component SettingsPage inherits Rectangle {
                 color: Theme.text-mid;
                 font-size: 13px;
                 wrap: word-wrap;
-            }
-        }
-        Line { }
-        // Risky tier (docs/safety.md rule 13): detection itself moves these modules, so the
-        // consent comes before the scan, for the whole family
-        SettingRow {
-            name: "G.Skill, TeamGroup, XPG and GeIL memory";
-            detail: "Risk: memory with these controllers has failed to boot, or lost its SPD data, after lighting software moved or probed it, mostly on DDR5 and after sleep. Shimmer RGB moves each module once per start of the background program, never after sleep. Takes effect at the next start.";
-            ene := CheckBox {
-                text: "I understand";
-                enabled: root.ram-lighting;
-                checked: root.ene-memory;
-                toggled => { root.set-ene-memory(self.checked); self.checked = root.ene-memory; }
             }
         }
                     Line { }
