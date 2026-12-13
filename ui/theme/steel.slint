@@ -29,6 +29,17 @@ export global Theme {
     out property <color> shadow: #0000008C;
     out property <color> card: #FFFFFF08;
     out property <color> menu: #1A1C20F2;
+    // glass drawn over the page (popups, menus, sheets): tinted and nearly solid, since nothing
+    // behind it is blurred, lighter at the top like the cards
+    out property <color> frost-top: #2A3039E8;
+    out property <color> frost-bottom: #171A20F0;
+    out property <color> scrim: #04060AB0;
+    // glass on a canvas, over the effect: device plates and name tags
+    out property <color> plate: #0C0F14A0;
+    out property <color> plate-hover: #1A1E26B0;
+    out property <color> plate-on: #16243AB8;
+    out property <color> plate-edge: #FFFFFF30;
+    out property <color> tag: #0C0F14C0;
     out property <length> radius: 10px;
     out property <length> card-radius: 18px;
 }

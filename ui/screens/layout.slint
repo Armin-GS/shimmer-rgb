@@ -8,7 +8,7 @@ import { Button, CheckBox, LineEdit, ComboBox, ScrollView } from "../components/
 import { Theme } from "../theme/steel.slint";
 import { Field, IconButton, Units, HoldButton, TimedButton, Playing, Chip } from "../components/basics.slint";
 import { EffectSettings, EffectState, EffectList, ParamView } from "effects.slint";
-import { Floating, SectionTitle, ItemText, BodyText, Emphasis, Caption, Hint, Tiny } from "../components/classes.slint";
+import { Floating, Plate, Tag, SectionTitle, ItemText, BodyText, Emphasis, Caption, Hint, Tiny } from "../components/classes.slint";
 
 export struct LayoutDot {
     x: float,
@@ -283,15 +283,12 @@ component CanvasPanel inherits Rectangle {
     }
     TouchArea { clicked => { root.pick(); } }
     // the name tag, dragged to move the canvas
-    Rectangle {
+    Tag {
         x: 8px;
         y: 8px;
         width: tag.preferred-width + 18px;
         height: 22px;
-        border-radius: 11px;
-        background: root.chosen ? #16243AE0 : #000000B0;
-        border-width: 1px;
-        border-color: #FFFFFF30;
+        chosen: root.chosen;
         tag := Caption {
  text: root.c.name + " " + Math.round(root.c.w) + " × " + Math.round(root.c.h) + " mm";
  color: Theme.text-high;
@@ -520,6 +517,7 @@ export component LayoutPage inherits FocusScope {
                     height: list.preferred-height;
                     close-policy: close-on-click;
                     Floating {
+                        radius: 12px;
                     }
                     list := VerticalLayout {
                         padding: 4px;
@@ -598,7 +596,7 @@ export component LayoutPage inherits FocusScope {
                     }
                     changed(x, y, w, h, keep) => { LayoutState.set-canvas-rect(c.id, x, y, w, h, keep); }
                 }
-                for item[i] in LayoutState.items: it := Rectangle {
+                for item[i] in LayoutState.items: it := Plate {
                     property <length> drag-x;
                     property <length> drag-y;
                     // while a handle is dragged, the shape follows it before it is saved
@@ -614,7 +612,7 @@ export component LayoutPage inherits FocusScope {
                     // half the box around the turned and stretched shape, 10 mm wider on every side
                     property <float> hw: abs(item.half-w * self.sx * self.c) + abs(item.half-h * self.sy * self.s) + 10;
                     property <float> hh: abs(item.half-w * self.sx * self.s) + abs(item.half-h * self.sy * self.c) + 10;
-                    property <bool> chosen: LayoutState.selected == i;
+                    chosen: LayoutState.selected == i;
                     pure function to-mm(v: length) -> float { return v / area.mm; }
                     function grab() {
                         root.focus();
@@ -635,14 +633,7 @@ export component LayoutPage inherits FocusScope {
                     y: area.top + (self.on.y + item.y - self.hh) * area.mm + self.drag-y;
                     width: 2 * self.hw * area.mm;
                     height: 2 * self.hh * area.mm;
-                    // a frosted glass plate under the LEDs, so they stand out from the effect
-                    border-radius: 12px;
-                    background: self.chosen ? #16243AB8 : touch.has-hover ? #1A1E26B0 : #0C0F14A0;
-                    border-width: self.chosen ? 2px : 1px;
-                    border-color: self.chosen ? Theme.accent : #FFFFFF30;
-                    drop-shadow-color: #00000090;
-                    drop-shadow-blur: 14px;
-                    drop-shadow-offset-y: 4px;
+                    hover: touch.has-hover;
                     accessible-role: button;
                     accessible-label: item.name;
                     touch := TouchArea {
@@ -678,16 +669,12 @@ export component LayoutPage inherits FocusScope {
                         previewing: LayoutState.previewing;
                     }
                     // its name on a small glass tag under the plate
-                    Rectangle {
+                    Tag {
                         y: parent.height + 4px;
                         // no wider than a little past its box, so neighbours' names stay apart
                         width: min(name-text.preferred-width + 14px, parent.width + 24px);
                         height: 18px;
                         x: (parent.width - self.width) / 2;
-                        border-radius: 9px;
-                        background: #0C0F14C0;
-                        border-width: 1px;
-                        border-color: #FFFFFF1C;
                         name-text := Tiny {
  text: item.name;
  width: parent.width - 14px;

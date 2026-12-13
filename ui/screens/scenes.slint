@@ -8,7 +8,7 @@ import { LayoutItem, LedDots } from "layout.slint";
 import { Theme } from "../theme/steel.slint";
 import { Setting, EffectList, EffectSettings, EffectState, EventDemo, ParamView } from "effects.slint";
 import { Playing, HoldButton, IconButton, Chip } from "../components/basics.slint";
-import { SectionTitle, ItemTitle, ItemText, Caption, Hint, Tiny } from "../components/classes.slint";
+import { Plate, Tag, SectionTitle, ItemTitle, ItemText, Caption, Hint, Tiny } from "../components/classes.slint";
 
 // A part of a layer's effect: `bit` names it, `index` is its switch among the effect's settings,
 // `colour` its first colour; its box in canvas pixels, `whole` when that is the whole canvas.
@@ -249,7 +249,7 @@ component SceneCanvas inherits Rectangle {
     TouchArea { clicked => { SceneState.clear-pick(); } }
 
     // ── Components, as the Layout page draws them ──
-    for item[i] in SceneState.items: it := Rectangle {
+    for item[i] in SceneState.items: it := Plate {
         property <bool> picked: SceneState.items-picked[i];
         property <float> c: Math.cos(item.rotation * 1deg);
         property <float> s: Math.sin(item.rotation * 1deg);
@@ -260,14 +260,7 @@ component SceneCanvas inherits Rectangle {
         y: (item.y - self.hh) * root.mm + (self.picked ? root.dy * root.ky : 0);
         width: 2 * self.hw * root.mm;
         height: 2 * self.hh * root.mm;
-        // a frosted glass plate under the LEDs, as on the Layout page
-        border-radius: 12px;
-        border-width: self.picked ? 2px : 1px;
-        border-color: self.picked ? Theme.accent : #FFFFFF30;
-        background: self.picked ? #16243AB8 : #0C0F14A0;
-        drop-shadow-color: #00000090;
-        drop-shadow-blur: 14px;
-        drop-shadow-offset-y: 4px;
+        chosen: self.picked;
         accessible-role: button;
         accessible-label: item.name;
         TouchArea {
@@ -297,15 +290,11 @@ component SceneCanvas inherits Rectangle {
             hh: it.hh;
             previewing: true;
         }
-        Rectangle {
+        Tag {
             y: parent.height + 4px;
             width: min(scene-name.preferred-width + 14px, parent.width + 24px);
             height: 18px;
             x: (parent.width - self.width) / 2;
-            border-radius: 9px;
-            background: #0C0F14C0;
-            border-width: 1px;
-            border-color: #FFFFFF1C;
             scene-name := Tiny {
  text: item.name;
  width: parent.width - 14px;

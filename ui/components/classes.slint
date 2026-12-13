@@ -4,8 +4,9 @@
 // a status (attention, danger, verified) or a state (disabled, hover).
 //
 // Surfaces
-//   Floating      anything drawn over the page: popups, menus, sheets, tooltips, hints, toasts
-//   Scrim         the dim layer under a sheet; it takes the clicks meant for the page
+//   Floating      anything drawn over the page: popups, menus, sheets, notes, tooltips, hints
+//   Scrim         the dim layer under a sheet or note; it takes the clicks meant for the page
+//   Plate, Tag    glass on a canvas: a device under its LEDs, and a name
 //   Card          a group on the page (basics.slint)
 //   Well          an inset box holding read-only text or a list
 // Text
@@ -26,19 +27,53 @@
 import { Theme } from "../theme/steel.slint";
 
 export component Floating inherits Rectangle {
-    in property <length> radius: 12px;
-    background: Theme.menu;
+    in property <length> radius: Theme.card-radius;
+    background: @linear-gradient(180deg, Theme.frost-top 0%, Theme.frost-bottom 100%);
     border-color: Theme.edge;
     border-width: 1px;
     border-radius: root.radius;
     drop-shadow-color: Theme.shadow;
-    drop-shadow-blur: 18px;
-    drop-shadow-offset-y: 6px;
+    drop-shadow-blur: 30px;
+    drop-shadow-offset-y: 10px;
+    // the light top edge of the cards
+    Rectangle {
+        y: 0;
+        height: 1px;
+        x: root.radius;
+        width: parent.width - 2 * self.x;
+        background: @linear-gradient(90deg, transparent 0%, Theme.edge 25%, Theme.edge 75%, transparent 100%);
+    }
+    @children
 }
 
 export component Scrim inherits Rectangle {
-    background: #000000A8;
+    background: Theme.scrim;
     TouchArea { }
+    @children
+}
+
+// A device's glass plate on a canvas, under its LEDs.
+export component Plate inherits Rectangle {
+    in property <bool> chosen;
+    in property <bool> hover;
+    border-radius: 12px;
+    background: root.chosen ? Theme.plate-on : root.hover ? Theme.plate-hover : Theme.plate;
+    border-width: root.chosen ? 2px : 1px;
+    border-color: root.chosen ? Theme.accent : Theme.plate-edge;
+    drop-shadow-color: Theme.shadow;
+    drop-shadow-blur: 14px;
+    drop-shadow-offset-y: 4px;
+    @children
+}
+
+// A name on a canvas: a small glass pill.
+export component Tag inherits Rectangle {
+    in property <bool> chosen;
+    border-radius: self.height / 2;
+    background: root.chosen ? Theme.plate-on : Theme.tag;
+    border-width: 1px;
+    border-color: Theme.plate-edge;
+    @children
 }
 
 export component Well inherits Rectangle {

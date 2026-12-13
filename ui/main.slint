@@ -15,9 +15,9 @@ import { AutomaticPage, AutomaticState, RuleView } from "screens/automatic.slint
 import { DiagState, DiagRow, DiagSecond } from "screens/diagnostics.slint";
 import { SetupState, CheckLine } from "screens/setup.slint";
 import { Button, ScrollView } from "components/glass.slint";
-import { Card, Units, Tips } from "components/basics.slint";
+import { Units, Tips } from "components/basics.slint";
 import { ColourText } from "components/colours.slint";
-import { Floating, SectionTitle, ItemText, Emphasis, Caption } from "components/classes.slint";
+import { Floating, Scrim, SectionTitle, ItemText, Emphasis, Caption } from "components/classes.slint";
 
 export { SetupState, CheckLine, Theme, Units, ColourText, Tips, Performance, Shortcuts, PawnState, FoundState, FoundView, FoundGroup, HeaderView, ComponentRow, EffectState, EffectList, LayoutState, LayoutItem, LayoutDot, ScheduleState, PeriodView, SceneState, SceneView, LayerView, HomeState, InputsState, AutomaticState, RuleView, DiagState, DiagRow, DiagSecond , UpdateState }
 
@@ -340,10 +340,8 @@ export component MainWindow inherits Window {
         finish(choice) => { root.finish-first-run(choice); }
     }
 
-    if root.close-note: Rectangle {
-        background: #000000a0;
-        TouchArea { }
-        Card {
+    if root.close-note: Scrim {
+        Floating {
             width: 460px;
             height: note.preferred-height;
             note := VerticalLayout {
