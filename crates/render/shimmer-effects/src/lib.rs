@@ -430,9 +430,14 @@ impl Kind {
                         tint("Ready", 6, [255, 200, 60]),
                         tint("Recovering", 7, [60, 40, 10]),
                         choice("Fill direction", 3, FILLS, 0),
-                        part("Status", 4, WHOLE),
+                        part("Disables", 4, WHOLE),
                         tint("Stunned", 8, [255, 210, 60]),
+                        tint("Hexed", 16, [140, 255, 90]),
                         tint("Silenced", 9, [170, 70, 255]),
+                        tint("Disarmed", 17, [230, 50, 40]),
+                        part("Buffs", 10, WHOLE),
+                        tint("Magic immune", 18, [255, 200, 60]),
+                        tint("Smoked", 19, [60, 80, 120]),
                         part("Day and night", 5, WHOLE),
                         tint("Day", 10, [70, 50, 10]),
                         tint("Night", 11, [10, 20, 90]),
@@ -440,7 +445,13 @@ impl Kind {
                         tint("Respawning", 12, [200, 20, 20]),
                         tint("Buyback ready", 13, [255, 200, 0]),
                         choice("Fill direction", 4, FILLS, 0),
-                        part("Moments", 7, WHOLE),
+                        part("Kills", 7, WHOLE),
+                        tint("Kill", 20, [255, 20, 20]),
+                        part("Level up", 8, WHOLE),
+                        tint("Level up", 21, [255, 190, 40]),
+                        part("Teleport", 9, WHOLE),
+                        tint("Teleport", 22, [40, 230, 255]),
+                        part("Match result", 11, WHOLE),
                         tint("Radiant wins", 14, [40, 220, 120]),
                         tint("Dire wins", 15, [255, 40, 40]),
                     ]
@@ -482,12 +493,21 @@ impl Kind {
                     &[
                         Colour("Blue team"),
                         Colour2("Orange team"),
-                        part("Team colour", 0, WHOLE),
-                        part("Boost", 1, WHOLE),
+                        part("Pitch and ball", 0, WHOLE),
+                        part("Score", 8, [0, 0, 320, 36]),
+                        part("Boost (spectating)", 1, [0, 164, 320, 36]),
                         choice("Fill direction", 0, FILLS, 0),
+                        part("Ball hits", 6, WHOLE),
+                        tint("Crossbar", 0, [230, 235, 255]),
+                        part("Clock and overtime", 3, WHOLE),
+                        tint("Last seconds", 4, [255, 170, 40]),
+                        part("Kickoff", 5, WHOLE),
+                        part("Your plays", 7, WHOLE),
+                        tint("Save", 1, [80, 200, 255]),
+                        tint("Demolition", 3, [255, 120, 30]),
                         part("Goals", 2, WHOLE),
-                        part("Overtime", 3, WHOLE),
-                        part("Win", 4, WHOLE),
+                        part("Result", 4, WHOLE),
+                        tint("Win", 5, [255, 200, 60]),
                     ]
                 }
             }
@@ -517,11 +537,13 @@ impl Kind {
                 ("Level up", 2.0),
                 ("Kill", 2.0),
                 ("Cast an ability", 6.0),
+                ("Ultimate ready", 4.0),
                 ("Teleport", 3.6),
                 ("Stunned", 3.0),
                 ("Silenced", 3.0),
                 ("Hexed", 3.0),
                 ("Disarmed", 3.0),
+                ("Broken", 3.0),
                 ("Magic immune", 3.0),
                 ("Smoked", 4.0),
                 ("Night", 4.0),
@@ -554,11 +576,27 @@ impl Kind {
                 ("Death", 3.0),
             ],
             Kind::RocketLeague => &[
-                ("Goal for blue", 3.0),
-                ("Goal for orange", 3.0),
-                ("Demolished", 3.0),
+                ("Kickoff", 4.0),
+                ("Ball hit", 1.5),
+                ("Your touch", 1.5),
+                ("Your team on the ball", 4.0),
+                ("Your shot", 2.0),
+                ("Save", 2.0),
+                ("Epic save", 2.5),
+                ("Assist", 2.0),
+                ("Demolition", 2.0),
+                ("Demolished", 4.0),
+                ("Crossbar", 2.0),
+                ("Goal for your team", 4.5),
+                ("Your goal", 4.5),
+                ("Goal against", 4.5),
+                ("Goal replay", 4.0),
+                ("Last 10 seconds", 6.0),
                 ("Overtime", 4.0),
-                ("Win", 4.0),
+                ("Win", 5.0),
+                ("Loss", 5.0),
+                ("Boost (spectating)", 4.0),
+                ("Supersonic (spectating)", 3.0),
             ],
             Kind::Forza => &[
                 ("Rev to the redline", 4.0),
@@ -574,11 +612,11 @@ impl Kind {
     /// until moved (`Extra::order`).
     pub fn part_order(self) -> &'static [u8] {
         match self {
-            Kind::Dota2 => &[5, 0, 1, 2, 3, 4, 6, 7],
+            Kind::Dota2 => &[5, 0, 1, 2, 3, 10, 4, 6, 9, 8, 7, 11],
             Kind::CounterStrike => &[3, 0, 4, 5, 2, 7, 6, 1],
             Kind::League => &[0, 1, 2],
             Kind::Forza => &[4, 0, 1, 3, 2],
-            Kind::RocketLeague => &[0, 3, 1, 2, 4],
+            Kind::RocketLeague => &[0, 8, 1, 6, 3, 5, 7, 2, 4],
             _ => &[],
         }
     }
@@ -717,12 +755,12 @@ const fn part(label: &'static str, bit: u8, place: [u16; 4]) -> Param {
 const WHOLE: [u16; 4] = [0, 0, WIDTH as u16, HEIGHT as u16];
 
 /// Parts an effect can have (`Param::Part`).
-pub const PARTS: usize = 8;
+pub const PARTS: usize = 12;
 
 /// Numbers an effect can keep besides speed and size (`Param::Number`, `Param::Choice`).
 pub const NUMBERS: usize = 8;
 /// Colours an effect can keep besides its two (`Param::Tint`).
-pub const TINTS: usize = 16;
+pub const TINTS: usize = 24;
 
 /// An effect's settings beyond speed, size and its two colours, as its `Kind::params` name them.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -764,18 +802,46 @@ struct Stored {
     colour: Rgb,
     colour2: Rgb,
     #[serde(default)]
-    extra: Option<Extra>,
+    extra: Option<StoredExtra>,
+}
+
+/// `Extra` as a file holds it: lists of any length, so a file saved while an effect had fewer
+/// settings keeps them and takes the kind's defaults for the rest.
+#[derive(Deserialize)]
+struct StoredExtra {
+    #[serde(default)]
+    numbers: Vec<u16>,
+    #[serde(default)]
+    colours: Vec<Rgb>,
+    #[serde(default)]
+    parts_off: u16,
+    #[serde(default)]
+    places: Vec<[u16; 4]>,
+    #[serde(default)]
+    order: Vec<u8>,
 }
 
 impl From<Stored> for Effect {
     fn from(s: Stored) -> Self {
+        let mut extra = s.kind.defaults().extra;
+        if let Some(x) = s.extra {
+            fn fill<T: Copy>(to: &mut [T], from: &[T]) {
+                let n = to.len().min(from.len());
+                to[..n].copy_from_slice(&from[..n]);
+            }
+            fill(&mut extra.numbers, &x.numbers);
+            fill(&mut extra.colours, &x.colours);
+            fill(&mut extra.places, &x.places);
+            fill(&mut extra.order, &x.order);
+            extra.parts_off = x.parts_off;
+        }
         Effect {
             kind: s.kind,
             speed: s.speed,
             size: s.size,
             colour: s.colour,
             colour2: s.colour2,
-            extra: s.extra.unwrap_or(s.kind.defaults().extra),
+            extra,
         }
     }
 }
@@ -1445,7 +1511,7 @@ pub fn inputs() -> Inputs {
 }
 
 /// Bytes of the input block a user effect gets each frame (`input_block`).
-pub const INPUT_BYTES: usize = 4 * (4 + BANDS) + 4 * 5 * VALUES + 3 * SCREEN.0 * SCREEN.1;
+pub const INPUT_BYTES: usize = 4 * (4 + BANDS) + 4 * 5 * BLOCK_VALUES + 3 * SCREEN.0 * SCREEN.1;
 
 /// The games in the input block, in its order.
 const BLOCK_GAMES: [Kind; 5] = [
@@ -1461,10 +1527,11 @@ const BLOCK_GAMES: [Kind; 5] = [
 /// field order (flags 0 or 1, health and mana gliding as the built-in effects show them); then
 /// the screen grid row by row, three bytes a cell. No allocation.
 fn input_block(out: &mut [u8; INPUT_BYTES]) {
-    let numbers = audio()
-        .to_array()
-        .into_iter()
-        .chain(BLOCK_GAMES.iter().flat_map(|&k| values(&game(k))));
+    let numbers = audio().to_array().into_iter().chain(
+        BLOCK_GAMES
+            .iter()
+            .flat_map(|&k| values(&game(k)).into_iter().take(BLOCK_VALUES)),
+    );
     let (head, screen) = out.split_at_mut(INPUT_BYTES - 3 * SCREEN.0 * SCREEN.1);
     for (b, v) in head.chunks_exact_mut(4).zip(numbers) {
         b.copy_from_slice(&v.to_le_bytes());
@@ -1717,6 +1784,42 @@ pub struct Game {
     pub shifted_at: f32,
     pub slip: f32,
     pub speed: f32,
+    /// Rocket League (`team` and `winner` 1 blue, 2 orange), for the viewed player: boost (0 to
+    /// 1), boosting and supersonic (these three only while spectating), overtime, the seconds
+    /// left, the goals of the player's team and of the other, the team that last touched the
+    /// ball (0 none) and its speed (0 to 1 of its top speed).
+    pub boost: f32,
+    pub boosting: bool,
+    pub supersonic: bool,
+    pub overtime: bool,
+    pub clock_left: f32,
+    pub score: f32,
+    pub score_other: f32,
+    pub ball_team: f32,
+    pub ball_speed: f32,
+    /// Rocket League moments (`clock` seconds): the last ball hit with its team, power (0 to 1)
+    /// and whether the viewed player hit it; a kickoff countdown and the round starting; the
+    /// last goal with its team, power and whether the viewed player scored; a goal replay
+    /// running and the ball exploding at its end; a crossbar hit and its power; the viewed
+    /// player's last play (`Game::SHOT` and on); the viewed player demolished; the match ending.
+    pub hit_at: f32,
+    pub hit_team: f32,
+    pub hit_power: f32,
+    pub hit_mine: bool,
+    pub kickoff_at: f32,
+    pub round_at: f32,
+    pub goal_at: f32,
+    pub goal_team: f32,
+    pub goal_power: f32,
+    pub goal_mine: bool,
+    pub replay: bool,
+    pub replay_end_at: f32,
+    pub crossbar_at: f32,
+    pub crossbar_power: f32,
+    pub play_at: f32,
+    pub play: f32,
+    pub demolished_at: f32,
+    pub ended_at: f32,
 }
 
 impl Game {
@@ -1727,10 +1830,18 @@ impl Game {
     pub const MUTED: u8 = 8;
     pub const MAGIC_IMMUNE: u8 = 16;
     pub const BROKEN: u8 = 32;
+    /// Rocket League plays (`Game::play`).
+    pub const SHOT: f32 = 1.0;
+    pub const SAVE: f32 = 2.0;
+    pub const EPIC_SAVE: f32 = 3.0;
+    pub const ASSIST: f32 = 4.0;
+    pub const DEMOLITION: f32 = 5.0;
 }
 
 /// Values in a `Game`: the first `SHARES` are shares and flags, kept to 0 to 1.
-pub const VALUES: usize = 54;
+pub const VALUES: usize = 81;
+/// Values of each game in a user effect's input block: the first ones, in their documented order.
+const BLOCK_VALUES: usize = 54;
 const SHARES: usize = 9;
 
 /// The last `Game` of each game as f32 bits (the flags as 0 or 1): written by the game inputs,
@@ -1754,8 +1865,9 @@ fn slot(game: Kind) -> &'static [AtomicU32; VALUES] {
 /// Values of `Game` that glide from one game post to the next instead of jumping (seconds,
 /// eased): health, mana, night (a slow crossfade), the seconds to respawn (counting down
 /// evenly between the whole seconds the game sends), two slow trails that bars leave behind
-/// (what was just lost or spent) and armour.
-const GLIDES: [(f32, bool); 7] = [
+/// (what was just lost or spent) and armour; then states fading in and out (`FADES` on), and
+/// a slower lean (Rocket League's possession).
+const GLIDES: [(f32, bool); 20] = [
     (0.35, true),
     (0.35, true),
     (3.0, true),
@@ -1763,7 +1875,23 @@ const GLIDES: [(f32, bool); 7] = [
     (0.8, true),
     (0.8, true),
     (0.35, true),
+    (0.4, true),
+    (0.4, true),
+    (0.4, true),
+    (0.4, true),
+    (0.4, true),
+    (0.4, true),
+    (0.4, true),
+    (0.4, true),
+    (0.4, true),
+    (0.4, true),
+    (0.4, true),
+    (0.4, true),
+    (0.9, true),
 ];
+
+/// The first glide used for states fading in and out (`fade`).
+const FADES: usize = 7;
 
 /// Per game and glide: the value it glides to, the value it started from and the `clock`
 /// second it started, as f32 bits. Written by whichever frame first sees a new value.
@@ -1840,7 +1968,7 @@ fn values(g: &Game) -> [f32; VALUES] {
         g.teleport_cooldown,
     ]);
     v[31..43].copy_from_slice(&g.cooldowns);
-    v[43..].copy_from_slice(&[
+    v[43..54].copy_from_slice(&[
         f32::from(g.status),
         g.armour,
         g.planted_at,
@@ -1852,6 +1980,35 @@ fn values(g: &Game) -> [f32; VALUES] {
         g.shifted_at,
         g.slip,
         g.speed,
+    ]);
+    v[54..].copy_from_slice(&[
+        g.boost,
+        flag(g.boosting),
+        flag(g.supersonic),
+        flag(g.overtime),
+        g.clock_left,
+        g.score,
+        g.score_other,
+        g.ball_team,
+        g.ball_speed,
+        g.hit_at,
+        g.hit_team,
+        g.hit_power,
+        flag(g.hit_mine),
+        g.kickoff_at,
+        g.round_at,
+        g.goal_at,
+        g.goal_team,
+        g.goal_power,
+        flag(g.goal_mine),
+        flag(g.replay),
+        g.replay_end_at,
+        g.crossbar_at,
+        g.crossbar_power,
+        g.play_at,
+        g.play,
+        g.demolished_at,
+        g.ended_at,
     ]);
     v
 }
@@ -1913,6 +2070,11 @@ fn sample(game: Kind) -> Game {
         speed: 30.0,
         gear: 3.0,
         throttle: 0.7,
+        score: 2.0,
+        score_other: 1.0,
+        ball_team: 1.0,
+        ball_speed: 0.3,
+        clock_left: 150.0,
         ..Game::default()
     }
 }
@@ -1966,6 +2128,33 @@ fn live_state(game: Kind) -> Game {
         shifted_at: v[51],
         slip: v[52],
         speed: v[53],
+        boost: v[54],
+        boosting: on(55),
+        supersonic: on(56),
+        overtime: on(57),
+        clock_left: v[58],
+        score: v[59],
+        score_other: v[60],
+        ball_team: v[61],
+        ball_speed: v[62],
+        hit_at: v[63],
+        hit_team: v[64],
+        hit_power: v[65],
+        hit_mine: on(66),
+        kickoff_at: v[67],
+        round_at: v[68],
+        goal_at: v[69],
+        goal_team: v[70],
+        goal_power: v[71],
+        goal_mine: on(72),
+        replay: on(73),
+        replay_end_at: v[74],
+        crossbar_at: v[75],
+        crossbar_power: v[76],
+        play_at: v[77],
+        play: v[78],
+        demolished_at: v[79],
+        ended_at: v[80],
     }
 }
 
@@ -2016,6 +2205,10 @@ fn demo_state(game: Kind) -> Option<Game> {
         ..Game::default()
     };
     let name = game.events()[event].0;
+    if game == Kind::RocketLeague {
+        rocket_demo(&mut g, name, p, at, length);
+        return Some(g);
+    }
     match (game, name) {
         // full at first, then the hit
         (_, "Hurt") if p > 0.15 => (g.health, g.hurt_at) = (0.6, at + 0.15 * length),
@@ -2038,6 +2231,15 @@ fn demo_state(game: Kind) -> Option<Game> {
         (_, "Silenced") => (g.disabled, g.status) = (true, Game::SILENCED),
         (_, "Hexed") => (g.disabled, g.status) = (true, Game::HEXED),
         (_, "Disarmed") => g.status = Game::DISARMED,
+        (_, "Broken") => g.status = Game::BROKEN,
+        (_, "Ultimate ready") => {
+            // the ultimate recovers over 2 s, then is ready
+            let left = (2.0 - p * length).max(0.0);
+            g.cooldowns[3] = left;
+            if left > 0.0 {
+                g.abilities &= !0b1000;
+            }
+        }
         (_, "Magic immune") => g.status = Game::MAGIC_IMMUNE,
         (_, "In a smoke") => g.smoked = true,
         // the last ten seconds of the bomb's forty
@@ -2070,21 +2272,59 @@ fn demo_state(game: Kind) -> Option<Game> {
         (_, "Flashed") => g.flashed = 1.0 - p,
         (_, "Burning") => g.burning = 1.0,
         (_, "Death") => g.health = 0.0,
-        (_, "Goal for blue" | "Goal for orange") => {
-            g.flashed = 1.0 - p;
-            g.burning = if name == "Goal for blue" { 0.0 } else { 1.0 };
-        }
-        (_, "Demolished") => g.stunned = true,
-        (_, "Overtime") => g.planted = true,
-        (_, "Win") => g.night = true,
         (_, "Rev to the redline") => (g.revs, g.speed, g.throttle) = (p, 20.0 + 40.0 * p, 1.0),
         _ => {}
     }
-    if game == Kind::RocketLeague {
-        // boost, and the blue team's own
-        (g.health, g.mana) = (0.6, 0.0);
-    }
     Some(g)
+}
+
+/// Rocket League's demo `name` into `g` at `p` of its `length` seconds from `at`: the viewed
+/// player on blue, one goal each, the ball with blue, then the event a fifth of a second in.
+fn rocket_demo(g: &mut Game, name: &str, p: f32, at: f32, length: f32) {
+    (g.health, g.boost, g.team) = (0.0, 0.0, 1.0);
+    (g.score, g.score_other, g.ball_team, g.ball_speed) = (1.0, 1.0, 1.0, 0.3);
+    g.clock_left = 150.0;
+    let soon = at + 0.2;
+    match name {
+        "Kickoff" => (g.kickoff_at, g.round_at) = (at, at + 3.0),
+        "Ball hit" => (g.hit_at, g.hit_team, g.hit_power) = (soon, 2.0, 0.6),
+        "Your touch" => (g.hit_at, g.hit_team, g.hit_power, g.hit_mine) = (soon, 1.0, 0.9, true),
+        "Your team on the ball" => {
+            g.ball_team = if p < 0.4 { 2.0 } else { 1.0 };
+            g.ball_speed = 0.2 + 0.6 * p;
+        }
+        "Your shot" => (g.play, g.play_at) = (Game::SHOT, soon),
+        "Save" => (g.play, g.play_at) = (Game::SAVE, soon),
+        "Epic save" => (g.play, g.play_at) = (Game::EPIC_SAVE, soon),
+        "Assist" => (g.play, g.play_at) = (Game::ASSIST, soon),
+        "Demolition" => (g.play, g.play_at) = (Game::DEMOLITION, soon),
+        "Demolished" => g.demolished_at = soon,
+        "Crossbar" => (g.crossbar_at, g.crossbar_power) = (soon, 0.8),
+        "Goal for your team" | "Your goal" | "Goal against" => {
+            let ours = name != "Goal against";
+            (g.goal_at, g.goal_power, g.goal_mine) = (soon, 0.8, name == "Your goal");
+            g.goal_team = if ours { 1.0 } else { 2.0 };
+            if p > 0.05 {
+                *if ours {
+                    &mut g.score
+                } else {
+                    &mut g.score_other
+                } = 2.0;
+            }
+        }
+        "Goal replay" => (g.replay, g.goal_team, g.replay_end_at) = (true, 1.0, at + length - 1.0),
+        "Last 10 seconds" => g.clock_left = 10.0 - (p * length).floor(),
+        "Overtime" => g.overtime = true,
+        "Win" => (g.winner, g.ended_at) = (1.0, at),
+        "Loss" => (g.winner, g.ended_at) = (2.0, at),
+        "Boost (spectating)" => {
+            (g.health, g.boost, g.boosting) = (1.0 - 0.9 * p, 1.0 - 0.9 * p, true);
+        }
+        "Supersonic (spectating)" => {
+            (g.health, g.boost, g.boosting, g.supersonic) = (0.7, 0.7, true, true);
+        }
+        _ => {}
+    }
 }
 
 /// Seconds since the first call in this process: the time game moments are stamped with and
@@ -2415,7 +2655,7 @@ mod tests {
     fn each_part_keeps_its_own_box_and_older_files_get_the_kind_defaults() {
         // mana alone stays where it sits among the others, and a moved copy moves alone
         let mut mana = Kind::Dota2.defaults();
-        mana.extra.parts_off = 0xFF & !(1 << 1);
+        mana.extra.parts_off = 0xFFFF & !(1 << 1);
         assert_eq!(mana.place(1), [0.0, 75.0, 320.0, 38.0]);
         let mut moved = mana;
         moved.extra.places[1] = [10, 20, 50, 30];
@@ -2427,8 +2667,8 @@ mod tests {
         draw_parts(&moved, &mut c, [0; 3], |_, _, _| Some(([255; 3], 1.0)));
         moved.move_part(5, true);
         assert_eq!(moved.parts().0[..3], [0, 5, 1], "day and night one step up");
-        moved.move_part(7, true);
-        assert_eq!(moved.parts().0[7], 7, "the top one stays");
+        moved.move_part(11, true);
+        assert_eq!(moved.parts().0[11], 11, "the top one stays");
         assert_eq!(c.px[25 * WIDTH + 15], [255; 3], "inside its box");
         assert_eq!(c.px[90 * WIDTH + 100], [0; 3], "its own place, now empty");
         assert_eq!((along(0.25, 0.0, 4), along(0.0, 0.25, 2)), (0.5, 0.75));
@@ -2438,6 +2678,23 @@ mod tests {
         .unwrap();
         assert_eq!(old.kind, Kind::Dota2);
         assert_eq!(old.extra, Kind::Dota2.defaults().extra);
+        // saved with fewer colours: those kept, the rest the kind's own
+        let partial: Effect = serde_json::from_str(
+            r#"{"kind":"Dota2","speed":40,"size":50,"colour":[1,2,3],"colour2":[4,5,6],
+                "extra":{"numbers":[2],"colours":[[9,9,9]],"parts_off":4}}"#,
+        )
+        .unwrap();
+        let own = Kind::Dota2.defaults();
+        assert_eq!(
+            (
+                partial.number(0),
+                partial.number(1),
+                partial.tint(0),
+                partial.tint(20)
+            ),
+            (2, own.number(1), [9, 9, 9], own.tint(20))
+        );
+        assert_eq!(partial.extra.parts_off, 4);
         assert!((0..8).all(|bit| old.part_on(bit)));
         assert_eq!(old.tint(14), [40, 220, 120]);
     }

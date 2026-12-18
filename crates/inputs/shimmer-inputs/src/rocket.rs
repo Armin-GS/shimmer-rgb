@@ -1,13 +1,15 @@
 //! Rocket League's Stats API: once turned on in the game's `TAStatsAPI.ini` (`install`), the game
 //! sends JSON messages (`{"Event": ..., "Data": ...}`) on a local TCP port while a match runs.
-//! Read while an effect follows it: the viewed player's team, goals, overtime, the result and,
-//! while spectating, boost and demolitions. Nothing is sent to the game and no game process is
-//! touched.
+//! Read while an effect follows it: the viewed player's team, the score, the clock, the ball,
+//! every hit, kickoff, goal, replay and crossbar moment, the viewed player's plays and the
+//! result, and while spectating boost and demolitions. Nothing is sent to the game and no game
+//! process is touched.
 //!
-//! What the effect gets, in `Game`'s fields: `live` a match is on, `health` boost (0 to 1, while
-//! spectating), `flashed` a goal fading over `GOAL`, `burning` the scorer's team (0 blue, 1
-//! orange), `planted` overtime, `mana` the viewed player's team, `stunned` demolished, `night` the
-//! match is over and that team won.
+//! What the effect gets: the Rocket League fields of `Game` (`boost` and on), and for effects
+//! that read the first fields: `live` a match is on, `health` boost (0 to 1, while spectating),
+//! `flashed` a goal fading over `GOAL`, `burning` the scorer's team (0 blue, 1 orange),
+//! `planted` overtime, `mana` the viewed player's team, `stunned` demolished, `night` the match
+//! is over and that team won.
 
 use serde_json::Value;
 use shimmer_effects::{Game, Kind, set_game};
@@ -38,7 +40,8 @@ pub fn want() {
     });
 }
 
-/// What the messages so far say.
+/// What the messages so far say: the viewed player's team and boost as the first fields of
+/// `Game` give them, and the rest of the match in `rich` (moments on `shimmer_effects::clock`).
 #[derive(Default)]
 struct State {
     heard: Option<Instant>,
@@ -48,6 +51,13 @@ struct State {
     overtime: bool,
     goal: Option<(Instant, f32)>,
     won: bool,
+    viewed: String,
+    rich: Game,
+}
+
+/// A ball's speed (Unreal units a second) as a share of its top speed.
+fn ball_share(speed: f64) -> f32 {
+    (speed / 6000.0).clamp(0.0, 1.0) as f32
 }
 
 impl State {
@@ -63,11 +73,22 @@ impl State {
             d => d,
         };
         let team = |v: &Value| v.as_u64().map(|n| if n == 1 { 1.0 } else { 0.0 });
+        // the game's team index (0 blue, 1 orange) as `Game` keeps teams: 1 blue, 2 orange
+        let side = |v: &Value| {
+            v.as_u64()
+                .filter(|&n| n < 2)
+                .map_or(0.0, |n| n as f32 + 1.0)
+        };
+        let me =
+            |p: &Value| !self.viewed.is_empty() && p["Name"].as_str() == Some(self.viewed.as_str());
+        let at = shimmer_effects::clock();
+        let r = &mut self.rich;
         match message["Event"].as_str().unwrap_or("") {
             "UpdateState" => {
                 let game = &data["Game"];
                 if game["bHasTarget"].as_bool() == Some(true) {
                     self.team = team(&game["Target"]["TeamNum"]).unwrap_or(self.team);
+                    self.viewed = game["Target"]["Name"].as_str().unwrap_or("").to_string();
                     let name = &game["Target"]["Name"];
                     let player = data["Players"]
                         .as_array()
@@ -76,16 +97,86 @@ impl State {
                         .and_then(|p| p["Boost"].as_f64())
                         .map_or(0.0, |b| (b / 100.0) as f32);
                     self.demolished = player.and_then(|p| p["bDemolished"].as_bool()) == Some(true);
+                    let flag = |k: &str| player.and_then(|p| p[k].as_bool()) == Some(true);
+                    (r.boosting, r.supersonic) = (flag("bBoosting"), flag("bSupersonic"));
                 }
+                r.team = self.team + 1.0;
                 self.overtime = game["bOvertime"].as_bool() == Some(true);
+                if let Some(left) = game["TimeSeconds"].as_f64() {
+                    r.clock_left = left as f32;
+                }
+                for t in game["Teams"].as_array().into_iter().flatten() {
+                    let goals = t["Score"].as_f64().unwrap_or(0.0) as f32;
+                    if side(&t["TeamNum"]) == r.team {
+                        r.score = goals;
+                    } else {
+                        r.score_other = goals;
+                    }
+                }
+                r.ball_team = side(&game["Ball"]["TeamNum"]);
+                r.ball_speed = ball_share(game["Ball"]["Speed"].as_f64().unwrap_or(0.0));
+                r.replay = game["bReplay"].as_bool() == Some(true);
                 if game["bHasWinner"].as_bool() != Some(true) {
                     self.won = false;
+                    r.winner = 0.0;
                 }
             }
             "GoalScored" => {
-                self.goal = Some((now, team(&data["Scorer"]["TeamNum"]).unwrap_or(0.0)))
+                self.goal = Some((now, team(&data["Scorer"]["TeamNum"]).unwrap_or(0.0)));
+                // the goal speed as the game shows it (km/h), or in Unreal units a second
+                let speed = data["GoalSpeed"].as_f64().unwrap_or(0.0);
+                let kmh = if speed > 300.0 { speed * 0.036 } else { speed };
+                r.goal_power = (kmh / 140.0).clamp(0.2, 1.0) as f32;
+                r.goal_team = side(&data["Scorer"]["TeamNum"]);
+                r.goal_mine = me(&data["Scorer"]);
+                r.goal_at = at;
             }
-            "MatchEnded" => self.won = team(&data["WinnerTeamNum"]) == Some(self.team),
+            "BallHit" => {
+                let hitters = data["Players"].as_array();
+                r.hit_team = hitters
+                    .and_then(|p| p.first())
+                    .map_or(0.0, |p| side(&p["TeamNum"]));
+                r.hit_mine = hitters.is_some_and(|p| p.iter().any(me));
+                r.hit_power = ball_share(data["Ball"]["PostHitSpeed"].as_f64().unwrap_or(0.0));
+                r.hit_at = at;
+            }
+            "CrossbarHit" => {
+                r.crossbar_power = ball_share(data["BallSpeed"].as_f64().unwrap_or(0.0));
+                r.crossbar_at = at;
+            }
+            "CountdownBegin" => r.kickoff_at = at,
+            "RoundStarted" => r.round_at = at,
+            "GoalReplayStart" => r.replay = true,
+            "GoalReplayEnd" => r.replay = false,
+            "GoalReplayWillEnd" => r.replay_end_at = at,
+            "ClockUpdatedSeconds" => {
+                r.clock_left = data["TimeSeconds"].as_f64().unwrap_or(0.0) as f32;
+                self.overtime = data["bOvertime"].as_bool() == Some(true);
+            }
+            "StatfeedEvent" => {
+                let name = format!("{} {}", data["EventName"], data["Type"]).to_lowercase();
+                let demolition = name.contains("demol");
+                if me(&data["MainTarget"]) {
+                    let play = match () {
+                        _ if demolition => Game::DEMOLITION,
+                        _ if name.contains("epic") => Game::EPIC_SAVE,
+                        _ if name.contains("save") => Game::SAVE,
+                        _ if name.contains("shot") => Game::SHOT,
+                        _ if name.contains("assist") => Game::ASSIST,
+                        _ => 0.0,
+                    };
+                    if play > 0.0 {
+                        (r.play, r.play_at) = (play, at);
+                    }
+                } else if demolition && me(&data["SecondaryTarget"]) {
+                    r.demolished_at = at;
+                }
+            }
+            "MatchEnded" => {
+                self.won = team(&data["WinnerTeamNum"]) == Some(self.team);
+                r.winner = side(&data["WinnerTeamNum"]);
+                r.ended_at = at;
+            }
             "MatchDestroyed" => {
                 *self = State::default();
                 return;
@@ -116,7 +207,9 @@ impl State {
             mana: self.team,
             stunned: self.demolished,
             night: self.won,
-            ..Game::default()
+            boost: self.boost,
+            overtime: self.overtime,
+            ..self.rich
         }
     }
 }
@@ -421,6 +514,54 @@ mod tests {
             now,
         );
         assert!(!s.game(now).live);
+    }
+
+    #[test]
+    fn hits_plays_scores_and_the_clock_are_read_for_the_viewed_player() {
+        let now = Instant::now();
+        let mut s = State::default();
+        let take = |s: &mut State, json: &str| s.take(&serde_json::from_str(json).unwrap(), now);
+        take(
+            &mut s,
+            r#"{"Event":"UpdateState","Data":{"Players":[],"Game":{"bHasTarget":true,
+            "Target":{"Name":"B","TeamNum":1},"TimeSeconds":42,"Ball":{"Speed":3000,"TeamNum":1},
+            "Teams":[{"TeamNum":0,"Score":3},{"TeamNum":1,"Score":1}]}}}"#,
+        );
+        let g = s.game(now);
+        assert_eq!(
+            (g.team, g.clock_left, g.ball_team, g.ball_speed),
+            (2.0, 42.0, 2.0, 0.5)
+        );
+        assert_eq!(
+            (g.score, g.score_other),
+            (1.0, 3.0),
+            "the viewed player's team first"
+        );
+        take(
+            &mut s,
+            r#"{"Event":"BallHit","Data":{"Players":[{"Name":"B","TeamNum":1}],"Ball":{"PostHitSpeed":6000}}}"#,
+        );
+        take(
+            &mut s,
+            r#"{"Event":"StatfeedEvent","Data":{"EventName":"EpicSave","MainTarget":{"Name":"B","TeamNum":1}}}"#,
+        );
+        let g = s.game(now);
+        assert!(g.hit_mine && g.hit_at > 0.0 && g.hit_power == 1.0 && g.hit_team == 2.0);
+        assert_eq!(g.play, Game::EPIC_SAVE);
+        take(
+            &mut s,
+            r#"{"Event":"StatfeedEvent","Data":{"EventName":"Demolish","MainTarget":{"Name":"A","TeamNum":0},"SecondaryTarget":{"Name":"B","TeamNum":1}}}"#,
+        );
+        assert!(
+            s.game(now).demolished_at > 0.0,
+            "demolished by another player"
+        );
+        take(
+            &mut s,
+            r#"{"Event":"GoalScored","Data":{"GoalSpeed":140,"Scorer":{"Name":"B","TeamNum":1}}}"#,
+        );
+        let g = s.game(now);
+        assert!(g.goal_mine && g.goal_team == 2.0 && g.goal_power == 1.0);
     }
 
     #[test]

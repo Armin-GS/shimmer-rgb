@@ -1904,8 +1904,8 @@ mod tests {
         let fire = Kind::Fire.defaults();
         assert_eq!(super::detail_rows(&fire, None).len(), fire.params().len());
         let parts = part_views(&s.layer[0].effect);
-        assert_eq!(parts.len(), 8);
-        assert_eq!(parts[0].label, "Moments", "the top part first");
+        assert_eq!(parts.len(), 12);
+        assert_eq!(parts[0].label, "Match result", "the top part first");
         assert!(parts.iter().any(|p| p.label == "Health" && !p.whole));
         // a whole-canvas layer has no box to move
         let mut plain = Scene {
