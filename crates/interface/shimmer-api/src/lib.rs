@@ -16,6 +16,10 @@ use std::sync::OnceLock;
 use std::thread;
 use std::time::Duration;
 
+fn no_slices(s: &[Option<shimmer_canvas::Slice>]) -> bool {
+    s.iter().all(Option::is_none)
+}
+
 /// Pipe names under `\\.\pipe\`. The daemon creates the event pipe first, so a client that finds
 /// the command pipe also finds the event pipe.
 pub const COMMAND_PIPE: &str = "shimmer-rgb-commands";
@@ -138,7 +142,8 @@ pub enum Command {
     Scene(Option<Scene>),
     /// Where each LED of a header sits on the canvas, in chain order (pixels); LEDs past the end
     /// keep the default row; `sizes` the radius in pixels of the patch each LED averages (none or
-    /// 0: one pixel). Sent when the layout changes and when the UI starts.
+    /// 0: one pixel), `slices` the slice zone an LED averages instead (`Setup`'s
+    /// `HeaderSetup::slices`). Sent when the layout changes and when the UI starts.
     /// `layout` names the saved layout the places come from (for a scene that follows it); empty
     /// is the one in use.
     Layout {
@@ -148,6 +153,8 @@ pub enum Command {
         points: Vec<[f32; 2]>,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         sizes: Vec<f32>,
+        #[serde(default, skip_serializing_if = "no_slices")]
+        slices: Vec<Option<shimmer_canvas::Slice>>,
     },
     /// White balance of each LED of a header, in chain order (percent red, green, blue), and how
     /// many LEDs each address lights (fans on a splitter), for the current limit, and the channel
@@ -591,6 +598,7 @@ pub fn setup_commands(setup: &shimmer_config::Setup) -> Vec<Command> {
             layout: String::new(),
             points: h.points(&placing),
             sizes: h.sizes(&placing),
+            slices: h.slices(&placing),
         });
         out.push(Command::Balance {
             header: n,
@@ -619,6 +627,7 @@ pub fn setup_commands(setup: &shimmer_config::Setup) -> Vec<Command> {
                 layout: saved.name.clone(),
                 points: h.points(&placing),
                 sizes: h.sizes(&placing),
+                slices: h.slices(&placing),
             });
         }
     }

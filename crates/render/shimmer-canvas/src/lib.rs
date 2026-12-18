@@ -150,8 +150,152 @@ pub fn squeeze(area: [f32; 4], x: usize, y: usize) -> Option<usize> {
         .then(|| (v * HEIGHT as f32) as usize * WIDTH + (u * WIDTH as f32) as usize)
 }
 
-/// The canvas pixels each LED reads: the nearest pixel, or every pixel of the round patch its
-/// size covers, averaged.
+// ─── Slices ───────────────────────────────────────────────────────
+/// A slice zone starts at this share of its slice's width and height, around the slice's centre
+/// of mass.
+const SLICE_START: f32 = 0.5;
+
+/// The part of a round component one LED reads when it samples by slice: its slice of the
+/// circle (from its centre to the LED's distance, halfway to the LEDs on each side), shrunk to
+/// `SLICE_START` around the slice's centre of mass, then grown by `grow` mm on every side. In
+/// the component's own frame: mm from its centre before scale and rotation, angles in radians
+/// clockwise from the top.
+#[derive(Clone, Copy, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct Wedge {
+    /// The slice's middle and half its width.
+    pub mid: f32,
+    pub half: f32,
+    pub radius: f32,
+    pub grow: f32,
+}
+
+impl Wedge {
+    /// One wedge for each LED at `leds` (mm from the centre), each growing by `grow` mm. An LED
+    /// at the centre has no direction: it takes no part in the split and reads the centre.
+    pub fn around(leds: &[(f32, f32)], grow: f32) -> Vec<Wedge> {
+        let tau = std::f32::consts::TAU;
+        let angle: Vec<f32> = leds.iter().map(|&(x, y)| x.atan2(-y)).collect();
+        let on_ring = |j: usize| leds[j].0.hypot(leds[j].1) >= 1.0;
+        // the gap from each LED to the nearest LED going either way round
+        let gap = |i: usize, way: f32| {
+            (0..leds.len())
+                .filter(|&j| j != i && on_ring(j))
+                .map(|j| (way * (angle[j] - angle[i])).rem_euclid(tau))
+                .fold(tau, f32::min)
+        };
+        leds.iter()
+            .enumerate()
+            .map(|(i, &(x, y))| {
+                let (back, ahead) = (gap(i, -1.0), gap(i, 1.0));
+                Wedge {
+                    mid: angle[i] + (ahead - back) / 4.0,
+                    half: (back + ahead) / 4.0,
+                    radius: x.hypot(y),
+                    grow: grow.max(0.0),
+                }
+            })
+            .collect()
+    }
+
+    /// The slice's centre of mass (mm).
+    pub fn centre(&self) -> (f32, f32) {
+        let d = if self.half > 1e-4 {
+            2.0 * self.radius * self.half.sin() / (3.0 * self.half)
+        } else {
+            2.0 * self.radius / 3.0
+        };
+        (d * self.mid.sin(), -d * self.mid.cos())
+    }
+
+    /// How far `(x, y)` (mm) lies outside the zone before it grows; 0 inside.
+    fn outside(&self, (x, y): (f32, f32)) -> f32 {
+        let (cx, cy) = self.centre();
+        let (x, y) = (cx + (x - cx) / SLICE_START, cy + (y - cy) / SLICE_START);
+        // along the slice's middle and across it
+        let (sin, cos) = self.mid.sin_cos();
+        let (u, v) = (x * sin - y * cos, (x * cos + y * sin).abs());
+        let d = if v.atan2(u) <= self.half {
+            (u.hypot(v) - self.radius).max(0.0)
+        } else {
+            let (es, ec) = self.half.sin_cos();
+            let t = (u * ec + v * es).clamp(0.0, self.radius);
+            (u - t * ec).hypot(v - t * es)
+        };
+        d * SLICE_START
+    }
+
+    /// Whether `(x, y)` (mm) is in the zone.
+    pub fn holds(&self, p: (f32, f32)) -> bool {
+        self.outside(p) <= self.grow
+    }
+
+    /// The zone's edge as `n` points around its centre (mm).
+    pub fn outline(&self, n: usize) -> Vec<(f32, f32)> {
+        let (cx, cy) = self.centre();
+        (0..n)
+            .map(|k| {
+                let (sin, cos) = (std::f32::consts::TAU * k as f32 / n as f32).sin_cos();
+                let (mut lo, mut hi) = (0.0, 2.0 * self.radius + self.grow + 1.0);
+                for _ in 0..20 {
+                    let m = (lo + hi) / 2.0;
+                    if self.holds((cx + sin * m, cy - cos * m)) {
+                        lo = m;
+                    } else {
+                        hi = m;
+                    }
+                }
+                (cx + sin * lo, cy - cos * lo)
+            })
+            .collect()
+    }
+}
+
+/// A `Wedge` placed on the canvas: the component's centre in canvas pixels and the map from
+/// canvas pixels off that centre to mm in the component's frame (rows of a 2 x 2 matrix).
+#[derive(Clone, Copy, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct Slice {
+    pub centre: [f32; 2],
+    pub to_local: [f32; 4],
+    pub wedge: Wedge,
+}
+
+impl Slice {
+    /// The canvas pixels in the zone, by index.
+    fn pixels(&self, out: &mut Vec<u32>) {
+        let [a, b, c, d] = self.to_local;
+        let det = a * d - b * c;
+        if det.abs() < 1e-9 {
+            return;
+        }
+        // the zone lies within the circle of its radius and growth; its box on the canvas
+        let reach = self.wedge.radius + self.wedge.grow;
+        let (ex, ey) = (
+            reach * d.hypot(b) / det.abs(),
+            reach * c.hypot(a) / det.abs(),
+        );
+        let [x, y] = self.centre;
+        let (x0, x1) = (
+            (x - ex).floor().max(0.0) as usize,
+            (x + ex).ceil().max(0.0) as usize,
+        );
+        let (y0, y1) = (
+            (y - ey).floor().max(0.0) as usize,
+            (y + ey).ceil().max(0.0) as usize,
+        );
+        for py in y0..=y1.min(HEIGHT - 1) {
+            for px in x0..=x1.min(WIDTH - 1) {
+                let (dx, dy) = (px as f32 - x, py as f32 - y);
+                if self.wedge.holds((a * dx + b * dy, c * dx + d * dy)) {
+                    out.push((py * WIDTH + px) as u32);
+                }
+            }
+        }
+    }
+}
+
+// ─── Samples ──────────────────────────────────────────────────────
+/// The canvas pixels each LED reads: the nearest pixel, every pixel of the round patch its size
+/// covers, or its slice zone, averaged.
 pub struct Samples {
     px: Box<[u32]>,
     /// LED `k` reads `px[ends[k - 1]..ends[k]]` (from 0 for the first).
@@ -167,12 +311,22 @@ impl Samples {
     /// Like `new`, each LED with the radius in pixels of the patch it averages (under 1: the
     /// nearest pixel alone). A patch keeps the part on the canvas.
     pub fn sized(points: impl IntoIterator<Item = (f32, f32, f32)>) -> Self {
+        Self::zoned(points, &[])
+    }
+
+    /// Like `sized`, LED `k` reading its slice zone instead where `slices[k]` holds one.
+    pub fn zoned(
+        points: impl IntoIterator<Item = (f32, f32, f32)>,
+        slices: &[Option<Slice>],
+    ) -> Self {
         let at = |v: f32, n: usize| (v.round().max(0.0) as usize).min(n - 1);
         let (mut px, mut ends) = (Vec::new(), Vec::new());
-        for (x, y, r) in points {
+        for (k, (x, y, r)) in points.into_iter().enumerate() {
             let r = r.min(MAX_RADIUS);
             let before = px.len();
-            if r >= 1.0 {
+            if let Some(s) = slices.get(k).copied().flatten() {
+                s.pixels(&mut px);
+            } else if r >= 1.0 {
                 let (x0, x1) = (
                     (x - r).ceil().max(0.0) as usize,
                     ((x + r).floor() as usize).min(WIDTH - 1),
@@ -296,6 +450,59 @@ mod tests {
         let mut out = [[9; 3]; 3];
         s.sample(&c, &mut out);
         assert_eq!(out, [[0, 0, 0], [10, 21, 0], [0, (HEIGHT - 1) as u8, 0]]);
+    }
+
+    #[test]
+    fn slices_split_a_ring_and_their_zones_start_small_and_grow() {
+        let ring: Vec<(f32, f32)> = (0..8).map(|i| Shape::Ring.local(i, 8)).collect();
+        let w = Wedge::around(&ring, 0.0);
+        let eighth = std::f32::consts::TAU / 8.0;
+        assert!((w[2].mid - 2.0 * eighth).abs() < 1e-4 && (w[2].half - eighth / 2.0).abs() < 1e-4);
+        assert!((w[0].radius - 50.0).abs() < 1e-3);
+        // the zone holds its centre of mass and stays inside its slice; growing widens it
+        let (cx, cy) = w[0].centre();
+        assert!(w[0].holds((cx, cy)) && !w[0].holds((0.0, -50.0)) && !w[0].holds((cx + 12.0, cy)));
+        let grown = Wedge { grow: 10.0, ..w[0] };
+        assert!(grown.holds((cx + 12.0, cy)) && grown.holds((0.0, -50.0)));
+        // an LED at the centre leaves the ring's slices as they are
+        let with_centre: Vec<(f32, f32)> = ring.iter().copied().chain([(0.0, 0.0)]).collect();
+        assert_eq!(
+            Wedge::around(&with_centre, 0.0)[4],
+            Wedge::around(&ring, 0.0)[4]
+        );
+        // one LED moved along the ring takes its slice with it
+        let mut moved = ring.clone();
+        moved[1] = Shape::Ring.local(3, 16);
+        let w = Wedge::around(&moved, 0.0);
+        assert!(w[1].mid > eighth && w[0].half > eighth / 2.0);
+    }
+
+    #[test]
+    fn a_slice_led_averages_its_zone() {
+        let mut c = Canvas::default();
+        c.paint(|x, _| if x < 100 { [200, 0, 0] } else { [0, 0, 200] });
+        // a fan of 4 at canvas (100, 100) at real size: the right slice reads blue, the left red
+        let leds: Vec<(f32, f32)> = (0..4).map(|i| Shape::Ring.local(i, 4)).collect();
+        let to_local = [MM_PER_PX, 0.0, 0.0, MM_PER_PX];
+        let slices: Vec<Option<Slice>> = Wedge::around(&leds, 0.0)
+            .into_iter()
+            .map(|wedge| {
+                Some(Slice {
+                    centre: [100.0, 100.0],
+                    to_local,
+                    wedge,
+                })
+            })
+            .collect();
+        let s = Samples::zoned(
+            leds.iter()
+                .map(|&(x, y)| (100.0 + x / 2.0, 100.0 + y / 2.0, 0.0)),
+            &slices,
+        );
+        let mut out = [[0; 3]; 4];
+        s.sample(&c, &mut out);
+        assert_eq!((out[1], out[3]), ([0, 0, 200], [200, 0, 0]));
+        assert!(s.ends[0] > 20, "a zone, not one pixel: {}", s.ends[0]);
     }
 
     #[test]

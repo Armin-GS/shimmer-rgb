@@ -84,6 +84,9 @@ fn small_setup() -> Setup {
             }),
         ),
     ];
+    // the rear fan reads its LEDs' slices
+    let rear = &mut s.header_mut(1).component[1];
+    (rear.slices, rear.led_size) = (true, Some(4.0));
     // a pump placed LED by LED: a ring of 8 and one in the middle, which also lights a second spot
     let ring: Vec<[f32; 2]> = (0..8)
         .map(|i| shimmer_canvas::Shape::Ring.local(i, 8))
@@ -108,6 +111,7 @@ fn small_setup() -> Setup {
         order: Some("GRB".into()),
         gamma: Some(2.2),
         led_size: Some(24.0),
+        slices: false,
         off_canvas: false,
         space: 0,
     }];

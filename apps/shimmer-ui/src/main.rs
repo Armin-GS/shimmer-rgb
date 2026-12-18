@@ -1036,6 +1036,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                             layout: name.clone(),
                             points: h.points(&placing),
                             sizes: h.sizes(&placing),
+                            slices: h.slices(&placing),
                         });
                     }
                 }
@@ -1613,6 +1614,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 layout: String::new(),
                 points: s.header_mut(n).points(&placing),
                 sizes: s.header_mut(n).sizes(&placing),
+                slices: s.header_mut(n).slices(&placing),
             });
             api.send(Command::Balance {
                 header: n,
@@ -1668,6 +1670,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                     layout: String::new(),
                     points: h.points(&placing),
                     sizes: h.sizes(&placing),
+                    slices: h.slices(&placing),
                 });
                 api.send(Command::Balance {
                     header: n,
@@ -1781,6 +1784,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                     layout: String::new(),
                     points: s.header_mut(n).points(&placing),
                     sizes: s.header_mut(n).sizes(&placing),
+                    slices: s.header_mut(n).slices(&placing),
                 });
             }
             let h = s.header_mut(n);
@@ -1993,6 +1997,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                         layout: String::new(),
                         points: h.points(&placing),
                         sizes: h.sizes(&placing),
+                        slices: h.slices(&placing),
                     });
                 }
                 show_layout(&ui, &mut s);
@@ -2546,9 +2551,17 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             2.0 * shimmer_canvas::MAX_RADIUS * shimmer_canvas::MM_PER_PX,
         );
         component(&e, n, j, &|c| {
-            c.led_size = (mm >= shimmer_canvas::MM_PER_PX).then_some(mm)
+            // a round patch under one pixel wide is one point; a zone grows by any amount
+            let least = if c.slices {
+                0.5
+            } else {
+                shimmer_canvas::MM_PER_PX
+            };
+            c.led_size = (mm >= least).then_some(mm)
         });
     });
+    let e = edit.clone();
+    layout.on_set_slices(move |n, j, on| component(&e, n, j, &|c| c.slices = on));
     let e = edit.clone();
     layout.on_led_preset(move |n, j, preset| {
         component(&e, n, j, &|c| match preset {
@@ -3324,11 +3337,12 @@ fn lit_leds(
             let (points, sizes) = (h.points(&placing), h.sizes(&placing));
             let mut lit = vec![[0; 3]; points.len()];
             let mut under = lit.clone();
-            let samples = shimmer_canvas::Samples::sized(
+            let samples = shimmer_canvas::Samples::zoned(
                 points
                     .iter()
                     .zip(sizes.iter().chain(std::iter::repeat(&0.0)))
                     .map(|(p, &r)| (p[0], p[1], r)),
+                &h.slices(&placing),
             );
             shimmer_scenes::draw(
                 &own,

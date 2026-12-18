@@ -269,6 +269,19 @@ export global Performance {
 
 // A labelled number field; `accepted` gets the typed value. With `mm`, `value` is a length in
 // millimetres, shown and typed in `Units`.
+// One choice of a segmented control.
+export component Segment inherits Rectangle {
+    in property <string> text;
+    in property <bool> active;
+    callback clicked;
+    min-width: label.preferred-width + 24px;
+    background: root.active ? Theme.glass-hover : touch.has-hover ? Theme.glass : transparent;
+    accessible-role: button;
+    accessible-label: root.text;
+    touch := TouchArea { clicked => { root.clicked(); } }
+    label := BodyText { text: root.text; color: root.active ? Theme.text-high : Theme.text-mid; }
+}
+
 export component Field inherits VerticalLayout {
     in property <string> label;
     in property <float> value;

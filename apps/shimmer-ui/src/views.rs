@@ -15,6 +15,7 @@ use shimmer_canvas::{Canvas, HEIGHT, Shape, WIDTH};
 use shimmer_config::{Place, Scenes, Setup};
 use shimmer_scenes::Item;
 use slint::{ComponentHandle, Model, ModelRc, VecModel};
+use std::fmt::Write as _;
 
 /// Colour orders in the Colour calibration card's list; the first is the header's own.
 pub const ORDERS: [&str; 6] = ["RGB", "RBG", "GRB", "GBR", "BRG", "BGR"];
@@ -373,9 +374,32 @@ pub fn layout_items(setup: &mut Setup) -> Vec<LayoutItem> {
                 y,
                 led: i as i32,
                 spot2: has_spot(i),
-                colour: Default::default(),
+                ..Default::default()
             };
-            let dots: Vec<LayoutDot> = c.locals().into_iter().enumerate().map(dot).collect();
+            let mut dots: Vec<LayoutDot> = c.locals().into_iter().enumerate().map(dot).collect();
+            // each LED's slice zone as path commands, in its own frame and stretched and turned
+            // as placed, and how far the zones reach either way
+            let (sin, cos) = p.rotation.to_radians().sin_cos();
+            let turn = |&(x, y): &(f32, f32)| {
+                let (x, y) = (x * p.scale_x, y * p.scale_y);
+                (x * cos - y * sin, x * sin + y * cos)
+            };
+            let mut reach = 0.0f32;
+            let mut path = |edge: &[(f32, f32)]| {
+                let mut out = String::new();
+                for (k, &(x, y)) in edge.iter().enumerate() {
+                    reach = reach.max(x.abs()).max(y.abs());
+                    let _ = write!(out, "{}{x:.2} {y:.2} ", if k == 0 { "M " } else { "L " });
+                }
+                out.push('Z');
+                out
+            };
+            for (d, w) in dots.iter_mut().zip(c.wedges().unwrap_or_default()) {
+                let edge = w.outline(48);
+                d.own_zone = path(&edge).into();
+                d.zone = path(&edge.iter().map(turn).collect::<Vec<_>>()).into();
+                (d.zx, d.zy) = w.centre();
+            }
             let extra: Vec<LayoutDot> = c
                 .extra
                 .iter()
@@ -427,6 +451,9 @@ pub fn layout_items(setup: &mut Setup) -> Vec<LayoutItem> {
                 dots: ModelRc::new(VecModel::from(dots)),
                 extra: ModelRc::new(VecModel::from(extra)),
                 led_size: c.led_size.unwrap_or(0.0),
+                can_slice: c.can_slice(),
+                slices: c.wedges().is_some(),
+                reach: reach + 1.0,
             });
         }
     }

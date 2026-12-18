@@ -5,22 +5,9 @@
 // fits the component's box to its LEDs.
 import { Button, ComboBox } from "../components/glass.slint";
 import { Theme } from "../theme/steel.slint";
-import { Field, Units } from "../components/basics.slint";
+import { Field, Units, Segment } from "../components/basics.slint";
 import { LayoutState, LayoutItem, LayoutDot } from "layout.slint";
 import { SectionTitle, BodyText, Hint } from "../components/classes.slint";
-
-// One choice of a segmented control.
-component Segment inherits Rectangle {
-    in property <string> text;
-    in property <bool> active;
-    callback clicked;
-    min-width: label.preferred-width + 24px;
-    background: root.active ? Theme.glass-hover : touch.has-hover ? Theme.glass : transparent;
-    accessible-role: button;
-    accessible-label: root.text;
-    touch := TouchArea { clicked => { root.clicked(); } }
-    label := BodyText { text: root.text; color: root.active ? Theme.text-high : Theme.text-mid; }
-}
 
 // A draggable LED dot at `x-mm`, `y-mm` (`mm` is one millimetre on screen), shifted by `dx`, `dy`
 // while it is dragged; the editor keeps the shift so picked dots move together.
@@ -209,6 +196,27 @@ export component LedEditor inherits Rectangle {
                     border-width: 1px;
                     border-color: Theme.accent;
                     background: Theme.accent.with-alpha(0.12);
+                }
+                // sampling by slice: each LED's zone under its dot, marked as the dot is (LED 1
+                // filled, the LED chosen or picked outlined), following it when it moves
+                if root.item.slices: Rectangle {
+                    x: area.cx - root.item.reach * area.mm;
+                    y: area.cy - root.item.reach * area.mm;
+                    width: 2 * root.item.reach * area.mm;
+                    height: self.width;
+                    for d[k] in root.item.dots: Path {
+                        width: parent.width;
+                        height: parent.height;
+                        viewbox-x: -root.item.reach;
+                        viewbox-y: -root.item.reach;
+                        viewbox-width: 2 * root.item.reach;
+                        viewbox-height: 2 * root.item.reach;
+                        commands: d.own-zone;
+                        property <bool> chosen: k == root.led || LayoutState.picked[k];
+                        fill: (k == 0 ? Theme.accent : Theme.text-low).with-alpha(0.2);
+                        stroke: self.chosen ? Theme.accent-text : Theme.text-mid;
+                        stroke-width: self.chosen ? 2px : 1px;
+                    }
                 }
                 for s in root.item.extra: Dot {
                     x-mm: s.x;

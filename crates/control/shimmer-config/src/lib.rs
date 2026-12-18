@@ -36,9 +36,13 @@ pub struct Component {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gamma: Option<f32>,
     /// Width in mm of the round patch of the canvas each LED averages (none: the one point under
-    /// it).
+    /// it); with `slices`, how far each LED's zone grows.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub led_size: Option<f32>,
+    /// Each LED averages a zone in its slice of the circle (`shimmer_canvas::Wedge`) instead of
+    /// a round patch; for fans and pumps.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub slices: bool,
     /// Taken off the canvas on the Layout page: an output that is on does not place it again.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub off_canvas: bool,
@@ -121,6 +125,17 @@ impl Component {
         self.locals().into_iter().map(move |l| {
             shimmer_canvas::to_canvas(l, (p.x, p.y), p.rotation, (p.scale_x, p.scale_y))
         })
+    }
+
+    /// Whether it can sample by slice: a fan or a pump.
+    pub fn can_slice(&self) -> bool {
+        matches!(self.kind.as_str(), "Fan" | "Pump")
+    }
+
+    /// Each LED's slice zone in its own frame, when it samples by slice.
+    pub fn wedges(&self) -> Option<Vec<shimmer_canvas::Wedge>> {
+        (self.slices && self.can_slice())
+            .then(|| shimmer_canvas::Wedge::around(&self.locals(), self.led_size.unwrap_or(0.0)))
     }
 
     /// Whether its LEDs were placed one by one in the LED editor.
@@ -449,11 +464,52 @@ impl HeaderSetup {
         self.component
             .iter()
             .flat_map(|c| {
-                let r = c.led_size.unwrap_or(0.0).max(0.0) / 2.0 / shimmer_canvas::MM_PER_PX;
+                let r = match c.wedges() {
+                    Some(_) => 0.0,
+                    None => c.led_size.unwrap_or(0.0).max(0.0) / 2.0 / shimmer_canvas::MM_PER_PX,
+                };
                 let [_, _, w, h] = on_canvas(tiles, c.space, [0.0, 0.0, r, r]);
                 std::iter::repeat_n(w.min(h), usize::from(c.leds))
             })
             .collect()
+    }
+
+    /// Each LED's slice on the canvas, in chain order: placed components that sample by slice
+    /// (`Component::slices`), none for the others.
+    pub fn slices(&self, tiles: &[Placing]) -> Vec<Option<shimmer_canvas::Slice>> {
+        let mut out = Vec::new();
+        for c in &self.component {
+            let n = usize::from(c.leds);
+            let (Some(p), Some(wedges)) = (&c.place, c.wedges()) else {
+                out.extend(std::iter::repeat_n(None, n));
+                continue;
+            };
+            // local mm to canvas pixels: stretch, turn, to pixels, onto the canvas's tile
+            let mm = shimmer_canvas::MM_PER_PX;
+            let [_, _, kx, ky] = on_canvas(tiles, c.space, [0.0, 0.0, 1.0, 1.0]);
+            let [x, y, ..] = on_canvas(tiles, c.space, [p.x / mm, p.y / mm, 0.0, 0.0]);
+            let (sin, cos) = p.rotation.to_radians().sin_cos();
+            let f = [
+                kx / mm * cos * p.scale_x,
+                -kx / mm * sin * p.scale_y,
+                ky / mm * sin * p.scale_x,
+                ky / mm * cos * p.scale_y,
+            ];
+            let det = f[0] * f[3] - f[1] * f[2];
+            if det.abs() < 1e-9 {
+                out.extend(std::iter::repeat_n(None, n));
+                continue;
+            }
+            let to_local = [f[3] / det, -f[1] / det, -f[2] / det, f[0] / det];
+            out.extend(wedges.into_iter().map(|wedge| {
+                Some(shimmer_canvas::Slice {
+                    centre: [x, y],
+                    to_local,
+                    wedge,
+                })
+            }));
+        }
+        out
     }
 
     /// Canvas position of each LED on the header, in chain order: placed components where they
@@ -1649,6 +1705,42 @@ pub fn save<T: Serialize>(path: &Path, value: &T) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_fan_sampling_by_slice_maps_the_canvas_back_onto_its_own_frame() {
+        let mut fan = Component {
+            kind: "Fan".into(),
+            leds: 8,
+            led_size: Some(4.0),
+            slices: true,
+            place: Some(Place {
+                rotation: 30.0,
+                scale_x: 1.2,
+                scale_y: -0.8,
+                ..Place::CENTRE
+            }),
+            ..Default::default()
+        };
+        let mut h = HeaderSetup::default();
+        h.component.push(fan.clone());
+        let (points, slices) = (h.points(&[]), h.slices(&[]));
+        assert_eq!(h.sizes(&[]), [0.0; 8], "no round patch");
+        for ((p, s), l) in points.iter().zip(&slices).zip(fan.locals()) {
+            let s = s.unwrap();
+            let [a, b, c, d] = s.to_local;
+            let (dx, dy) = (p[0] - s.centre[0], p[1] - s.centre[1]);
+            let back = (a * dx + b * dy, c * dx + d * dy);
+            assert!(
+                (back.0 - l.0).abs() < 1e-3 && (back.1 - l.1).abs() < 1e-3,
+                "{back:?} {l:?}"
+            );
+            assert_eq!(s.wedge.grow, 4.0);
+        }
+        // a strip never samples by slice
+        fan.kind = "Strip".into();
+        h.component[0] = fan;
+        assert!(h.slices(&[]).iter().all(Option::is_none));
+    }
 
     #[test]
     fn colour_orders_name_the_channel_each_led_takes() {

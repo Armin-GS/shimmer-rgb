@@ -6,9 +6,9 @@
 // and deletes saved layouts and has Undo and Redo. Auto-arrange and zoom come later.
 import { Button, CheckBox, LineEdit, ComboBox, ScrollView } from "../components/glass.slint";
 import { Theme } from "../theme/steel.slint";
-import { Field, IconButton, Units, HoldButton, TimedButton, Playing, Chip } from "../components/basics.slint";
+import { Field, IconButton, Units, HoldButton, TimedButton, Playing, Chip, Segment } from "../components/basics.slint";
 import { EffectSettings, EffectState, EffectList, ParamView } from "effects.slint";
-import { Floating, Plate, Tag, SectionTitle, ItemText, BodyText, Emphasis, Caption, Hint, Tiny } from "../components/classes.slint";
+import { Floating, Plate, Tag, SectionTitle, ItemText, BodyText, Emphasis, Caption, Hint, Tiny, OnPicture } from "../components/classes.slint";
 
 export struct LayoutDot {
     x: float,
@@ -18,6 +18,13 @@ export struct LayoutDot {
     spot2: bool,
     // what the LED shows now, while the effect preview runs
     colour: color,
+    // its slice zone when the component samples by slice: path commands in mm from the
+    // component's centre after scale and rotation (`zone`) and before (`own-zone`), and the
+    // zone's middle before
+    zone: string,
+    own-zone: string,
+    zx: float,
+    zy: float,
 }
 
 // A header component; `dots` are its LEDs in mm from its centre before scale and rotation,
@@ -63,8 +70,14 @@ export struct LayoutItem {
     half-h: float,
     dots: [LayoutDot],
     extra: [LayoutDot],
-    // width in mm of the patch each LED averages (0: the point under it)
+    // width in mm of the patch each LED averages (0: the point under it); with `slices`, how far
+    // each LED's zone grows
     led-size: float,
+    // a fan or pump, which can sample by slice, and whether it does; `reach` the farthest any
+    // zone goes from the centre (mm)
+    can-slice: bool,
+    slices: bool,
+    reach: float,
 }
 
 export global LayoutState {
@@ -127,6 +140,8 @@ export global LayoutState {
     callback set(int, int, float, float, float, float, float);
     // a component's LED size in mm (header, component, mm)
     callback set-led-size(int, int, float);
+    // whether a fan or pump samples by slice (header, component, on)
+    callback set-slices(int, int, bool);
     callback identify(int, int, int);
     callback stop-identify(int, int, int);
     // ── LED editor, on the selected item ──
@@ -168,6 +183,9 @@ export component LedDots inherits Rectangle {
     in property <float> hh;
     in property <bool> chosen;
     in property <bool> previewing;
+    // a handle is dragged: the shape follows it, so slice zones (drawn as placed) show as dots
+    in property <bool> editing;
+    property <bool> zones: root.item.slices && !root.editing;
     // second spots: a ring in the colour of their LED
     for spot in root.item.extra: Rectangle {
         property <float> lx: spot.x * root.sx;
@@ -180,7 +198,39 @@ export component LedDots inherits Rectangle {
         border-width: 2px;
         border-color: root.previewing ? spot.colour : Theme.text-mid;
     }
+    // sampling by slice: each LED's zone in place of its dot and drawn as the dot is (LED 1
+    // marked, the LED's colour over the effect), numbered in its middle on the chosen component
+    if root.zones: Rectangle {
+        x: (root.hw - root.item.reach) * root.mm;
+        y: (root.hh - root.item.reach) * root.mm;
+        width: 2 * root.item.reach * root.mm;
+        height: self.width;
+        for dot[k] in root.item.dots: Path {
+            width: parent.width;
+            height: parent.height;
+            viewbox-x: -root.item.reach;
+            viewbox-y: -root.item.reach;
+            viewbox-width: 2 * root.item.reach;
+            viewbox-height: 2 * root.item.reach;
+            commands: dot.zone;
+            fill: root.previewing ? dot.colour : (k == 0 ? Theme.accent-text : Theme.text-mid).with-alpha(0.35);
+            stroke: k == 0 ? Theme.accent-text : #000000B0;
+            stroke-width: k == 0 ? 1.5px : 1px;
+        }
+    }
+    if root.zones && root.chosen: Rectangle {
+        for dot[k] in root.item.dots: OnPicture {
+            property <float> lx: dot.zx * root.sx;
+            property <float> ly: dot.zy * root.sy;
+            x: (root.hw + self.lx * root.c - self.ly * root.s) * root.mm - self.width / 2;
+            y: (root.hh + self.lx * root.s + self.ly * root.c) * root.mm - self.height / 2;
+            text: k + 1;
+            color: k == 0 ? Theme.accent-text : Theme.text-high;
+            font-size: 10px;
+        }
+    }
     for dot[k] in root.item.dots: Rectangle {
+        visible: !root.zones;
         property <float> lx: dot.x * root.sx;
         property <float> ly: dot.y * root.sy;
         // the LED in mm from the centre, turned
@@ -211,7 +261,7 @@ export component LedDots inherits Rectangle {
             background: Theme.text-low.with-alpha(0.12);
         }
         // LED numbers on the selected component: inside a ring (the handles are outside), beside a line
-        if root.chosen: Text {
+        if root.chosen: OnPicture {
             property <float> len: Math.sqrt(parent.px * parent.px + parent.py * parent.py);
             property <float> ox: root.item.shape == 0 && self.len > 1 ? -parent.px / self.len : -root.s;
             property <float> oy: root.item.shape == 0 && self.len > 1 ? -parent.py / self.len : root.c;
@@ -220,7 +270,6 @@ export component LedDots inherits Rectangle {
             text: k + 1;
             color: k == 0 ? Theme.accent-text : Theme.text-high;
             font-size: 10px;
-            font-weight: k == 0 ? 700 : 400;
         }
     }
 }
@@ -667,6 +716,7 @@ export component LayoutPage inherits FocusScope {
                         hh: it.hh;
                         chosen: it.chosen;
                         previewing: LayoutState.previewing;
+                        editing: it.editing;
                     }
                     // its name on a small glass tag under the plate
                     Tag {
@@ -927,16 +977,34 @@ export component LayoutPage inherits FocusScope {
                         }
                     }
                 }
+                if root.current.can-slice: VerticalLayout {
+                    spacing: 4px;
+                    Caption { text: "Each LED reads"; }
+                    HorizontalLayout {
+                        alignment: start;
+                        Rectangle {
+                            height: 32px;
+                            border-radius: 6px;
+                            border-width: 1px;
+                            border-color: Theme.well-edge;
+                            clip: true;
+                            HorizontalLayout {
+                                Segment { text: "LED point"; active: !root.current.slices; clicked => { LayoutState.set-slices(root.current.header, root.current.index, false); } }
+                                Segment { text: "Slice"; active: root.current.slices; clicked => { LayoutState.set-slices(root.current.header, root.current.index, true); } }
+                            }
+                        }
+                    }
+                }
                 HorizontalLayout {
                     spacing: 10px;
                     Field {
-                        label: "LED size";
+                        label: root.current.slices ? "Grow by" : "LED size";
                         mm: true;
                         value: root.current.led-size;
                         accepted(v) => { LayoutState.set-led-size(root.current.header, root.current.index, v); }
                     }
                     Hint {
- text: "Each LED averages a circle this wide; 0 reads one point.";
+ text: root.current.slices ? "Each LED averages a zone in its slice of the fan, grown this far on every side." : "Each LED averages a circle this wide; 0 reads one point.";
  
  wrap: word-wrap;
  vertical-alignment: center;

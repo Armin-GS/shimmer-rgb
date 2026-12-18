@@ -10,7 +10,7 @@ use super::Follow;
 use super::{BLINK, BLINK_STEPS, FRAMES, TEST, frame_gap, identify};
 use super::{lamps, openrgb, usb};
 use shimmer_api::{Command, Event};
-use shimmer_canvas::{Canvas, Samples};
+use shimmer_canvas::{Canvas, Samples, Slice};
 use shimmer_config::{LAMPS, NetworkColours, NetworkLighting, OPENRGB, Running, USB};
 use shimmer_devices::providers::wled;
 use shimmer_scenes::{Layer, Target};
@@ -70,7 +70,7 @@ struct Light {
     follows: Option<(Vec<Layer>, u8)>,
     /// Its LED places in each saved layout sent (`Command::Layout`), by name (empty: the one in
     /// use), and the layout `samples` was made from.
-    layouts: Vec<(String, Vec<[f32; 2]>, Vec<f32>)>,
+    layouts: Vec<(String, Vec<[f32; 2]>, Vec<f32>, Vec<Option<Slice>>)>,
     shown_layout: Option<String>,
 }
 
@@ -119,21 +119,23 @@ impl Light {
         let Some(i) = i.filter(|&i| self.shown_layout.as_ref() != Some(&self.layouts[i].0)) else {
             return;
         };
-        let (name, points, sizes) = self.layouts[i].clone();
-        self.set_points(&points, &sizes);
+        let (name, points, sizes, slices) = self.layouts[i].clone();
+        self.set_points(&points, &sizes, &slices);
         self.shown_layout = Some(name);
     }
 
     /// Sizes every buffer for `points` (one per LED, at most `wled::MAX_LEDS`), each LED averaging
-    /// a patch of the radius `sizes` gives it; colours set by hand keep their LEDs.
-    fn set_points(&mut self, points: &[[f32; 2]], sizes: &[f32]) {
+    /// a patch of the radius `sizes` gives it or its zone in `slices`; colours set by hand keep
+    /// their LEDs.
+    fn set_points(&mut self, points: &[[f32; 2]], sizes: &[f32], slices: &[Option<Slice>]) {
         let points = &points[..points.len().min(wled::MAX_LEDS)];
         let n = points.len();
-        self.samples = Samples::sized(
+        self.samples = Samples::zoned(
             points
                 .iter()
                 .enumerate()
                 .map(|(i, p)| (p[0], p[1], sizes.get(i).copied().unwrap_or(0.0))),
+            slices,
         );
         self.chosen.resize(n, [0; 3]);
         self.gains.resize(n, [100; 3]);
@@ -537,13 +539,14 @@ pub fn run(
                 layout,
                 points,
                 sizes,
+                slices,
             } => {
                 if let Some(l) = light(&mut lights, header).map(|i| &mut lights[i]) {
                     if l.shown_layout.as_ref() == Some(&layout) {
                         l.shown_layout = None; // its places changed: sample them again
                     }
                     l.layouts.retain(|s| s.0 != layout);
-                    l.layouts.push((layout, points, sizes));
+                    l.layouts.push((layout, points, sizes, slices));
                     l.use_layout(follow.layout());
                 }
             }
@@ -756,7 +759,7 @@ mod tests {
     #[test]
     fn a_light_follows_the_effect_or_its_fixed_colour_calibrated_and_blinks_for_identify() {
         let mut l = Light::new(4, "");
-        l.set_points(&[[10.0, 10.0], [20.0, 10.0]], &[]);
+        l.set_points(&[[10.0, 10.0], [20.0, 10.0]], &[], &[]);
         let red = Effect {
             colour: [200, 0, 0],
             ..Kind::Solid.defaults()
@@ -863,7 +866,7 @@ mod tests {
         let mut l = Light::new(4, "");
         l.chosen = back.device[1].colours.clone();
         l.draw(0.0, 100, &mut Canvas::default(), Instant::now()); // before its layout: nothing to show yet
-        l.set_points(&[[0.0, 0.0]; 3], &[]);
+        l.set_points(&[[0.0, 0.0]; 3], &[], &[]);
         assert_eq!(
             l.chosen,
             vec![[9, 0, 0], [9, 0, 0], [0, 0, 0]],

@@ -126,6 +126,17 @@ export component Hint inherits Text {
     font-size: 12px;
 }
 
+// A number or short label drawn over the canvas picture: bold and light with a dark outline, so
+// it reads on any colour the effect shows under it.
+export component OnPicture inherits Text {
+    color: Theme.text-high;
+    font-size: 11px;
+    font-weight: 700;
+    stroke: #000000D0;
+    stroke-width: 3px;
+    stroke-style: outside;
+}
+
 export component Tiny inherits Text {
     color: Theme.text-high;
     font-size: 11px;
