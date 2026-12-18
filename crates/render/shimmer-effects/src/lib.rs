@@ -2327,11 +2327,32 @@ fn rocket_demo(g: &mut Game, name: &str, p: f32, at: f32, length: f32) {
     }
 }
 
-/// Seconds since the first call in this process: the time game moments are stamped with and
-/// measured against.
+/// Nanoseconds added to `clock_base`'s elapsed time to give `effect_time` (`set_effect_time`).
+static EFFECT_OFFSET: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(0);
+
+fn clock_base() -> &'static Instant {
+    static BASE: OnceLock<Instant> = OnceLock::new();
+    BASE.get_or_init(Instant::now)
+}
+
+/// Seconds on the effects' clock: the time every effect is drawn at, the same for every device
+/// and, once `set_effect_time` has been given the devices' reading, in the window's previews, so
+/// a canvas shows the moment the LEDs show.
+pub fn effect_time() -> f64 {
+    let ns = clock_base().elapsed().as_nanos() as i64 + EFFECT_OFFSET.load(Relaxed);
+    ns as f64 / 1e9
+}
+
+/// Sets the effects' clock to read `secs` now (the devices' reading, in the window).
+pub fn set_effect_time(secs: f64) {
+    let ns = (secs * 1e9) as i64 - clock_base().elapsed().as_nanos() as i64;
+    EFFECT_OFFSET.store(ns, Relaxed);
+}
+
+/// The time game moments are stamped with and measured against: the effects' clock
+/// (`effect_time`), so a moment the devices stamped reads the same in the window.
 pub fn clock() -> f32 {
-    static START: OnceLock<Instant> = OnceLock::new();
-    START.get_or_init(Instant::now).elapsed().as_secs_f32()
+    effect_time() as f32
 }
 
 /// The screen as a grid of cells (columns, rows), each the average colour under it.
@@ -2459,6 +2480,18 @@ fn value_noise(x: f32, y: f32) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_effect_clock_takes_another_reading_and_runs_on_from_it() {
+        // a millisecond on, so the tests running beside it see no jump
+        let to = effect_time() + 0.001;
+        set_effect_time(to);
+        let first = effect_time();
+        assert!((first - to).abs() < 0.01, "{first} for {to}");
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        let later = effect_time() - first;
+        assert!((0.04..0.2).contains(&later), "runs on: {later}");
+    }
 
     #[global_allocator]
     static A: shimmer_diag::CountingAlloc = shimmer_diag::CountingAlloc;

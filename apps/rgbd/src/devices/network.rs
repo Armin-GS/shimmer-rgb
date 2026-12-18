@@ -395,7 +395,7 @@ pub fn run(
     let mut save_due: Option<Instant> = None;
 
     let mut lights: Vec<Light> = Vec::new();
-    let (mut canvas, mut buf, start) = (Canvas::default(), [0; wled::PACKET], Instant::now());
+    let (mut canvas, mut buf) = (Canvas::default(), [0; wled::PACKET]);
     let (mut paused, mut due, mut pending) = (false, Instant::now() + IDLE, None);
     let (mut frame, mut still_since) = (Instant::now(), None::<Instant>);
     loop {
@@ -437,7 +437,7 @@ pub fn run(
                         super::listen(layers);
                     }
                     if let Some(target) =
-                        l.draw(start.elapsed().as_secs_f64(), master, &mut canvas, now)
+                        l.draw(shimmer_api::effect_time(), master, &mut canvas, now)
                     {
                         on_event(Event::Identifying { target, on: false });
                     }

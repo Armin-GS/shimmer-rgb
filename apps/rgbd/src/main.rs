@@ -355,6 +355,10 @@ fn serve(
         outbox.lock().unwrap().connect();
         report_start_at_login(outbox);
         outbox.lock().unwrap().send(games_set_up());
+        outbox
+            .lock()
+            .unwrap()
+            .send(Event::EffectTime(shimmer_api::effect_time()));
         outbox.lock().unwrap().send(input_choices(prefs)); // outputs and displays as they are now
         for command in shimmer_api::read::<Command>(commands) {
             let Ok(command) = command else { break };

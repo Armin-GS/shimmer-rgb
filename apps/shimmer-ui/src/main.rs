@@ -248,6 +248,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                     show_inputs(&ui, &inputs, running);
                 }
                 Event::GamesSetUp(games) => show_games_set_up(&ui, &games),
+                Event::EffectTime(secs) => shimmer_api::set_effect_time(secs),
                 Event::InputChoices {
                     outputs,
                     displays,
@@ -1448,16 +1449,15 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     });
     show_layout(&ui, &mut setup.borrow_mut());
     // The Layout page draws what the devices show: the layers as a picture, and each LED filled
-    // with the colour it gets. Drawn here with the same code, not sent by the daemon; the
-    // effect's clock is the window's, so the motion matches but not its phase. The same timer
+    // with the colour it gets. Drawn here with the same code, not sent by the daemon, on the
+    // devices' effect clock (`Event::EffectTime`), so it shows the moment the LEDs show. The same timer
     // plays the effect of the Effects tile under the mouse pointer, and the selected scene on the
     // Scenes page over that scene's layout.
     let preview = slint::Timer::default();
     let (weak, setup_now) = (ui.as_weak(), setup.clone());
-    let (mut canvas, mut picture, started) = (
+    let (mut canvas, mut picture) = (
         shimmer_canvas::Canvas::default(),
         shimmer_canvas::Canvas::default(),
-        std::time::Instant::now(),
     );
     // the tile under the mouse and when it came there: it plays from its first frame
     let mut hovered = (-1, std::time::Instant::now());
@@ -1539,9 +1539,10 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             if layers.is_empty() && scene.is_none() {
                 return;
             }
-            let t = if tile.is_some() { hovered.1 } else { started }
-                .elapsed()
-                .as_secs_f64();
+            let t = match tile {
+                Some(_) => hovered.1.elapsed().as_secs_f64(),
+                None => shimmer_api::effect_time(),
+            };
             shimmer_scenes::draw(
                 &layers,
                 t,

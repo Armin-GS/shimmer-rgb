@@ -4,8 +4,9 @@
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 pub use shimmer_config::{Lighting, Period, Rule, Schedule, When};
 pub use shimmer_effects::{
-    Effect, Inputs, Kind, Param, SCREEN, demo, inputs, load_user_effects, sample_when_idle,
-    set_inputs, source, user_effect, user_effect_problems, user_inputs,
+    Effect, Inputs, Kind, Param, SCREEN, demo, effect_time, inputs, load_user_effects,
+    sample_when_idle, set_effect_time, set_inputs, source, user_effect, user_effect_problems,
+    user_inputs,
 };
 pub use shimmer_scenes::{Blend, Follows, Layer, Scene, Target};
 use std::fs::{File, OpenOptions};
@@ -327,6 +328,9 @@ pub enum Event {
     },
     /// The games set up to send their state (`SetUpGame`), on connect and after each change.
     GamesSetUp(Vec<Kind>),
+    /// What the devices' effect clock reads (`effect_time`), on connect: the window's previews
+    /// draw at the same time, so they show what the LEDs show.
+    EffectTime(f64),
     /// The audio outputs and displays to choose from, as (id, name), with the choices made; on
     /// connect and after each change.
     InputChoices {
