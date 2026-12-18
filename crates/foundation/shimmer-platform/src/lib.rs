@@ -237,10 +237,16 @@ pub fn pawnio_installed() -> bool {
     pawnio_folder().join("PawnIOLib.dll").exists()
 }
 
-/// Steam's own folder, from the path Steam keeps in the registry; none without Steam.
+/// Steam's own folder: the path Steam keeps for this user, else the one its installer keeps for
+/// the PC; none without Steam.
 pub fn steam_folder() -> Option<PathBuf> {
-    use windows_sys::Win32::System::Registry::HKEY_CURRENT_USER;
-    reg_string(HKEY_CURRENT_USER, r"Software\Valve\Steam", "SteamPath").map(PathBuf::from)
+    use windows_sys::Win32::System::Registry::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE};
+    reg_string(HKEY_CURRENT_USER, r"Software\Valve\Steam", "SteamPath")
+        .or_else(|| {
+            let key = r"SOFTWARE\WOW6432Node\Valve\Steam";
+            reg_string(HKEY_LOCAL_MACHINE, key, "InstallPath")
+        })
+        .map(PathBuf::from)
 }
 
 /// The install folder Windows' list of installed programs gives for entry `key` (for example
