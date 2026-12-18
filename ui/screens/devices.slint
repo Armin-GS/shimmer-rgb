@@ -5,7 +5,7 @@ import { Theme } from "../theme/steel.slint";
 import { ListItem, Card, HoldButton, TimedButton, IconButton, Chip } from "../components/basics.slint";
 import { ColourChoice } from "../components/colours.slint";
 import { LineEdit, SpinBox, ComboBox, Slider, Button, ScrollView, CheckBox, Switch } from "../components/glass.slint";
-import { Floating, Well, PageTitle, SectionTitle, ItemTitle, ItemText, BodyText, Emphasis, Caption, Hint } from "../components/classes.slint";
+import { Floating, Scrim, Well, PageTitle, SectionTitle, ItemTitle, ItemText, BodyText, Emphasis, Caption, Hint } from "../components/classes.slint";
 
 export struct ComponentRow {
     name: string,
@@ -87,6 +87,74 @@ export struct FoundView {
 export struct FoundGroup {
     status: int,
     devices: [FoundView],
+}
+
+// A known part in the model list: its LEDs as dots in a square, 0 to 1 each way, LED 1 first.
+export struct ModelDot {
+    x: float,
+    y: float,
+}
+
+export struct ModelView {
+    // its place in the full list of known parts
+    index: int,
+    name: string,
+    // brand, type and LED count
+    detail: string,
+    dots: [ModelDot],
+}
+
+// The list of known parts a component's row opens: searching narrows it, and choosing one gives
+// the component that part's name, type, LED count and LED positions.
+export global ModelPicker {
+    // the output and the component it sets; `component` is -1 while the list is closed
+    in-out property <int> number;
+    in-out property <int> component: -1;
+    in property <[ModelView]> models;
+    in property <int> total;
+    callback search(string);
+    callback choose(int);
+}
+
+// One part in the model list: its LED layout, name and details.
+component ModelRow inherits Rectangle {
+    in property <ModelView> model;
+    callback clicked;
+    height: 52px;
+    border-radius: 8px;
+    background: touch.has-hover ? Theme.glass-hover : transparent;
+    accessible-role: button;
+    accessible-label: root.model.name;
+    touch := TouchArea { clicked => { root.clicked(); } }
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+        spacing: 12px;
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 40px;
+                height: 40px;
+                border-radius: 6px;
+                background: Theme.window;
+                for d[k] in root.model.dots: Rectangle {
+                    x: 3px + d.x * 34px - self.width / 2;
+                    y: 3px + d.y * 34px - self.height / 2;
+                    width: k == 0 ? 5px : 3px;
+                    height: self.width;
+                    border-radius: self.width / 2;
+                    background: k == 0 ? Theme.accent-text : Theme.text-mid;
+                }
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            spacing: 2px;
+            horizontal-stretch: 1;
+            ItemText { text: root.model.name; overflow: elide; }
+            Caption { text: root.model.detail; overflow: elide; }
+        }
+    }
 }
 
 export global FoundState {
@@ -917,6 +985,7 @@ export component DevicesPage inherits Rectangle {
                         HorizontalLayout {
                             spacing: 8px;
                             Hint { text: "Name"; min-width: 100px; horizontal-stretch: 1; }
+                            if root.header.argb || root.header.network: Rectangle { width: 32px; }
                             Hint { text: "Type"; width: 96px; }
                             Hint { text: "LEDs"; width: 84px; }
                             Hint { text: "Copies"; width: 84px; }
@@ -931,6 +1000,18 @@ export component DevicesPage inherits Rectangle {
                                 horizontal-stretch: 1;
                                 text: c.name;
                                 edited(t) => { root.edit-component(root.number, j, t, c.kind, c.leds, c.copies); }
+                            }
+                            if root.header.argb || root.header.network: VerticalLayout {
+                                alignment: center;
+                                IconButton {
+                                    label: "Choose a model";
+                                    commands: "M 3 4 L 13 4 M 3 8 L 13 8 M 3 12 L 9 12";
+                                    clicked => {
+                                        ModelPicker.number = root.number;
+                                        ModelPicker.component = j;
+                                        ModelPicker.search("");
+                                    }
+                                }
                             }
                             ComboBox {
                                 width: 96px;
@@ -1137,4 +1218,55 @@ export component DevicesPage inherits Rectangle {
             }
         }
     }
+
+    // ── Model list ───────────────────────────────────────────────
+    if ModelPicker.component >= 0: Scrim {
+        Floating {
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            width: Math.min(parent.width - 48px, 560px);
+            height: Math.min(parent.height - 48px, 640px);
+            VerticalLayout {
+                padding: 18px;
+                spacing: 10px;
+                HorizontalLayout {
+                    spacing: 12px;
+                    VerticalLayout {
+                        spacing: 4px;
+                        horizontal-stretch: 1;
+                        SectionTitle { text: "Choose a model"; }
+                        BodyText {
+                            wrap: word-wrap;
+                            text: "The component takes the model's name, type, LED count and LED positions. Where it sits and its colour settings stay.";
+                        }
+                    }
+                    VerticalLayout {
+                        alignment: start;
+                        Button { text: "Cancel"; clicked => { ModelPicker.component = -1; } }
+                    }
+                }
+                search := LineEdit {
+                    placeholder-text: "Search by brand or name, like SL120";
+                    edited(t) => { ModelPicker.search(t); }
+                    init => { self.focus(); }
+                }
+                Caption { text: ModelPicker.models.length + " of " + ModelPicker.total + " models"; }
+                model-scroll := ScrollView {
+                    vertical-stretch: 1;
+                    VerticalLayout {
+                        width: model-scroll.visible-width;
+                        spacing: 2px;
+                        for m in ModelPicker.models: ModelRow {
+                            model: m;
+                            clicked => {
+                                ModelPicker.choose(m.index);
+                                ModelPicker.component = -1;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
 }

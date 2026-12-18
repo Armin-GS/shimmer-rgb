@@ -594,6 +594,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             (0, "first-run-4"),
             (0, "close-note"),
             (5, "devices-board"),
+            (5, "devices-models"),
             (5, "devices-experimental"),
             (0, "theme-3"),
             (0, "theme-4"),
@@ -741,6 +742,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             ui.set_openrgb_state(if name == "devices-openrgb" { 2 } else { 0 });
             ui.set_lamps_state(if name == "devices-lamps" { 1 } else { 2 });
             ui.global::<LayoutState>().set_can_undo(true);
+            // the model list open on the board's first component, searched for "lian"
+            let picker = ui.global::<ModelPicker>();
+            picker.set_component(if name == "devices-models" { 0 } else { -1 });
+            picker.set_total(shimmer_config::models().len() as i32);
+            picker.set_models(slint::ModelRc::new(slint::VecModel::from(
+                views::model_rows("lian"),
+            )));
             let kind = match name {
                 "effects-screen" => shimmer_api::Kind::Screen,
                 "effects-game" => shimmer_api::Kind::CounterStrike,

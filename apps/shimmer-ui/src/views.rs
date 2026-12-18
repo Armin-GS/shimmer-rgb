@@ -4,8 +4,9 @@
 use crate::{
     AutomaticState, ColourText, ComponentRow, DiagRow, DiagSecond, DiagState, EffectState,
     FoundGroup, FoundState, FoundView, HeaderView, HomeState, InputsState, LayerView, LayoutDot,
-    LayoutItem, LayoutState, LayoutZone, MainWindow, ParamView, PartView, Performance, PeriodView,
-    RuleView, SceneBox, SceneCell, SceneState, SceneView, ScheduleState, SpaceView,
+    LayoutItem, LayoutState, LayoutZone, MainWindow, ModelDot, ModelView, ParamView, PartView,
+    Performance, PeriodView, RuleView, SceneBox, SceneCell, SceneState, SceneView, ScheduleState,
+    SpaceView,
 };
 use shimmer_api::{
     Blend, Effect, Follows, Found, FoundStatus, Kind, Layer, Lighting, Param, Scene, Schedule,
@@ -353,6 +354,53 @@ pub fn change_param(
         rows.set_row_data(r, v);
     }
     true
+}
+
+/// The known parts whose brand, name or type hold every word of `search` (any case, punctuation
+/// ignored), each with its LEDs fitted into a square.
+pub fn model_rows(search: &str) -> Vec<ModelView> {
+    let bare = |s: &str| {
+        s.to_lowercase()
+            .chars()
+            .filter(|c| c.is_alphanumeric())
+            .collect::<String>()
+    };
+    let words: Vec<String> = search.split_whitespace().map(bare).collect();
+    shimmer_config::models()
+        .iter()
+        .enumerate()
+        .filter(|(_, m)| {
+            let all = bare(&format!("{} {} {}", m.brand, m.name, m.kind));
+            words.iter().all(|w| all.contains(w.as_str()))
+        })
+        .map(|(i, m)| {
+            let (lo, hi) = m
+                .spots
+                .iter()
+                .fold(([f32::MAX; 2], [f32::MIN; 2]), |(lo, hi), s| {
+                    (
+                        [lo[0].min(s[0]), lo[1].min(s[1])],
+                        [hi[0].max(s[0]), hi[1].max(s[1])],
+                    )
+                });
+            let size = (hi[0] - lo[0]).max(hi[1] - lo[1]).max(1e-3);
+            let mid = |k: usize| (lo[k] + hi[k]) / 2.0;
+            ModelView {
+                index: i as i32,
+                name: m.name.as_str().into(),
+                detail: format!("{} · {} · {} LEDs", m.brand, m.kind, m.spots.len()).into(),
+                dots: ModelRc::new(VecModel::from(
+                    m.spots
+                        .iter()
+                        .map(|s| ModelDot {
+                            x: 0.5 + (s[0] - mid(0)) / size,
+                            y: 0.5 + (s[1] - mid(1)) / size,
+                        })
+                        .collect::<Vec<_>>(),
+                )),
+            }
+        })
+        .collect()
 }
 
 /// Every component of the headers and network devices as the Layout page draws it.

@@ -71,6 +71,34 @@ pub fn channels(order: &str) -> [u8; 3] {
     }
 }
 
+// ─── Known parts ──────────────────────────────────────────────────
+/// A known part's LED layout (`data/components.toml`): its LEDs in chain order, in mm from its
+/// centre.
+#[derive(Clone, Debug, Deserialize)]
+pub struct Model {
+    pub name: String,
+    pub brand: String,
+    /// One of the component kinds: Fan, Pump, Strip or Other.
+    pub kind: String,
+    pub spots: Vec<[f32; 2]>,
+}
+
+/// Every known part, by brand and then name.
+pub fn models() -> &'static [Model] {
+    static MODELS: std::sync::OnceLock<Vec<Model>> = std::sync::OnceLock::new();
+    MODELS.get_or_init(|| {
+        #[derive(Deserialize)]
+        struct File {
+            component: Vec<Model>,
+        }
+        let text = include_str!("../../../../data/components.toml");
+        let mut all = toml::from_str::<File>(text).map_or_else(|_| Vec::new(), |f| f.component);
+        all.retain(|m| !m.spots.is_empty());
+        all.sort_by(|a, b| (&a.brand, &a.name).cmp(&(&b.brand, &b.name)));
+        all
+    })
+}
+
 /// A second spot of LED `led` (0-based in the component), in the same frame as `spots`.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Extra {
@@ -125,6 +153,16 @@ impl Component {
         self.locals().into_iter().map(move |l| {
             shimmer_canvas::to_canvas(l, (p.x, p.y), p.rotation, (p.scale_x, p.scale_y))
         })
+    }
+
+    /// Takes `model`'s name, kind, LED count and LED layout; where it sits, its copies, colour
+    /// calibration and sampling stay.
+    pub fn use_model(&mut self, model: &Model) {
+        self.name.clone_from(&model.name);
+        self.kind.clone_from(&model.kind);
+        self.leds = model.spots.len() as u16;
+        self.spots.clone_from(&model.spots);
+        self.extra.clear();
     }
 
     /// Whether it can sample by slice: a fan or a pump.
@@ -1705,6 +1743,31 @@ pub fn save<T: Serialize>(path: &Path, value: &T) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn known_parts_load_and_a_component_takes_one() {
+        let all = models();
+        assert!(all.len() > 150, "{}", all.len());
+        assert!(
+            all.iter()
+                .all(|m| ["Fan", "Pump", "Strip", "Other"].contains(&m.kind.as_str()))
+        );
+        let infinity = all
+            .iter()
+            .find(|m| m.name == "UNIFan SL120 Infinity" && m.spots.len() == 20)
+            .expect("a dual-ring fan");
+        let mut c = Component {
+            kind: "Strip".into(),
+            leds: 3,
+            copies: 2,
+            led_size: Some(4.0),
+            place: Some(Place::CENTRE),
+            ..Default::default()
+        };
+        c.use_model(infinity);
+        assert_eq!((c.kind.as_str(), c.leds, c.copies), ("Fan", 20, 2));
+        assert!(c.custom() && c.place.is_some() && c.led_size == Some(4.0));
+    }
 
     #[test]
     fn a_fan_sampling_by_slice_maps_the_canvas_back_onto_its_own_frame() {

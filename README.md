@@ -46,6 +46,7 @@ fight each other over the same controller. Shimmer RGB keeps four promises inste
 | Feature | What it does |
 |---|---|
 | **One canvas** | Place, turn and stretch every device on a canvas, so an effect flows across the whole desk instead of playing on each device separately. |
+| **Known parts** | Pick a fan, pump head or strip from about 300 known models and it takes that part's LED layout. Fans and pumps can read each LED's slice of the circle for smoother rings. |
 | **26 effects** | Twelve react to something: sound, the screen, processor or graphics load, typing, or a game. |
 | **Games** | Counter-Strike 2, Dota 2, League of Legends, Forza and Rocket League, from the data each game publishes for this purpose. Health, cooldowns, stuns, bombs and goals each get their own look, so a keyboard shows more than one colour wave. Game memory is never read. |
 | **Scenes** | Stack effects as layers; a layer's opacity can follow the music or a load. |

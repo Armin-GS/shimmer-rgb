@@ -2756,6 +2756,35 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         }
     });
 
+    // the model list: every known part, narrowed by the words searched for; choosing one gives the
+    // component its LED layout
+    let weak = ui.as_weak();
+    ui.global::<ModelPicker>().on_search(move |text| {
+        let Some(ui) = weak.upgrade() else { return };
+        let g = ui.global::<ModelPicker>();
+        g.set_total(shimmer_config::models().len() as i32);
+        g.set_models(slint::ModelRc::new(slint::VecModel::from(
+            views::model_rows(&text),
+        )));
+    });
+    let (e, weak) = (edit.clone(), ui.as_weak());
+    ui.global::<ModelPicker>().on_choose(move |i| {
+        let Some(ui) = weak.upgrade() else { return };
+        let g = ui.global::<ModelPicker>();
+        let (n, j) = (g.get_number(), g.get_component());
+        let Some(model) = usize::try_from(i)
+            .ok()
+            .and_then(|i| shimmer_config::models().get(i))
+        else {
+            return;
+        };
+        e(n, true, &|cs| {
+            if let Some(c) = cs.get_mut(j.max(0) as usize) {
+                c.use_model(model);
+            }
+        });
+    });
+
     // white balance: kept and sent at once; the row is updated in place so the sliders keep the drag
     let (e, h) = (edit.clone(), headers.clone());
     ui.on_set_balance(move |n, j, r, g, b| {
