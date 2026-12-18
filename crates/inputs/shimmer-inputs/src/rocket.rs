@@ -45,6 +45,7 @@ pub fn want() {
 #[derive(Default)]
 struct State {
     heard: Option<Instant>,
+    /// The viewed player's team: 1 blue, 2 orange, 0 not known yet.
     team: f32,
     boost: f32,
     demolished: bool,
@@ -86,28 +87,35 @@ impl State {
         match message["Event"].as_str().unwrap_or("") {
             "UpdateState" => {
                 let game = &data["Game"];
-                if game["bHasTarget"].as_bool() == Some(true) {
-                    self.team = team(&game["Target"]["TeamNum"]).unwrap_or(self.team);
-                    self.viewed = game["Target"]["Name"].as_str().unwrap_or("").to_string();
-                    let name = &game["Target"]["Name"];
-                    let player = data["Players"]
-                        .as_array()
-                        .and_then(|all| all.iter().find(|p| &p["Name"] == name));
-                    self.boost = player
-                        .and_then(|p| p["Boost"].as_f64())
-                        .map_or(0.0, |b| (b / 100.0) as f32);
-                    self.demolished = player.and_then(|p| p["bDemolished"].as_bool()) == Some(true);
-                    let flag = |k: &str| player.and_then(|p| p[k].as_bool()) == Some(true);
+                // the camera follows other players in goal replays and on the podium, and a
+                // target with no name is none: only a live view says who is playing
+                let target = game["Target"]["Name"].as_str().unwrap_or("");
+                let live_view = game["bReplay"].as_bool() != Some(true)
+                    && game["bHasWinner"].as_bool() != Some(true);
+                if game["bHasTarget"].as_bool() == Some(true) && !target.is_empty() && live_view {
+                    self.viewed = target.to_string();
+                }
+                let player = data["Players"].as_array().and_then(|all| {
+                    all.iter().find(|p| {
+                        !self.viewed.is_empty() && p["Name"].as_str() == Some(&self.viewed)
+                    })
+                });
+                if let Some(p) = player {
+                    self.team = side(&p["TeamNum"]);
+                    self.boost = p["Boost"].as_f64().map_or(0.0, |b| (b / 100.0) as f32);
+                    self.demolished = p["bDemolished"].as_bool() == Some(true);
+                    let flag = |k: &str| p[k].as_bool() == Some(true);
                     (r.boosting, r.supersonic) = (flag("bBoosting"), flag("bSupersonic"));
                 }
-                r.team = self.team + 1.0;
+                r.team = self.team;
                 self.overtime = game["bOvertime"].as_bool() == Some(true);
                 if let Some(left) = game["TimeSeconds"].as_f64() {
                     r.clock_left = left as f32;
                 }
                 for t in game["Teams"].as_array().into_iter().flatten() {
                     let goals = t["Score"].as_f64().unwrap_or(0.0) as f32;
-                    if side(&t["TeamNum"]) == r.team {
+                    // blue's until the player's team is known, as the effect shows it
+                    if side(&t["TeamNum"]) == r.team.max(1.0) {
                         r.score = goals;
                     } else {
                         r.score_other = goals;
@@ -131,6 +139,8 @@ impl State {
                 r.goal_mine = me(&data["Scorer"]);
                 r.goal_at = at;
             }
+            // replays show past touches again
+            "BallHit" | "CrossbarHit" if r.replay => {}
             "BallHit" => {
                 let hitters = data["Players"].as_array();
                 r.hit_team = hitters
@@ -173,7 +183,7 @@ impl State {
                 }
             }
             "MatchEnded" => {
-                self.won = team(&data["WinnerTeamNum"]) == Some(self.team);
+                self.won = self.team > 0.0 && side(&data["WinnerTeamNum"]) == self.team;
                 r.winner = side(&data["WinnerTeamNum"]);
                 r.ended_at = at;
             }
@@ -204,7 +214,7 @@ impl State {
             flashed: goal.0,
             burning: goal.1,
             planted: self.overtime,
-            mana: self.team,
+            mana: (self.team - 1.0).max(0.0),
             stunned: self.demolished,
             night: self.won,
             boost: self.boost,
@@ -523,8 +533,8 @@ mod tests {
         let take = |s: &mut State, json: &str| s.take(&serde_json::from_str(json).unwrap(), now);
         take(
             &mut s,
-            r#"{"Event":"UpdateState","Data":{"Players":[],"Game":{"bHasTarget":true,
-            "Target":{"Name":"B","TeamNum":1},"TimeSeconds":42,"Ball":{"Speed":3000,"TeamNum":1},
+            r#"{"Event":"UpdateState","Data":{"Players":[{"Name":"A","TeamNum":0},{"Name":"B","TeamNum":1}],
+            "Game":{"bHasTarget":true,"Target":{"Name":"B","TeamNum":1},"TimeSeconds":42,"Ball":{"Speed":3000,"TeamNum":1},
             "Teams":[{"TeamNum":0,"Score":3},{"TeamNum":1,"Score":1}]}}}"#,
         );
         let g = s.game(now);
@@ -537,6 +547,20 @@ mod tests {
             (1.0, 3.0),
             "the viewed player's team first"
         );
+        // the replay camera on another player, or no target, leaves the team as it was
+        for game in [
+            r#"{"bReplay":true,"bHasTarget":true,"Target":{"Name":"A","TeamNum":0}}"#,
+            r#"{"bHasTarget":true,"Target":{"Name":"","TeamNum":0}}"#,
+            r#"{"bHasTarget":false}"#,
+        ] {
+            take(
+                &mut s,
+                &format!(
+                    r#"{{"Event":"UpdateState","Data":{{"Players":[{{"Name":"A","TeamNum":0}},{{"Name":"B","TeamNum":1}}],"Game":{game}}}}}"#
+                ),
+            );
+            assert_eq!(s.game(now).team, 2.0, "{game}");
+        }
         take(
             &mut s,
             r#"{"Event":"BallHit","Data":{"Players":[{"Name":"B","TeamNum":1}],"Ball":{"PostHitSpeed":6000}}}"#,

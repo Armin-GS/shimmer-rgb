@@ -834,7 +834,9 @@ pub(crate) fn rocket_league(e: &Effect, t: f32, c: &mut Canvas) {
     let ar = aspects(e);
     let now = clock();
     let white = [255; 3];
-    let me = if g.team > 0.0 { g.team } else { 1.0 };
+    // the player's team, blue until the game says (`known` then)
+    let known = g.team > 0.0;
+    let me = if known { g.team } else { 1.0 };
     let (mine, theirs) = (side(me), side(3.0 - me));
     // moments in your colour, lighter than the pitch they light up
     let glow = add(mine, white, 0.35);
@@ -851,7 +853,7 @@ pub(crate) fn rocket_league(e: &Effect, t: f32, c: &mut Canvas) {
     let spectating = fade(R, 3, g.boost > 0.0 || g.boosting);
     let boosting = fade(R, 4, g.boosting);
     let supersonic = fade(R, 5, g.supersonic);
-    let won = g.winner > 0.0 && g.winner == me;
+    let won = g.winner > 0.0 && (g.winner == me || !known);
     let boost_trail = glide(R, 4, g.health);
     let tick = since_tick(g.clock_left, now);
     let counting = !g.overtime && g.winner == 0.0 && !g.replay && g.clock_left > 0.0;
@@ -1073,7 +1075,10 @@ pub(crate) fn rocket_league(e: &Effect, t: f32, c: &mut Canvas) {
             }
             let a = goal?;
             let strength = 0.6 + 0.4 * g.goal_power;
-            if g.goal_team == me {
+            // celebrated in the scorer's colour; a goal with the player's team not known yet
+            // is celebrated too
+            if g.goal_team == me || !known {
+                let glow = add(side(g.goal_team), white, 0.35);
                 let rings = (0..3).fold(0.0f32, |r, k| {
                     let ak = a - k as f32 * 0.55;
                     if ak < 0.0 {
@@ -1095,7 +1100,7 @@ pub(crate) fn rocket_league(e: &Effect, t: f32, c: &mut Canvas) {
                 let wipe = cover(1.0 - u, ease_out(a / 0.5)).unwrap_or(0.0);
                 let fall =
                     cover(1.0 - v, 1.0 - ease_out(((a - 1.5) / 2.5).max(0.0))).unwrap_or(0.0);
-                Some((scale(theirs, 0.8), strength * 0.75 * wipe * fall))
+                Some((scale(side(g.goal_team), 0.8), strength * 0.75 * wipe * fall))
             }
         }
         // won: fireworks in your colour with gold; lost: the winners' colour in slow falling
@@ -1103,11 +1108,12 @@ pub(crate) fn rocket_league(e: &Effect, t: f32, c: &mut Canvas) {
         4 if ended > 0.0 => {
             if won {
                 let f = fireworks(u, v, ar[4], t, 1.3);
-                let lit = add(mix(scale(mine, 0.2), mine, f), e.tint(5), f * f * f * 0.7);
+                let ours = side(g.winner);
+                let lit = add(mix(scale(ours, 0.2), ours, f), e.tint(5), f * f * f * 0.7);
                 Some((lit, ended))
             } else {
                 let stripes = 0.5 + 0.5 * (TAU * (v * 3.0 - t * 0.3)).sin();
-                Some((scale(theirs, 0.12 + 0.18 * stripes), ended))
+                Some((scale(side(g.winner), 0.12 + 0.18 * stripes), ended))
             }
         }
         _ => None,
