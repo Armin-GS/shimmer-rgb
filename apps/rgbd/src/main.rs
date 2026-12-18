@@ -247,6 +247,8 @@ fn run() -> std::io::Result<()> {
     let (to_schedule, schedule_rx) = mpsc::channel();
     let (o, q, s) = (outbox.clone(), queues.clone(), to_schedule.clone());
     thread::spawn(move || run_schedule(schedule_rx, &dir, &o, &q));
+    let (o, p) = (outbox.clone(), prefs_path.clone());
+    thread::spawn(move || keep_rocket_league(&o, &p));
     let (o, q) = (outbox.clone(), queues.clone());
     let p = prefs_path.clone();
     let quit = tray.quitter();
@@ -456,7 +458,15 @@ fn handle(
                 change_prefs(prefs, outbox, |p| p.game_token = token.clone());
             }
             shimmer_inputs::game::set_token(&token);
-            let event = match shimmer_inputs::game::install(shimmer_platform::steam_folder().as_deref(), &token, game) {
+            let done = shimmer_inputs::game::install(
+                shimmer_platform::steam_folder().as_deref(),
+                &token,
+                game,
+            );
+            if done.is_ok() && game == shimmer_api::Kind::RocketLeague {
+                change_prefs(prefs, outbox, |p| p.rocket_league = true);
+            }
+            let event = match done {
                 Ok(_) if game == shimmer_api::Kind::Dota2 => Event::Status("Dota 2 set up: add -gamestateintegration to its launch options in Steam, then start or restart the game".into()),
                 Ok(_) => Event::Status(format!("{} set up: start the game, or restart it if it runs", game.name())),
                 Err(e) => Event::Problem(format!("Could not set up {}: {e}.", game.name())),
@@ -465,10 +475,12 @@ fn handle(
             outbox.lock().unwrap().send(games_set_up());
         }
         Command::RemoveGame(game) => {
-            let event = match shimmer_inputs::game::remove(
-                shimmer_platform::steam_folder().as_deref(),
-                game,
-            ) {
+            let done =
+                shimmer_inputs::game::remove(shimmer_platform::steam_folder().as_deref(), game);
+            if done.is_ok() && game == shimmer_api::Kind::RocketLeague {
+                change_prefs(prefs, outbox, |p| p.rocket_league = false);
+            }
+            let event = match done {
                 Ok(()) => Event::Status(format!(
                     "{} no longer sends its state to Shimmer RGB",
                     game.name()
@@ -1011,6 +1023,44 @@ fn watch_apps(
         if let Some(app) = owner.as_deref().filter(|&a| a != "openrgb") {
             o.send(Event::Problem(format!("{} is running, so Shimmer RGB has let go of your lights; it takes them back when {0} quits.", shimmer_platform::app_name(app))));
         }
+    }
+}
+
+/// Keeps Rocket League's Stats API on while the user has it set up: a game update writes its ini
+/// again with the data off, so every 5 s it is checked and turned on again before the next start.
+fn keep_rocket_league(outbox: &Mutex<Outbox<&File>>, prefs: &Path) {
+    use shimmer_api::Kind::RocketLeague;
+    let set_up = |p: &Path| shimmer_config::load::<Preferences>(p).is_ok_and(|p| p.rocket_league);
+    let steam = shimmer_platform::steam_folder();
+    // set up before the choice was kept
+    if !set_up(prefs) && shimmer_inputs::game::installed(steam.as_deref(), RocketLeague) {
+        change_prefs(prefs, outbox, |p| p.rocket_league = true);
+    }
+    // one try for each time it is found off, so a failure is told once
+    let mut tried = false;
+    loop {
+        thread::sleep(Duration::from_secs(5));
+        if !set_up(prefs) || shimmer_inputs::game::installed(steam.as_deref(), RocketLeague) {
+            tried = false;
+            continue;
+        }
+        if std::mem::replace(&mut tried, true) {
+            continue;
+        }
+        let token = shimmer_config::load::<Preferences>(prefs)
+            .unwrap_or_default()
+            .game_token;
+        let mut o = outbox.lock().unwrap();
+        match shimmer_inputs::game::install(steam.as_deref(), &token, RocketLeague) {
+            Ok(_) => o.send(Event::Status(
+                "Rocket League's update turned its game data off; Shimmer RGB turned it on again"
+                    .into(),
+            )),
+            Err(e) => o.send(Event::Problem(format!(
+                "Could not turn Rocket League's game data on again: {e}."
+            ))),
+        }
+        o.send(games_set_up());
     }
 }
 

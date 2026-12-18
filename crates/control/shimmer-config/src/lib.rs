@@ -1379,6 +1379,9 @@ pub struct Preferences {
     /// The token Counter-Strike 2's posts carry (in the config file Set up wrote); empty until then.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub game_token: String,
+    /// Rocket League was set up: its Stats API is turned on again when a game update turns it off.
+    #[serde(default)]
+    pub rocket_league: bool,
     /// The output the audio effects listen to, by its Windows endpoint id; empty: the default output.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub audio_output: String,
@@ -1463,6 +1466,7 @@ impl Default for Preferences {
             frame_rate: thirty(),
             hotkeys: Vec::new(),
             game_token: String::new(),
+            rocket_league: false,
             audio_output: String::new(),
             sensitivity: full(),
             display: String::new(),
