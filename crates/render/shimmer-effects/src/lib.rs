@@ -2174,6 +2174,11 @@ pub fn demo(game: Kind, event: Option<u8>) {
     DEMO[0].store(if event.is_some() { id } else { 0 }, Relaxed);
 }
 
+/// Whether a demo of `game`'s events plays now (`demo`).
+pub fn demo_playing(game: Kind) -> bool {
+    demo_state(game).is_some()
+}
+
 /// The state a demo of `game` shows now, while one plays.
 fn demo_state(game: Kind) -> Option<Game> {
     let id = DEMO[0].load(Relaxed);

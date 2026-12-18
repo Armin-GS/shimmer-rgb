@@ -248,9 +248,10 @@ pub fn draw(
     }
     for l in layers.iter().rev().filter(|l| l.visible) {
         let opacity = u16::from(l.opacity.min(100));
-        let opacity = l
-            .follows
-            .value()
+        // a game layer playing a demo of its events shows whatever its opacity follows
+        let follows = (!shimmer_effects::demo_playing(l.effect.kind)).then(|| l.follows.value());
+        let opacity = follows
+            .flatten()
             .map_or(opacity, |v| (f32::from(opacity) * v.clamp(0.0, 1.0)) as u16);
         // without a picture to show, the effect draws only the pixels under the LEDs; squeezed
         // into an area it reads anywhere on the canvas
