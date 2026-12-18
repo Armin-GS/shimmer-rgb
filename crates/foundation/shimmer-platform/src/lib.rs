@@ -243,6 +243,23 @@ pub fn steam_folder() -> Option<PathBuf> {
     reg_string(HKEY_CURRENT_USER, r"Software\Valve\Steam", "SteamPath").map(PathBuf::from)
 }
 
+/// The install folder Windows' list of installed programs gives for entry `key` (for example
+/// `EpicGames-Sugar`, as the Epic Games launcher names a game's entry), for this user or the
+/// whole PC; none when no entry names a folder.
+pub fn installed_at(key: &str) -> Option<PathBuf> {
+    use windows_sys::Win32::System::Registry::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE};
+    let path =
+        |view: &str| format!(r"SOFTWARE\{view}Microsoft\Windows\CurrentVersion\Uninstall\{key}");
+    [
+        (HKEY_CURRENT_USER, path("")),
+        (HKEY_LOCAL_MACHINE, path("")),
+        (HKEY_LOCAL_MACHINE, path(r"WOW6432Node\")),
+    ]
+    .into_iter()
+    .find_map(|(root, key)| reg_string(root, &key, "InstallLocation"))
+    .map(PathBuf::from)
+}
+
 /// Whether Windows Dynamic Lighting drives the device whose instance path contains `device` (for
 /// example `VID_048D&PID_5711`): its main switch is on, and the device's own switch is on or was
 /// never set. Unreadable settings count as off.
@@ -659,6 +676,7 @@ mod tests {
             super::reg_string(HKEY_LOCAL_MACHINE, key, "NoSuchValueHere"),
             None
         );
+        assert_eq!(super::installed_at("NoSuchProgramHere"), None);
     }
 
     #[test]

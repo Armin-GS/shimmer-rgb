@@ -266,8 +266,11 @@ fn inis(steam: Option<&Path>) -> Vec<PathBuf> {
         .and_then(|s| crate::game::find_cfg(s, r"steamapps\common\rocketleague\TAGame\Config"));
     let manifests = std::env::var_os("ProgramData")
         .map(|d| PathBuf::from(d).join(r"Epic\EpicGamesLauncher\Data\Manifests"));
+    // the launcher's own records, else the entry it adds to Windows' installed programs (the
+    // per-user launcher keeps no records in ProgramData)
     let from_epic = manifests
         .and_then(|m| epic_install(&m))
+        .or_else(|| shimmer_platform::installed_at("EpicGames-Sugar"))
         .map(|f| f.join(r"TAGame\Config"))
         .filter(|c| c.is_dir());
     from_steam
