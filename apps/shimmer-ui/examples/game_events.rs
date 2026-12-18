@@ -1,6 +1,8 @@
 //! Plays every game event demo ("Try a game event") and saves frames of each, a fifth, half
 //! and four fifths of the way through, in sheets of six events to `target/game-events/*.png`
-//! (each sheet three frames wide, the first sheet of a game starting with its sample match).
+//! (each sheet three frames wide, the first sheet of a game starting with its sample match),
+//! and the same frames as a device with few LEDs shows them (`*-keys-*.png`): a grid of 22 by 6
+//! keys, each lit by the point at its centre, with one LED at the canvas centre in the corner.
 //! With `time`, prints how long a whole-canvas frame of each event takes instead.
 //!
 //! `cargo run --release -p shimmer-ui --example game_events -- [game name | time]`
@@ -26,6 +28,32 @@ fn save(name: &str, frames: &[Vec<[u8; 3]>], cols: usize) {
     let mut enc = png::Encoder::new(file, w as u32, h as u32);
     enc.set_color(png::ColorType::Rgb);
     enc.write_header().unwrap().write_image_data(&img).unwrap();
+}
+
+/// `frame` as a grid of 22 by 6 keys sees it, each key the colour at its centre, with a
+/// swatch in the top left corner of what one LED at the canvas centre shows.
+fn keys(frame: &[[u8; 3]]) -> Vec<[u8; 3]> {
+    const COLS: usize = 22;
+    const ROWS: usize = 6;
+    let (kw, kh) = (WIDTH / COLS, HEIGHT / ROWS);
+    let one = frame[HEIGHT / 2 * WIDTH + WIDTH / 2];
+    (0..WIDTH * HEIGHT)
+        .map(|i| {
+            let (x, y) = (i % WIDTH, i / WIDTH);
+            if x < 44 && y < 44 {
+                return if x < 4 || y < 4 || x >= 40 || y >= 40 {
+                    [90; 3]
+                } else {
+                    one
+                };
+            }
+            let (cx, cy) = ((x / kw).min(COLS - 1), (y / kh).min(ROWS - 1));
+            if x % kw < 2 || y % kh < 2 {
+                return [20; 3];
+            }
+            frame[(cy * kh + kh / 2) * WIDTH + cx * kw + kw / 2]
+        })
+        .collect()
 }
 
 fn main() {
@@ -87,8 +115,11 @@ fn main() {
             println!("{} {i}: {name}", kind.name());
         }
         demo(kind, None);
-        for (n, chunk) in frames.chunks(18).enumerate() {
-            save(&format!("{}-{n}", kind.name().replace(' ', "")), chunk, 3);
+        let sparse: Vec<_> = frames.iter().map(|f| keys(f)).collect();
+        for (n, (chunk, few)) in frames.chunks(18).zip(sparse.chunks(18)).enumerate() {
+            let name = kind.name().replace(' ', "");
+            save(&format!("{name}-{n}"), chunk, 3);
+            save(&format!("{name}-keys-{n}"), few, 3);
         }
     }
 }
