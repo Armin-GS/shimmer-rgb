@@ -4,8 +4,8 @@
 use crate::{
     AutomaticState, ColourText, ComponentRow, DiagRow, DiagSecond, DiagState, EffectState,
     FoundGroup, FoundState, FoundView, HeaderView, HomeState, InputsState, LayerView, LayoutDot,
-    LayoutItem, LayoutState, MainWindow, ParamView, PartView, Performance, PeriodView, RuleView,
-    SceneBox, SceneCell, SceneState, SceneView, ScheduleState, SpaceView,
+    LayoutItem, LayoutState, LayoutZone, MainWindow, ParamView, PartView, Performance, PeriodView,
+    RuleView, SceneBox, SceneCell, SceneState, SceneView, ScheduleState, SpaceView,
 };
 use shimmer_api::{
     Blend, Effect, Follows, Found, FoundStatus, Kind, Layer, Lighting, Param, Scene, Schedule,
@@ -376,7 +376,7 @@ pub fn layout_items(setup: &mut Setup) -> Vec<LayoutItem> {
                 spot2: has_spot(i),
                 ..Default::default()
             };
-            let mut dots: Vec<LayoutDot> = c.locals().into_iter().enumerate().map(dot).collect();
+            let dots: Vec<LayoutDot> = c.locals().into_iter().enumerate().map(dot).collect();
             // each LED's slice zone as path commands, in its own frame and stretched and turned
             // as placed, and how far the zones reach either way
             let (sin, cos) = p.rotation.to_radians().sin_cos();
@@ -394,12 +394,18 @@ pub fn layout_items(setup: &mut Setup) -> Vec<LayoutItem> {
                 out.push('Z');
                 out
             };
-            for (d, w) in dots.iter_mut().zip(c.wedges().unwrap_or_default()) {
-                let edge = w.outline(48);
-                d.own_zone = path(&edge).into();
-                d.zone = path(&edge.iter().map(turn).collect::<Vec<_>>()).into();
-                (d.zx, d.zy) = w.centre();
-            }
+            let zones: Vec<LayoutZone> = (c.wedges().unwrap_or_default().iter())
+                .map(|w| {
+                    let edge = w.outline(48);
+                    let (zx, zy) = w.centre();
+                    LayoutZone {
+                        own_zone: path(&edge).into(),
+                        zone: path(&edge.iter().map(turn).collect::<Vec<_>>()).into(),
+                        zx,
+                        zy,
+                    }
+                })
+                .collect();
             let extra: Vec<LayoutDot> = c
                 .extra
                 .iter()
@@ -452,7 +458,8 @@ pub fn layout_items(setup: &mut Setup) -> Vec<LayoutItem> {
                 extra: ModelRc::new(VecModel::from(extra)),
                 led_size: c.led_size.unwrap_or(0.0),
                 can_slice: c.can_slice(),
-                slices: c.wedges().is_some(),
+                slices: !zones.is_empty(),
+                zones: ModelRc::new(VecModel::from(zones)),
                 reach: reach + 1.0,
             });
         }

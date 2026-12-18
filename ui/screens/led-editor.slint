@@ -204,14 +204,14 @@ export component LedEditor inherits Rectangle {
                     y: area.cy - root.item.reach * area.mm;
                     width: 2 * root.item.reach * area.mm;
                     height: self.width;
-                    for d[k] in root.item.dots: Path {
+                    for z[k] in root.item.zones: Path {
                         width: parent.width;
                         height: parent.height;
                         viewbox-x: -root.item.reach;
                         viewbox-y: -root.item.reach;
                         viewbox-width: 2 * root.item.reach;
                         viewbox-height: 2 * root.item.reach;
-                        commands: d.own-zone;
+                        commands: z.own-zone;
                         property <bool> chosen: k == root.led || LayoutState.picked[k];
                         fill: (k == 0 ? Theme.accent : Theme.text-low).with-alpha(0.2);
                         stroke: self.chosen ? Theme.accent-text : Theme.text-mid;

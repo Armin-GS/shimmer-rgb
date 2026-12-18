@@ -18,9 +18,12 @@ export struct LayoutDot {
     spot2: bool,
     // what the LED shows now, while the effect preview runs
     colour: color,
-    // its slice zone when the component samples by slice: path commands in mm from the
-    // component's centre after scale and rotation (`zone`) and before (`own-zone`), and the
-    // zone's middle before
+}
+
+// An LED's slice zone when its component samples by slice: path commands in mm from the
+// component's centre after scale and rotation (`zone`) and before (`own-zone`), and the zone's
+// middle before. Kept apart from `LayoutDot`, whose colours change every frame.
+export struct LayoutZone {
     zone: string,
     own-zone: string,
     zx: float,
@@ -73,10 +76,11 @@ export struct LayoutItem {
     // width in mm of the patch each LED averages (0: the point under it); with `slices`, how far
     // each LED's zone grows
     led-size: float,
-    // a fan or pump, which can sample by slice, and whether it does; `reach` the farthest any
-    // zone goes from the centre (mm)
+    // a fan or pump, which can sample by slice, and whether it does: each LED's zone (by LED),
+    // `reach` the farthest any zone goes from the centre (mm)
     can-slice: bool,
     slices: bool,
+    zones: [LayoutZone],
     reach: float,
 }
 
@@ -205,23 +209,23 @@ export component LedDots inherits Rectangle {
         y: (root.hh - root.item.reach) * root.mm;
         width: 2 * root.item.reach * root.mm;
         height: self.width;
-        for dot[k] in root.item.dots: Path {
+        for z[k] in root.item.zones: Path {
             width: parent.width;
             height: parent.height;
             viewbox-x: -root.item.reach;
             viewbox-y: -root.item.reach;
             viewbox-width: 2 * root.item.reach;
             viewbox-height: 2 * root.item.reach;
-            commands: dot.zone;
-            fill: root.previewing ? dot.colour : (k == 0 ? Theme.accent-text : Theme.text-mid).with-alpha(0.35);
+            commands: z.zone;
+            fill: root.previewing ? root.item.dots[k].colour : (k == 0 ? Theme.accent-text : Theme.text-mid).with-alpha(0.35);
             stroke: k == 0 ? Theme.accent-text : #000000B0;
             stroke-width: k == 0 ? 1.5px : 1px;
         }
     }
     if root.zones && root.chosen: Rectangle {
-        for dot[k] in root.item.dots: OnPicture {
-            property <float> lx: dot.zx * root.sx;
-            property <float> ly: dot.zy * root.sy;
+        for z[k] in root.item.zones: OnPicture {
+            property <float> lx: z.zx * root.sx;
+            property <float> ly: z.zy * root.sy;
             x: (root.hw + self.lx * root.c - self.ly * root.s) * root.mm - self.width / 2;
             y: (root.hh + self.lx * root.s + self.ly * root.c) * root.mm - self.height / 2;
             text: k + 1;
@@ -979,7 +983,7 @@ export component LayoutPage inherits FocusScope {
                 }
                 if root.current.can-slice: VerticalLayout {
                     spacing: 4px;
-                    Caption { text: "Each LED reads"; }
+                    Caption { text: "Each LED takes its colour from"; }
                     HorizontalLayout {
                         alignment: start;
                         Rectangle {
@@ -989,8 +993,8 @@ export component LayoutPage inherits FocusScope {
                             border-color: Theme.well-edge;
                             clip: true;
                             HorizontalLayout {
-                                Segment { text: "LED point"; active: !root.current.slices; clicked => { LayoutState.set-slices(root.current.header, root.current.index, false); } }
-                                Segment { text: "Slice"; active: root.current.slices; clicked => { LayoutState.set-slices(root.current.header, root.current.index, true); } }
+                                Segment { text: "Its spot"; active: !root.current.slices; clicked => { LayoutState.set-slices(root.current.header, root.current.index, false); } }
+                                Segment { text: "Its slice"; active: root.current.slices; clicked => { LayoutState.set-slices(root.current.header, root.current.index, true); } }
                             }
                         }
                     }
@@ -1004,7 +1008,7 @@ export component LayoutPage inherits FocusScope {
                         accepted(v) => { LayoutState.set-led-size(root.current.header, root.current.index, v); }
                     }
                     Hint {
- text: root.current.slices ? "Each LED averages a zone in its slice of the fan, grown this far on every side." : "Each LED averages a circle this wide; 0 reads one point.";
+ text: root.current.slices ? "Each LED averages a zone in its slice of the fan, grown this far on every side. The more LEDs, the narrower the slices: zones meet after a few mm." : "Each LED averages a circle this wide; 0 reads one point.";
  
  wrap: word-wrap;
  vertical-alignment: center;
