@@ -363,7 +363,7 @@ component BalanceCard inherits Card {
         }
         // the test colour line
         @children
-        Caption { wrap: word-wrap; text: "With the header white, lower the colour that shows too strongly."; }
+        Caption { wrap: word-wrap; text: "Set the device colour to white, then lower the colour that shows too strongly."; }
         HorizontalLayout {
             spacing: 6px;
             Caption { text: "R"; vertical-alignment: center; }
@@ -379,7 +379,7 @@ component BalanceCard inherits Card {
             ComboBox {
                 width: 150px;
                 enabled: root.names.length > 0;
-                model: ["As the header", "RBG", "GRB", "GBR", "BRG", "BGR"];
+                model: ["As the device", "RBG", "GRB", "GBR", "BRG", "BGR"];
                 index: root.item.order;
                 selected => { root.order(self.current-index); }
             }
@@ -1102,7 +1102,7 @@ export component DevicesPage inherits Rectangle {
                             padding: 16px;
                             spacing: 8px;
                             SectionTitle { text: "Find the LED count"; }
-                            Caption { wrap: word-wrap; text: "Lights the header from the chosen LED (white) to the end (red), blue between. Move it up until nothing lights: that is the LED count (counting from 0). The header goes back to its lighting 10 s after the last move."; }
+                            Caption { wrap: word-wrap; text: "Lights the device from the chosen LED (white) to the end (red), blue between. Move it up until nothing lights: that is the LED count (counting from 0). The device goes back to its lighting 10 s after the last move."; }
                             HorizontalLayout {
                                 spacing: 12px;
                                 Slider {
@@ -1135,7 +1135,7 @@ export component DevicesPage inherits Rectangle {
                             padding: 16px;
                             spacing: 8px;
                             SectionTitle { text: "Map LED positions"; }
-                            Caption { wrap: word-wrap; text: "Lights one LED at a time to show where each sits. The header goes back to its lighting 10 s after the last click."; }
+                            Caption { wrap: word-wrap; text: "Lights one LED at a time to show where each sits. The device goes back to its lighting 10 s after the last click."; }
                             HorizontalLayout {
                                 spacing: 8px;
                                 alignment: start;

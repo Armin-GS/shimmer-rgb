@@ -2117,7 +2117,7 @@ pub fn show_resources(
     s.set_fps(format!("{fps:.0}/s").into());
     s.set_growth(
         growth
-            .map_or_else(|| "after an hour".into(), |g| format!("{g:+.1} MB/h"))
+            .map_or_else(|| "measuring".into(), |g| format!("{g:+.1} MB/h"))
             .into(),
     );
     s.set_rising(rising);

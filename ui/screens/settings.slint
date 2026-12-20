@@ -367,7 +367,7 @@ export component SettingsPage inherits Rectangle {
                         Line { }
                         SettingRow {
                             name: "Backup";
-                            detail: root.backup-note != "" ? root.backup-note : "One file with the components on each header and where they sit, the scenes, the schedule and the brightness. Import saves what you have first, as before-import.toml.";
+                            detail: root.backup-note != "" ? root.backup-note : "One file with the components on each device and where they sit, the scenes, the schedule and the brightness. Import saves what you have first, as before-import.toml.";
                             HorizontalLayout {
                                 spacing: 8px;
                                 alignment: end;
@@ -388,7 +388,7 @@ export component SettingsPage inherits Rectangle {
                                 { n: "ARGB header current", d: "a header whose LEDs would draw more than 2.4 A is dimmed evenly." },
                                 { n: "Device memory", d: "temporary commands only; a device that can store its lighting has its own switch on the Devices page." },
                                 { n: "Quitting and sleep", d: "the lights go off while Shimmer RGB is not running." },
-                                { n: "Other RGB apps", d: "Shimmer RGB does not start beside another lighting app, and leaves the motherboard to Windows Dynamic Lighting while it uses it." },
+                                { n: "Other RGB apps", d: "Shimmer RGB does not start beside another lighting app, and leaves a device to Windows Dynamic Lighting while Windows uses it." },
                             ]: BodyText {
  text: l.n + ": " + l.d;
  
@@ -442,7 +442,7 @@ export component SettingsPage inherits Rectangle {
                 VerticalLayout {
                     SettingRow {
                         name: "Frame rate";
-                        detail: "Effect frames a second on the motherboard headers. More is smoother and uses more processor time; a board that cannot keep up draws fewer.";
+                        detail: "Effect frames a second. More is smoother and uses more processor time; a device that cannot keep up shows fewer.";
                         property <int> fps: Performance.frame-rate;
                         changed fps => { rate.value = self.fps; }
                         HorizontalLayout {

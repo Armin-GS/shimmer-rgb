@@ -1,5 +1,5 @@
 // Effects page: the built-in effects as tiles and
-// the settings of the one chosen. Choosing a tile runs it on the motherboard headers at once.
+// the settings of the one chosen. Choosing a tile runs it at once.
 // Search, the category chips and installing effects come with inputs (P4) and user effects (P5).
 import { Slider, Button, ScrollView, LineEdit, ComboBox, CheckBox } from "../components/glass.slint";
 import { Theme } from "../theme/steel.slint";
@@ -370,7 +370,7 @@ export component EffectsPage inherits Rectangle {
                     HorizontalLayout {
                         spacing: 6px;
                         Caption {
- text: EffectState.running == EffectState.selected ? "Built-in · running on the motherboard headers" : "Built-in · not running";
+ text: EffectState.running == EffectState.selected ? "Running" : "Not running";
  
  horizontal-stretch: 1;
  wrap: word-wrap;
