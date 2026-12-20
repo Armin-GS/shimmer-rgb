@@ -510,8 +510,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     show_setup(&ui, &mut demo, &scenes.scene[0], 0);
     show_scene(false);
     // Home: an hour of steady memory, brightness and the running scene
-    let history: Vec<f32> = (0..60).map(|i| 18.2 + (i % 7) as f32 * 0.03).collect();
-    views::show_resources(&ui, 18.4, &history, Some(0.0), 0.3, 30.0, 212);
+    views::show_resources(&ui, 18.4, Some(0.0), 0.3, 30.0, 212);
     let keys: Vec<slint::SharedString> = ["Ctrl+Alt+L", "Ctrl+Alt+N", "", "", "F9"]
         .map(Into::into)
         .into();
@@ -550,6 +549,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         ],
     );
     ui.global::<HomeState>().set_brightness(80.0);
+    ui.global::<HomeState>()
+        .set_next("Night tomorrow at 00:30".into());
+    ui.global::<InputsState>().set_running(1 | 4);
     views::show_now(
         &ui,
         views::scheduled(&schedule, Some(3), None, None),

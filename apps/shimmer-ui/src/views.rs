@@ -1558,6 +1558,30 @@ pub fn hhmm(minute: u16) -> String {
     format!("{:02}:{:02}", minute / 60, minute % 60)
 }
 
+/// The line under "Lighting now" for the next period of a schedule that is followed: its name
+/// and when it starts, from `day` (0 Monday) and `minute` now; empty when there is none.
+pub fn next_period(s: &Schedule, day: u8, minute: u16) -> String {
+    const DAYS: [&str; 7] = [
+        "Monday",
+        "Tuesday",
+        "Wednesday",
+        "Thursday",
+        "Friday",
+        "Saturday",
+        "Sunday",
+    ];
+    let Some((i, d)) = s.next(day, minute).filter(|_| s.on) else {
+        return String::new();
+    };
+    let p = &s.period[i];
+    let when = match d {
+        0 => String::new(),
+        1 => "tomorrow ".to_string(),
+        d => format!("{} ", DAYS[usize::from(day + d) % 7]),
+    };
+    format!("{} {when}at {}", p.name, hhmm(p.start))
+}
+
 /// HH:MM (or H:MM) to minutes since midnight, 24:00 allowed.
 pub fn parse_hhmm(text: &str) -> Option<u16> {
     let (h, m) = text.trim().split_once(':')?;
@@ -2143,7 +2167,6 @@ pub fn overlapping(s: &Schedule, i: usize) -> Option<usize> {
 pub fn show_resources(
     ui: &MainWindow,
     mb: f32,
-    history: &[f32],
     growth: Option<f32>,
     cpu: f32,
     fps: f32,
@@ -2154,20 +2177,6 @@ pub fn show_resources(
     let rising = growth.is_some_and(|g| g > 1.0); // the leak rule (docs/testing.md)
     ui.set_memory(format!("{mb:.1} MB").into());
     ui.set_memory_rising(rising);
-    let (low, high) = history
-        .iter()
-        .fold((f32::MAX, f32::MIN), |(l, h), &v| (l.min(v), h.max(v)));
-    // under 1 MB apart the bars stay flat: noise, not growth
-    let scaled: Vec<f32> = history
-        .iter()
-        .map(|&v| {
-            if high - low < 1.0 {
-                0.0
-            } else {
-                (v - low) / (high - low)
-            }
-        })
-        .collect();
     let s = ui.global::<HomeState>();
     s.set_memory(format!("{mb:.1} MB").into());
     s.set_cpu(format!("{cpu:.1}%").into());
@@ -2178,7 +2187,6 @@ pub fn show_resources(
             .into(),
     );
     s.set_rising(rising);
-    s.set_history(ModelRc::new(VecModel::from(scaled)));
 }
 
 /// Fills the Home page's "Now" line: what the schedule shows (`scheduled`), else what was set by

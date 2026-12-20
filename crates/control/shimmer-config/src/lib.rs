@@ -1735,6 +1735,18 @@ impl Schedule {
         on.max_by_key(|&(_, s)| std::cmp::Reverse(s))
             .map(|(i, _)| i)
     }
+
+    /// The next period to start after `minute` of `day`, within a week: its index and the days
+    /// from `day` (0 today) on which it starts.
+    pub fn next(&self, day: u8, minute: u16) -> Option<(usize, u8)> {
+        let starts = self.period.iter().enumerate().flat_map(|(i, p)| {
+            (0..8u8)
+                .filter(move |&d| p.days[usize::from(day + d) % 7])
+                .map(move |d| (u32::from(d) * 1440 + u32::from(p.start), i, d))
+                .filter(|&(at, _, _)| at > u32::from(minute))
+        });
+        starts.min().map(|(_, i, d)| (i, d))
+    }
 }
 
 /// Reads a settings file, with the user's own file access; a missing file gives the defaults.
@@ -2188,6 +2200,17 @@ mod tests {
         assert_eq!(s.active(5, 600), None, "not on Saturday");
         assert_eq!(s.active(6, 1379), Some(1));
         assert_eq!(s.active(6, 1380), None, "the end minute is outside");
+        assert_eq!(s.next(0, 600), Some((1, 0)), "Evening later on Monday");
+        assert_eq!(
+            s.next(6, 1400),
+            Some((0, 1)),
+            "late Sunday: Focus on Monday"
+        );
+        assert_eq!(
+            s.next(5, 1100),
+            Some((1, 1)),
+            "Saturday evening: Evening on Sunday"
+        );
         // Friday 22:00 to 02:00: on late Friday and early Saturday, not early Friday
         let mut night = s.clone();
         night.period.push(p(

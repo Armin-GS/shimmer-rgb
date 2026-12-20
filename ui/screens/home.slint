@@ -1,9 +1,10 @@
-// Home page: what is showing now with a live preview beside the scenes to switch to, the
-// background program's resources, and a tile for each device with its state. Problems show in
+// Home page: what is showing now with a live preview beside the scenes to switch to, what
+// lights the devices and holds it there, and a tile for each device with its state. Problems show in
 // the window's notice line.
 import { Slider, Button, ScrollView, Switch } from "../components/glass.slint";
 import { Theme } from "../theme/steel.slint";
-import { Card, Chip, Performance, Tips } from "../components/basics.slint";
+import { Card, Chip, Performance, Playing, Tips } from "../components/basics.slint";
+import { InputsState } from "inputs.slint";
 import { HeaderView } from "devices.slint";
 import { LayoutState } from "layout.slint";
 import { SceneState } from "scenes.slint";
@@ -15,14 +16,14 @@ export global HomeState {
     // what shows now, and where it comes from
     in property <string> now: "Your colours";
     in property <string> now-detail;
+    // the next period of the schedule followed, and when it starts (empty: none)
+    in property <string> next;
     in-out property <float> brightness: 100;
     in property <string> memory;
     in property <string> growth;
     in property <bool> rising;
     in property <string> cpu;
     in property <string> fps;
-    // memory over the last hour, each sample scaled to 0..1 between the lowest and the highest
-    in property <[float]> history;
     callback set-brightness(float);
     callback lights-off();
 }
@@ -339,43 +340,46 @@ export component HomePage inherits Rectangle {
                     }
                 }
             }
-            // the background program's use, its memory over the last hour below
-            if Performance.show-resources: Card {
+            // what lights the devices now, what holds it there, the inputs in use (a dot each,
+            // lit while it runs) and the schedule's next period
+            Card {
                 vertical-stretch: 0;
                 VerticalLayout {
                     padding: 16px;
                     spacing: 10px;
-                    SectionTitle { text: "Resources"; }
-                    GridLayout {
-                        spacing: 10px;
-                        Row {
-                            Stat { label: "Memory"; value: HomeState.memory == "" ? "..." : HomeState.memory; }
-                            Stat { label: "CPU"; value: HomeState.cpu == "" ? "..." : HomeState.cpu; }
-                        }
-                        Row {
-                            Stat { label: "Last hour"; value: HomeState.growth; warn: HomeState.rising && Performance.warn-growth; }
-                            Stat { label: "Frame rate"; value: HomeState.fps == "" ? "..." : HomeState.fps; }
-                        }
-                    }
-                    Rectangle {
-                        height: 44px;
-                        border-radius: 8px;
-                        background: Theme.well;
+                    SectionTitle { text: "Lighting now"; }
+                    VerticalLayout {
+                        spacing: 2px;
                         HorizontalLayout {
-                            padding: 6px;
-                            spacing: 1px;
-                            alignment: end;
-                            for v in HomeState.history: Rectangle {
-                                width: 3px;
-                                Rectangle {
-                                    y: parent.height - self.height;
-                                    height: 2px + v * (parent.height - 2px);
-                                    background: HomeState.rising && Performance.warn-growth ? Theme.attention : Theme.accent-text;
-                                }
+                            spacing: 8px;
+                            ItemText { text: HomeState.now; overflow: elide; horizontal-stretch: 1; }
+                            VerticalLayout {
+                                alignment: center;
+                                Playing { on: HomeState.now != "Lights off"; }
                             }
+                            Caption { text: HomeState.now == "Lights off" ? "" : "Running"; vertical-alignment: center; }
+                        }
+                        Hint { text: HomeState.now-detail == "" ? "Set by hand" : HomeState.now-detail; overflow: elide; }
+                    }
+                    GridLayout {
+                        spacing-horizontal: 12px;
+                        spacing-vertical: 6px;
+                        for input[i] in [
+                            { bit: 4, name: "Game" }, { bit: 1, name: "Sound" }, { bit: 2, name: "Screen" },
+                            { bit: 8, name: "Keys" }, { bit: 16, name: "Sensors" }
+                        ]: HorizontalLayout {
+                            property <bool> on: Math.mod(Math.floor(InputsState.running / input.bit), 2) == 1;
+                            row: i / 3;
+                            col: Math.mod(i, 3);
+                            spacing: 6px;
+                            VerticalLayout {
+                                alignment: center;
+                                Rectangle { width: 7px; height: 7px; border-radius: 3.5px; background: on ? Theme.verified : Theme.line; }
+                            }
+                            Text { text: input.name; color: on ? Theme.text-high : Theme.text-low; font-size: 12px; horizontal-stretch: 1; }
                         }
                     }
-                    Hint { text: "Memory over the last hour, background program only"; overflow: elide; }
+                    if HomeState.next != "": Hint { text: "Next: " + HomeState.next; overflow: elide; }
                 }
             }
             Rectangle { }

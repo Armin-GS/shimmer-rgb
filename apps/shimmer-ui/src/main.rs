@@ -271,12 +271,12 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 }
                 Event::Memory {
                     mb,
-                    history,
+                    history: _,
                     growth,
                     cpu,
                     fps,
                     handles,
-                } => show_resources(&ui, mb, &history, growth, cpu, fps, handles),
+                } => show_resources(&ui, mb, growth, cpu, fps, handles),
                 Event::Brightness(v) => ui.global::<HomeState>().set_brightness(v.into()),
                 Event::Inputs { inputs, running } => {
                     shimmer_api::set_inputs(&inputs); // the previews draw with what the inputs give
@@ -3346,7 +3346,10 @@ fn refresh_home(ui: &MainWindow) {
                     sc.as_ref().unwrap_or(&none),
                 )
             })
-        })
+        });
+        let (day, minute, _) = shimmer_platform::local_time();
+        let next = held_at.map_or_else(|| next_period(s, day, minute), |_| String::new());
+        ui.global::<HomeState>().set_next(next.into());
     });
 }
 
