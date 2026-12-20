@@ -587,6 +587,8 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         }
     });
     let a = api.clone();
+    effects.on_again(move || a.send(Command::Effect(Some(views::shown_effect()))));
+    let a = api.clone();
     effects.on_stop(move || a.send(Command::Effect(None)));
     // a game event plays on the devices and in this window's previews alike
     let a = api.clone();

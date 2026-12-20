@@ -197,6 +197,11 @@ pub fn show_effect(s: &EffectState, e: &Effect) {
     s.set_params(param_views(e));
 }
 
+/// The Effects page's effect as it shows now.
+pub fn shown_effect() -> Effect {
+    SHOWN.get()
+}
+
 /// The Effects page's effect with setting `index` changed (`set_param`), shown at once.
 pub fn change_shown(s: &EffectState, index: i32, value: f32, colour: slint::Color) -> Effect {
     let mut e = SHOWN.get();

@@ -48,6 +48,8 @@ export global EffectState {
     in property <[ParamView]> params;
     // a tile was clicked: run that effect with its default settings
     callback choose(int);
+    // the running tile was clicked: run it again as it is (ends a test colour)
+    callback again();
     // setting `index` changed to a value or a colour: run the selected effect with it
     callback param(int, float, color);
     callback stop();
@@ -321,7 +323,8 @@ export component EffectsPage inherits Rectangle {
                         active: EffectState.selected == self.t;
                         running: EffectState.running == self.t;
                         playing: EffectState.live-for == self.t;
-                        clicked => { EffectState.choose(self.t); }
+                        // the running one runs again with its settings (Reset to defaults is on its panel)
+                        clicked => { if EffectState.running == self.t { EffectState.again(); } else { EffectState.choose(self.t); } }
                         hover(on) => {
                             if on {
                                 EffectState.hovered = self.t;
