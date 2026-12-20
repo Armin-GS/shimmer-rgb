@@ -244,6 +244,10 @@ impl Link {
                 match Session::open(SocketAddr::from((Ipv4Addr::LOCALHOST, sdk::PORT))) {
                     Ok(s) => {
                         on_event(Self::zones(&s));
+                        if self.told {
+                            // the notice that it does not answer no longer holds
+                            on_event(Event::Problem(String::new()));
+                        }
                         self.told = false;
                         self.session = Some(s);
                     }
