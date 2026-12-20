@@ -79,13 +79,24 @@ component DeviceTile inherits Rectangle {
                 border-color: Theme.text-low;
             }
         }
-        BodyText {
- text: root.h.name;
- color: root.lit ? Theme.text-high : Theme.text-mid;
- vertical-alignment: center;
- horizontal-stretch: 1;
- overflow: elide;
- }
+        // the output's short title, then the device it is part of, cut first
+        HorizontalLayout {
+            spacing: 6px;
+            horizontal-stretch: 1;
+            BodyText {
+                text: root.h.title;
+                color: root.lit ? Theme.text-high : Theme.text-mid;
+                vertical-alignment: center;
+                horizontal-stretch: root.h.device == "" ? 1 : 0;
+                overflow: elide;
+            }
+            if root.h.device != "": Hint {
+                text: root.h.device;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+                overflow: elide;
+            }
+        }
         if root.warning != "": warn := Rectangle {
             width: 16px;
             Path {

@@ -35,6 +35,9 @@ export struct HeaderView {
     // every output has a name and an address
     network: bool,
     name: string,
+    // the name in tight places, and the device it is part of (empty: a device of its own)
+    title: string,
+    device: string,
     address: string,
     // brightness of everything it shows, in percent, and whether it is on
     brightness: int,
@@ -683,10 +686,10 @@ export component DevicesPage inherits Rectangle {
                                 padding-top: self.on && i > 0 ? 6px : 0px;
                                 if usb-item.on: ListItem {
                                     property <int> at: root.network-count + root.openrgb-count + root.lamps-count + i;
-                                    text: root.headers[self.at].name;
+                                    text: root.headers[self.at].title;
                                     level: root.headers[self.at].level;
                                     level-label: root.source-texts[root.headers[self.at].source - 1];
-                                    detail: !root.headers[self.at].on ? "Off" : root.headers[self.at].total + " LEDs";
+                                    detail: (!root.headers[self.at].on ? "Off" : root.headers[self.at].total + " LEDs") + (root.headers[self.at].device == "" ? "" : " · " + root.headers[self.at].device);
                                     // a warning triangle: Risky until accepted; else a flask: the protocol is
                                     // not confirmed on this device yet
                                     mark: root.headers[self.at].risk != "" && !root.headers[self.at].accepted ? "M 8 1.5 L 14.5 14 L 1.5 14 Z M 8 6 L 8 9.5 M 8 11.5 L 8 12" : root.headers[self.at].untested ? "M 6 1.5 L 10 1.5 M 7 1.5 L 7 6 L 2.5 14.5 L 13.5 14.5 L 9 6 L 9 1.5 M 4.5 10.5 L 11.5 10.5" : "";
@@ -724,7 +727,8 @@ export component DevicesPage inherits Rectangle {
                     spacing: 12px;
                     VerticalLayout {
                         spacing: 4px;
-                        PageTitle { text: root.header.name; overflow: elide; }
+                        PageTitle { text: root.header.title; overflow: elide; }
+                        if root.header.device != "": Emphasis { text: "Part of " + root.header.device; overflow: elide; }
                         BodyText {
  text: root.header.usb ? root.header.total + " LEDs set up · USB " + root.header.address + (root.owner == "" ? "" : " while Shimmer RGB drives the devices") : root.header.lamps ? root.header.total + " LEDs set up · Windows Dynamic Lighting" + (root.lamps-state == 2 ? "" : root.lamps-state == 1 ? ", waiting for Windows" : " while Shimmer RGB drives the devices") : root.header.openrgb ? root.header.total + " LEDs set up · through OpenRGB" + (root.openrgb-state == 2 ? "" : root.openrgb-state == 1 ? ", waiting for its SDK server" : " while it runs") : root.header.network ? (root.header.address == "" ? "Enter its address below" : root.header.total + " LEDs set up · WLED at " + root.header.address) : "";
  

@@ -57,6 +57,7 @@ pub fn header_view(setup: &mut Setup, number: u8, blinking: &[[u16; 3]]) -> Head
     } else {
         h.copies().iter().map(|&n| u32::from(n)).sum::<u32>() * shimmer_safety::LED_MA
     };
+    let (title, device) = titled(&h.name, &h.address);
     let mut view = HeaderView {
         number: number.into(),
         total: h.total().into(),
@@ -66,6 +67,8 @@ pub fn header_view(setup: &mut Setup, number: u8, blinking: &[[u16; 3]]) -> Head
         identifying: false,
         network,
         name: h.name.clone().into(),
+        title: title.into(),
+        device: device.into(),
         // a USB device shows its VID:PID
         address: h
             .address
@@ -406,6 +409,23 @@ pub fn model_rows(search: &str) -> Vec<ModelView> {
             }
         })
         .collect()
+}
+
+/// An output's short title for tight places and the device it belongs to (empty when it is a
+/// device of its own): "Gigabyte RGB Fusion motherboard, header 1" at "usb:048D:5711:1" is
+/// "Header 1" of "Gigabyte RGB Fusion motherboard".
+pub fn titled(name: &str, address: &str) -> (String, String) {
+    let part_of_device = address
+        .strip_prefix(shimmer_config::USB)
+        .is_some_and(|a| a.split(':').count() > 2 && !a.ends_with(":board"));
+    match name.rsplit_once(", ").filter(|_| part_of_device) {
+        Some((device, part)) => {
+            let mut c = part.chars();
+            let title = c.next().map(|f| f.to_uppercase().chain(c).collect());
+            (title.unwrap_or_default(), device.to_string())
+        }
+        None => (name.to_string(), String::new()),
+    }
 }
 
 /// Every component of the headers and network devices as the Layout page draws it.
@@ -1710,6 +1730,23 @@ pub fn colour_text(ui: &MainWindow) {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn an_output_of_a_device_is_titled_by_its_part() {
+        use super::titled;
+        let name = "Gigabyte RGB Fusion motherboard, header 1";
+        let part = |a: &str| titled(name, a);
+        assert_eq!(
+            part("usb:048D:5711:1"),
+            ("Header 1".into(), "Gigabyte RGB Fusion motherboard".into())
+        );
+        assert_eq!(part("usb:048D:5711:board"), (name.into(), String::new()));
+        assert_eq!(part("192.168.1.20"), (name.into(), String::new()));
+        assert_eq!(
+            titled("Razer BlackWidow", "usb:1532:0203"),
+            ("Razer BlackWidow".into(), String::new())
+        );
+    }
 
     #[test]
     fn a_canvas_draws_the_layers_on_every_canvas_and_its_own() {
