@@ -6,6 +6,12 @@ edition.workspace = true
 license.workspace = true
 publish.workspace = true
 
+[features]
+# simulated devices in place of HID (docs/simulation.md)
+sim = ["dep:shimmer-platform", "dep:serde_json", "shimmer-platform/sim"]
+
 [dependencies]
+shimmer-platform = { path = "../../foundation/shimmer-platform", optional = true }
+serde_json = { version = "1", optional = true }
 hidapi = { version = "2", default-features = false, features = ["windows-native"] }
 windows-sys = { version = "0.61", features = ["Win32_Devices_HumanInterfaceDevice", "Win32_Foundation", "Win32_Security", "Win32_Storage_FileSystem"] }

@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 use windows::Win32::Foundation::E_FAIL;
 
 /// The port on 127.0.0.1 the game is set to send to.
-pub const PORT: u16 = 29471;
+pub const PORT: u16 = if cfg!(feature = "sim") { 39471 } else { 29471 };
 /// With no packet for this long the game is paused, in a menu or closed.
 const QUIET: Duration = Duration::from_secs(2);
 

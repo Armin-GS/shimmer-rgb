@@ -22,11 +22,23 @@ fn no_slices(s: &[Option<shimmer_canvas::Slice>]) -> bool {
 
 /// Pipe names under `\\.\pipe\`. The daemon creates the event pipe first, so a client that finds
 /// the command pipe also finds the event pipe.
-pub const COMMAND_PIPE: &str = "shimmer-rgb-commands";
-pub const EVENT_PIPE: &str = "shimmer-rgb-events";
+pub const COMMAND_PIPE: &str = if cfg!(feature = "sim") {
+    "shimmer-sim-commands"
+} else {
+    "shimmer-rgb-commands"
+};
+pub const EVENT_PIPE: &str = if cfg!(feature = "sim") {
+    "shimmer-sim-events"
+} else {
+    "shimmer-rgb-events"
+};
 /// `shimmerctl`'s pipe: one line of its words at a time (`scene Evening`, `brightness 40`), read by
 /// the daemon while it runs, whether a window is open or not.
-pub const CONTROL_PIPE: &str = "shimmer-rgb-control";
+pub const CONTROL_PIPE: &str = if cfg!(feature = "sim") {
+    "shimmer-sim-control"
+} else {
+    "shimmer-rgb-control"
+};
 /// Raised whenever a message changes shape.
 pub const API_VERSION: u32 = 56;
 

@@ -124,6 +124,9 @@ pub fn installed() -> bool {
 
 /// Asks GitHub for the newest release after `current`; `Ok(None)` when this is the newest.
 pub fn check(current: &str, betas: bool) -> Result<Option<Release>, String> {
+    if cfg!(feature = "sim") {
+        return Ok(None); // a simulation stays off the internet
+    }
     let list = fetch(RELEASES, None)?;
     Ok(pick(
         &String::from_utf8_lossy(&list),
@@ -136,6 +139,9 @@ pub fn check(current: &str, betas: bool) -> Result<Option<Release>, String> {
 /// Downloads `r` and starts the script that installs it once this window and the background
 /// program have quit; the caller then quits both.
 pub fn start_install(r: &Release) -> Result<(), String> {
+    if cfg!(feature = "sim") {
+        return Err("not in a simulation".into());
+    }
     let app = app_dir().ok_or("The program folder is unknown")?;
     let dir = std::env::temp_dir().join("Shimmer RGB update");
     let _ = std::fs::remove_dir_all(&dir);

@@ -10,6 +10,11 @@ use windows_sys::Win32::UI::Controls::Dialogs::*;
 /// extension, such as `("Shimmer RGB backup", "toml")`); none when the user cancels. Blocks until the
 /// dialog closes.
 pub fn pick_file(save: bool, name: &str, kind: (&str, &str)) -> Option<PathBuf> {
+    #[cfg(feature = "sim")]
+    {
+        crate::sim::record("dialogs.log", &format!("save {save} {name} {kind:?}"));
+        return Some(PathBuf::from(crate::sim::text("file"))).filter(|f| !f.as_os_str().is_empty());
+    }
     let mut file = [0u16; 1024];
     for (d, s) in file.iter_mut().zip(name.encode_utf16().take(1000)) {
         *d = s;

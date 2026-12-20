@@ -54,6 +54,8 @@ pub fn set_sensitivity(percent: u8) {
 
 /// The outputs Windows plays to now, as (endpoint id, name).
 pub fn outputs() -> Vec<(String, String)> {
+    #[cfg(feature = "sim")]
+    return vec![("speakers".into(), "Simulated speakers".into())];
     // SAFETY: plain COM calls on this thread's interfaces; the property value is read while it
     // holds a string and cleared after
     unsafe {
@@ -109,6 +111,8 @@ unsafe fn pick(devices: &IMMDeviceEnumerator) -> windows::core::Result<IMMDevice
 /// Captures until nothing wants it or the output to listen to changes (a new choice, the default
 /// output changed, the chosen one unplugged or back).
 fn capture() -> windows::core::Result<()> {
+    #[cfg(feature = "sim")]
+    return crate::sim::audio(&LEASE);
     // SAFETY: plain COM calls on this thread's interfaces; the buffer pointer is read only between
     // GetBuffer and ReleaseBuffer, for the frame count GetBuffer gave
     unsafe {

@@ -52,6 +52,8 @@ pub fn choose(name: &str) {
 /// The displays on the desktop now, as (device name, "Display 2, 2560 x 1440", "(main)" added
 /// for the main one).
 pub fn displays() -> Vec<(String, String)> {
+    #[cfg(feature = "sim")]
+    return vec![("display".into(), "Simulated display (main)".into())];
     let mut all: Vec<(String, String)> = Vec::new();
     for (_, _, d) in outputs().unwrap_or_default() {
         let (n, r) = (name(&d), d.DesktopCoordinates);
@@ -110,6 +112,8 @@ fn name(d: &DXGI_OUTPUT_DESC) -> String {
 /// Captures until nothing wants it. Fails when the duplication is lost (a full-screen mode
 /// change, the lock screen, a display change); the caller starts again.
 fn capture() -> windows::core::Result<()> {
+    #[cfg(feature = "sim")]
+    return crate::sim::screen(&LEASE);
     // SAFETY: plain D3D11 and DXGI calls on this thread's objects; the mapped pointer is read
     // only between Map and Unmap, within RowPitch * height bytes
     unsafe {

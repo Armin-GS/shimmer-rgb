@@ -14,7 +14,7 @@ use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::time::{Duration, Instant};
 
 /// The port on 127.0.0.1 the game posts to.
-pub const PORT: u16 = 29470;
+pub const PORT: u16 = if cfg!(feature = "sim") { 39470 } else { 29470 };
 /// Largest post read; the game's posts are a few kilobytes.
 const MAX_POST: usize = 64 * 1024;
 /// The game repeats its state at least this often during a match (`heartbeat` in the config);

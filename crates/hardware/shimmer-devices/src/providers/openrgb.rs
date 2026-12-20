@@ -3,7 +3,7 @@
 //! settings are never built (`docs/hardware/openrgb.md`). Integers are little endian.
 
 /// OpenRGB's SDK server port unless the user changed it in OpenRGB.
-pub const PORT: u16 = 6742;
+pub const PORT: u16 = if cfg!(feature = "sim") { 36742 } else { 6742 };
 /// The newest protocol version Shimmer RGB reads.
 pub const VERSION: u32 = 4;
 /// Most LEDs read for one zone (a colour packet holds four bytes for each).

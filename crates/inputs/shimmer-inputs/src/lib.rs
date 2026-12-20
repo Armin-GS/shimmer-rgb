@@ -5,6 +5,9 @@
 //! measure how busy the processor and the graphics card are (and how warm the card is). Each runs only while frames keep
 //! asking for it (`want`); all but `processor` on a thread of their own.
 
+// in a simulated build the captures end in `sim`, so what follows them is unused
+#![cfg_attr(feature = "sim", allow(unused, unreachable_code))]
+
 pub mod audio;
 pub mod forza;
 pub mod game;
@@ -14,6 +17,8 @@ pub mod league;
 pub mod processor;
 pub mod rocket;
 pub mod screen;
+#[cfg(feature = "sim")]
+mod sim;
 
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering::Relaxed};

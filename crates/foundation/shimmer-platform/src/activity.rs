@@ -29,6 +29,15 @@ pub struct Activity {
 
 /// What the user is doing now.
 pub fn activity() -> Activity {
+    #[cfg(feature = "sim")]
+    {
+        let w = crate::sim::world();
+        return Activity {
+            app: crate::sim::text("front"),
+            idle: w["idle"].as_u64().unwrap_or(0),
+            locked: w["locked"].as_bool().unwrap_or(false),
+        };
+    }
     Activity {
         app: front_app(),
         idle: idle_seconds(),
@@ -46,6 +55,8 @@ fn front_app() -> String {
 /// The program file names of the programs with a visible, titled window, sorted, each once (for
 /// picking the app of a rule).
 pub fn apps_with_windows() -> Vec<String> {
+    #[cfg(feature = "sim")]
+    return crate::sim::list("windows");
     unsafe extern "system" fn each(window: HWND, list: LPARAM) -> BOOL {
         // SAFETY: `list` is the Vec passed to EnumWindows below, alive for the whole call
         unsafe {

@@ -16,6 +16,8 @@ use std::{
 
 slint::include_modules!();
 
+#[cfg(feature = "sim")]
+mod sim;
 mod themes;
 mod update;
 mod views;
@@ -91,12 +93,17 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         &window_path,
     )?));
     // the processor draws by default (lowest memory); without a usable graphics card it still does
-    let gpu = window.borrow().gpu
+    #[cfg(feature = "sim")]
+    let headless = sim::headless()?;
+    #[cfg(not(feature = "sim"))]
+    let headless = false;
+    let gpu = !headless
+        && window.borrow().gpu
         && slint::BackendSelector::new()
             .renderer_name("femtovg".into())
             .select()
             .is_ok();
-    if !gpu {
+    if !gpu && !headless {
         slint::BackendSelector::new()
             .renderer_name("software".into())
             .select()?;
@@ -3217,6 +3224,10 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         daily,
     );
 
+    #[cfg(feature = "sim")]
+    if headless {
+        sim::listen(&ui);
+    }
     ui.run()?;
     drop((first_check, update_timer));
     drop(ui); // releases the callbacks and with them the other handles to `api`

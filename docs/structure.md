@@ -15,7 +15,7 @@ How the repository is organized, the dependency rule between layers, and where a
 | `data/probed.toml` | Devices found by bus probing or on the network (no USB or PCI ID) |
 | `effects/` | Example user effects: `waves`, `reactive` (sound, screen and games) and `leaky` (a leak test) |
 | `packaging/` | Package identity for `rgbd.exe`, its manifest and resources, the PawnIO modules, the read-me shipped in the package |
-| `tools/` | Developer scripts: toolchain (`env.ps1`, `env.sh`), `package.ps1`, `identity.ps1`, `build-effect.ps1`, `soak.ps1` |
+| `tools/` | Developer scripts: toolchain (`env.ps1`, `env.sh`), `package.ps1`, `identity.ps1`, `build-effect.ps1`, `soak.ps1`, `sim.ps1` |
 | `docs/` | Reference notes (`index.md`) |
 
 ## Layers
@@ -38,6 +38,7 @@ anything. The window talks to the daemon only through `interface/shimmer-api`.
 | 4 | `control` | `shimmer-config` | Settings, layouts, setup and schedule storage |
 | 4 | `control` | `shimmer-scenes` | Scenes as layer stacks, blended per LED |
 | 5 | `interface` | `shimmer-api` | Commands, events, the JSON-lines pipe codec, the daemon client |
+| | `devtools` | `shimmer-sim` | Runs the app on a simulated PC and checks what comes out (`simulation.md`); other crates carry its hooks in `sim.rs` behind the feature `sim` |
 | | `apps` | `rgbd` | Daemon and tray: one worker per device controller, one for network devices, OpenRGB zones and Dynamic Lighting arrays; pipes; sleep and shutdown handling |
 | | `apps` | `shimmer-ui` | The window: thin glue between `shimmer-api` and `ui/` |
 | | `apps` | `shimmerctl` | Command-line control over the control pipe |
@@ -53,7 +54,7 @@ anything. The window talks to the daemon only through `interface/shimmer-api`.
 | A safety limit | `shimmer-safety`, never inside a driver or effect |
 | A built-in effect | `shimmer-effects` |
 | An example user effect | `effects/<effect>/` (`effects-sdk.md`) |
-| An input source or game | `shimmer-inputs` |
+| An input source or game | `shimmer-inputs`, with its simulated source in its `sim.rs` |
 | A setting | `shimmer-config`, a command in `shimmer-api`, a row in `ui/screens/settings.slint` |
 | A page | `ui/screens/`, commands in `shimmer-api`, wiring in `apps/shimmer-ui` |
 | A theme or restyle | `ui/theme/` |

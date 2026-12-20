@@ -97,7 +97,10 @@ impl Array {
 }
 
 /// The ids of the lamp arrays Windows lists now.
+#[cfg_attr(feature = "sim", allow(unused, unreachable_code))]
 pub fn ids() -> Result<Vec<String>> {
+    #[cfg(feature = "sim")]
+    return Ok(Vec::new());
     let found =
         DeviceInformation::FindAllAsyncAqsFilter(&LampArray::GetDeviceSelector()?)?.join()?;
     found

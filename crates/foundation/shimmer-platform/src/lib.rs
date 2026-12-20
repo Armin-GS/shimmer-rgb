@@ -2,11 +2,16 @@
 //! local named pipes, named mutexes shared with other apps, the tray icon, the file dialogs and
 //! the start-at-login task.
 
+// in a simulated build the calls to Windows end in `sim`, so what follows them is unused
+#![cfg_attr(feature = "sim", allow(unused, unreachable_code))]
+
 mod activity;
 mod autostart;
 mod dialog;
 mod hotkey;
 mod service;
+#[cfg(feature = "sim")]
+pub mod sim;
 mod tray;
 pub use activity::{Activity, activity, apps_with_windows};
 pub use autostart::{login_task_runs, run_login_task, set_start_at_login, starts_at_login};
@@ -57,6 +62,12 @@ pub const CONFLICTING_APPS: [&str; 12] = [
 /// The first of `apps` (lower-case parts of image names) with a running process, from a snapshot
 /// of the process list.
 pub fn running(apps: &[&str]) -> io::Result<Option<String>> {
+    #[cfg(feature = "sim")]
+    {
+        let on = sim::list("apps");
+        let first = apps.iter().find(|a| on.iter().any(|o| o.contains(*a)));
+        return Ok(first.map(|a| a.trim_end_matches(".exe").to_string()));
+    }
     use windows_sys::Win32::Foundation::{CloseHandle, INVALID_HANDLE_VALUE};
     use windows_sys::Win32::System::Diagnostics::ToolHelp::{
         CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW,
@@ -106,6 +117,11 @@ pub fn app_name(app: &str) -> &str {
 
 /// Opens `url` in the default browser; false if Windows could not.
 pub fn open_link(url: &str) -> bool {
+    #[cfg(feature = "sim")]
+    {
+        sim::record("links.log", url);
+        return true;
+    }
     use windows_sys::Win32::UI::{Shell::ShellExecuteW, WindowsAndMessaging::SW_SHOWNORMAL};
     let wide = |s: &str| s.encode_utf16().chain([0]).collect::<Vec<u16>>();
     let (verb, url) = (wide("open"), wide(url));
@@ -126,6 +142,11 @@ pub fn open_link(url: &str) -> bool {
 
 /// Puts `text` on the clipboard; false if another program holds it.
 pub fn copy_text(text: &str) -> bool {
+    #[cfg(feature = "sim")]
+    {
+        sim::record("clipboard.log", text);
+        return true;
+    }
     use windows_sys::Win32::{Foundation::GlobalFree, System::DataExchange::*, System::Memory::*};
     const CF_UNICODETEXT: u32 = 13;
     let wide: Vec<u16> = text.encode_utf16().chain([0]).collect();
@@ -219,6 +240,8 @@ pub fn windows_version() -> String {
 /// PawnIO's install folder: the `InstallLocation` its uninstall entry holds, else the fixed
 /// folder its installer uses.
 pub fn pawnio_folder() -> PathBuf {
+    #[cfg(feature = "sim")]
+    return sim::dir().join("PawnIO");
     use windows_sys::Win32::System::Registry::HKEY_LOCAL_MACHINE;
     let key = r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\PawnIO";
     reg_string(HKEY_LOCAL_MACHINE, key, "InstallLocation").map_or_else(
@@ -240,6 +263,8 @@ pub fn pawnio_installed() -> bool {
 /// Steam's own folder: the path Steam keeps for this user, else the one its installer keeps for
 /// the PC; none without Steam.
 pub fn steam_folder() -> Option<PathBuf> {
+    #[cfg(feature = "sim")]
+    return Some(sim::dir().join("Steam")).filter(|d| d.is_dir());
     use windows_sys::Win32::System::Registry::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE};
     reg_string(HKEY_CURRENT_USER, r"Software\Valve\Steam", "SteamPath")
         .or_else(|| {
@@ -253,6 +278,8 @@ pub fn steam_folder() -> Option<PathBuf> {
 /// `EpicGames-Sugar`, as the Epic Games launcher names a game's entry), for this user or the
 /// whole PC; none when no entry names a folder.
 pub fn installed_at(key: &str) -> Option<PathBuf> {
+    #[cfg(feature = "sim")]
+    return Some(sim::dir().join(key)).filter(|d| d.is_dir());
     use windows_sys::Win32::System::Registry::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE};
     let path =
         |view: &str| format!(r"SOFTWARE\{view}Microsoft\Windows\CurrentVersion\Uninstall\{key}");
@@ -270,6 +297,8 @@ pub fn installed_at(key: &str) -> Option<PathBuf> {
 /// example `VID_048D&PID_5711`): its main switch is on, and the device's own switch is on or was
 /// never set. Unreadable settings count as off.
 pub fn dynamic_lighting_uses(device: &str) -> bool {
+    #[cfg(feature = "sim")]
+    return sim::list("dynamic_lighting").iter().any(|d| d == device);
     let mut found = Vec::new();
     registry_switches(
         windows_sys::Win32::System::Registry::HKEY_CURRENT_USER,
@@ -392,6 +421,8 @@ pub fn sleep_precise(d: std::time::Duration) {
 /// `Glint RGB`, becomes it the first time; while it cannot be moved (a file in it open), it is used
 /// as it is.
 pub fn config_dir() -> io::Result<PathBuf> {
+    #[cfg(feature = "sim")]
+    return Ok(sim::dir().join("settings"));
     let base = PathBuf::from(
         std::env::var_os("APPDATA").ok_or_else(|| io::Error::other("APPDATA is not set"))?,
     );
@@ -490,6 +521,8 @@ pub fn show_last_crash() {
 
 /// A plain message box with an OK button.
 pub fn alert(text: &str) {
+    #[cfg(feature = "sim")]
+    return sim::record("alerts.log", text);
     use windows_sys::Win32::UI::WindowsAndMessaging::{MB_ICONWARNING, MB_OK, MessageBoxW};
     let wide = |s: &str| s.encode_utf16().chain([0]).collect::<Vec<u16>>();
     let (text, title) = (wide(text), wide("Shimmer RGB"));
@@ -506,6 +539,15 @@ pub fn alert(text: &str) {
 
 /// Local wall-clock time: weekday (0 Monday to 6 Sunday), minutes since midnight and the second.
 pub fn local_time() -> (u8, u16, u8) {
+    #[cfg(feature = "sim")]
+    if let Some(at) = sim::world()["clock"].as_u64() {
+        // seconds since Monday 0:00
+        return (
+            (at / 86400 % 7) as u8,
+            (at % 86400 / 60) as u16,
+            (at % 60) as u8,
+        );
+    }
     use windows_sys::Win32::{Foundation::SYSTEMTIME, System::SystemInformation::GetLocalTime};
     // SAFETY: GetLocalTime fills the struct it is given and cannot fail
     let t = unsafe {
@@ -605,6 +647,8 @@ impl NamedMutex {
     /// Opens the mutex `name` (for example `Global\Name`), creating it open to every account
     /// when no app has yet, as services that share it must reach it too.
     pub fn open(name: &str) -> io::Result<Self> {
+        #[cfg(feature = "sim")]
+        let name = &format!("Local\\shimmer-sim-{}", name.replace('\\', "-"));
         use windows_sys::Win32::Security::{
             InitializeSecurityDescriptor, SECURITY_ATTRIBUTES, SECURITY_DESCRIPTOR,
             SetSecurityDescriptorDacl,

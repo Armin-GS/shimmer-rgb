@@ -10,6 +10,12 @@ use std::process::{Command, Output};
 
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
+/// The file that stands for logon task `name` in a simulation.
+#[cfg(feature = "sim")]
+fn sim_task(name: &str) -> std::path::PathBuf {
+    crate::sim::dir().join(format!("{name}.task"))
+}
+
 fn schtasks(args: &[&str]) -> io::Result<Output> {
     Command::new("schtasks")
         .args(args)
@@ -30,12 +36,16 @@ fn checked(out: Output) -> io::Result<()> {
 /// Whether the logon task `name` exists and starts the program with administrator rights (an older
 /// task without them counts as none).
 pub fn starts_at_login(name: &str) -> io::Result<bool> {
+    #[cfg(feature = "sim")]
+    return Ok(sim_task(name).exists());
     let out = schtasks(&["/Query", "/TN", name, "/XML"])?;
     Ok(out.status.success() && String::from_utf8_lossy(&out.stdout).contains("HighestAvailable"))
 }
 
 /// Whether the logon task `name` starts `exe` with administrator rights.
 pub fn login_task_runs(name: &str, exe: &Path) -> bool {
+    #[cfg(feature = "sim")]
+    return false;
     schtasks(&["/Query", "/TN", name, "/XML"]).is_ok_and(|out| {
         let xml = String::from_utf8_lossy(&out.stdout);
         out.status.success()
@@ -46,6 +56,8 @@ pub fn login_task_runs(name: &str, exe: &Path) -> bool {
 
 /// Starts the logon task `name` now: the program runs with the task's rights, without asking.
 pub fn run_login_task(name: &str) -> io::Result<()> {
+    #[cfg(feature = "sim")]
+    return Err(io::Error::other("simulated"));
     checked(schtasks(&["/Run", "/TN", name])?)
 }
 
@@ -119,6 +131,12 @@ fn held_for_reading(path: &Path, bytes: &[u8]) -> io::Result<std::fs::File> {
 /// Creates (or replaces) the logon task `name` that starts `exe` with administrator rights, or
 /// removes it; either way Windows asks the user once.
 pub fn set_start_at_login(name: &str, exe: &Path, on: bool) -> io::Result<()> {
+    #[cfg(feature = "sim")]
+    return match on {
+        true => std::fs::write(sim_task(name), exe.to_string_lossy().as_bytes()),
+        false => std::fs::remove_file(sim_task(name))
+            .or_else(|e| (e.kind() == io::ErrorKind::NotFound).then_some(()).ok_or(e)),
+    };
     if !on {
         let exists = schtasks(&["/Query", "/TN", name])?.status.success();
         return if exists {

@@ -13,6 +13,14 @@ use windows::core::{Error, PCWSTR, w};
 
 static LEASE: crate::Lease = crate::Lease::new(crate::GAMES);
 
+/// Where the game answers; a simulated game answers without TLS.
+const PORT: u16 = if cfg!(feature = "sim") { 32999 } else { 2999 };
+const FLAGS: WINHTTP_OPEN_REQUEST_FLAGS = if cfg!(feature = "sim") {
+    WINHTTP_OPEN_REQUEST_FLAGS(0)
+} else {
+    WINHTTP_FLAG_SECURE
+};
+
 /// Largest answer read; the active player's data is a few kilobytes.
 const MAX_ANSWER: usize = 256 * 1024;
 
@@ -59,7 +67,7 @@ fn capture() -> windows::core::Result<()> {
         ))?;
         WinHttpSetTimeouts(session.0, 300, 300, 300, 300)?;
         (
-            Handle::new(WinHttpConnect(session.0, w!("127.0.0.1"), 2999, 0))?,
+            Handle::new(WinHttpConnect(session.0, w!("127.0.0.1"), PORT, 0))?,
             session,
         )
     };
@@ -73,7 +81,7 @@ fn capture() -> windows::core::Result<()> {
         }
         // a closed port on 127.0.0.1 takes WinHTTP about 2 s to give up on, whatever its timeouts
         let open = TcpStream::connect_timeout(
-            &(Ipv4Addr::LOCALHOST, 2999).into(),
+            &(Ipv4Addr::LOCALHOST, PORT).into(),
             Duration::from_millis(300),
         )
         .is_ok();
@@ -105,7 +113,7 @@ fn fetch(connection: *mut c_void) -> Option<Vec<u8>> {
             PCWSTR::null(),
             PCWSTR::null(),
             std::ptr::null(),
-            WINHTTP_FLAG_SECURE,
+            FLAGS,
         ))
         .ok()?;
         // shortcut: the game's own certificate is not checked (only 127.0.0.1 is asked, and only
@@ -113,12 +121,14 @@ fn fetch(connection: *mut c_void) -> Option<Vec<u8>> {
         let flags = SECURITY_FLAG_IGNORE_UNKNOWN_CA
             | SECURITY_FLAG_IGNORE_CERT_CN_INVALID
             | SECURITY_FLAG_IGNORE_CERT_DATE_INVALID;
-        WinHttpSetOption(
+        let set = WinHttpSetOption(
             Some(request.0),
             WINHTTP_OPTION_SECURITY_FLAGS,
             Some(&flags.to_ne_bytes()),
-        )
-        .ok()?;
+        );
+        if FLAGS == WINHTTP_FLAG_SECURE {
+            set.ok()?;
+        }
         WinHttpSendRequest(request.0, None, None, 0, 0, 0).ok()?;
         WinHttpReceiveResponse(request.0, std::ptr::null_mut()).ok()?;
         let (mut body, mut chunk) = (Vec::new(), [0u8; 8192]);

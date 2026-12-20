@@ -1,7 +1,12 @@
 //! Byte-level transports to devices (HID, USB, network sockets) and the record transport used by
 //! tests and dry runs. Knows nothing about protocols or devices.
 
+#[cfg(feature = "sim")]
+mod sim;
+#[cfg(not(feature = "sim"))]
 pub use hidapi::HidDevice;
+#[cfg(feature = "sim")]
+pub use sim::{HidPort, hid_list, open_hid, open_hid_feature, open_hid_interface, open_hid_match};
 use std::collections::VecDeque;
 use std::io;
 
@@ -57,6 +62,7 @@ impl Hid for Record {
     }
 }
 
+#[cfg(not(feature = "sim"))]
 impl Hid for hidapi::HidDevice {
     fn send_feature(&mut self, report: &[u8]) -> io::Result<()> {
         self.send_feature_report(report).map_err(io::Error::other)
@@ -80,6 +86,7 @@ impl Hid for hidapi::HidDevice {
 
 /// A HID collection opened through hidapi, with its path for the input report requests hidapi
 /// does not make.
+#[cfg(not(feature = "sim"))]
 pub struct HidPort {
     dev: hidapi::HidDevice,
     path: std::ffi::CString,
@@ -88,6 +95,7 @@ pub struct HidPort {
     input: Option<isize>,
 }
 
+#[cfg(not(feature = "sim"))]
 impl Drop for HidPort {
     fn drop(&mut self) {
         if let Some(h) = self.input {
@@ -97,6 +105,7 @@ impl Drop for HidPort {
     }
 }
 
+#[cfg(not(feature = "sim"))]
 impl Hid for HidPort {
     fn send_feature(&mut self, report: &[u8]) -> io::Result<()> {
         self.dev.send_feature(report)
@@ -165,6 +174,7 @@ pub struct HidInfo {
 
 /// Every HID collection plugged in: its IDs and usages from Windows and the maker and product
 /// names every USB device reports. No device is opened for writing and no command is sent.
+#[cfg(not(feature = "sim"))]
 pub fn hid_list() -> io::Result<Vec<HidInfo>> {
     let api = hidapi::HidApi::new().map_err(io::Error::other)?;
     let text = |s: Option<&str>| s.unwrap_or_default().trim().to_string();
@@ -185,6 +195,7 @@ pub fn hid_list() -> io::Result<Vec<HidInfo>> {
 /// Opens the first HID collection with this vendor ID, one of `pids`, on USB interface
 /// `interface` with this usage page (any usage), for devices whose vendor channel is known by its
 /// interface.
+#[cfg(not(feature = "sim"))]
 pub fn open_hid_interface(
     vid: u16,
     pids: &[u16],
@@ -209,6 +220,7 @@ pub fn open_hid_interface(
 
 /// Opens the first HID collection with this vendor ID, one of `pids`, this usage page and usage.
 /// Matching both keeps us on the vendor lighting collection, never a keyboard, mouse or LampArray one.
+#[cfg(not(feature = "sim"))]
 pub fn open_hid(
     vid: u16,
     pids: &[u16],
@@ -233,6 +245,7 @@ pub fn open_hid(
 
 /// Opens the first HID collection with these IDs whose interface, usage page and usage match
 /// where given.
+#[cfg(not(feature = "sim"))]
 pub fn open_hid_match(
     vid: u16,
     pid: u16,
@@ -257,6 +270,7 @@ pub fn open_hid_match(
     })
 }
 
+#[cfg(not(feature = "sim"))]
 impl HidPort {
     /// The collection's feature reports as (report ID, bytes with the ID), from its report
     /// descriptor.
@@ -302,6 +316,7 @@ pub fn feature_reports(desc: &[u8]) -> Vec<(u8, usize)> {
 
 /// Opens the first collection with these IDs (and usage page, where given) that has feature
 /// report `id` of `min` to `max` bytes; returns it and its longest feature report.
+#[cfg(not(feature = "sim"))]
 pub fn open_hid_feature(
     vid: u16,
     pid: u16,

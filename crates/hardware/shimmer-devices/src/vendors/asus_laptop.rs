@@ -942,7 +942,10 @@ const TUF_KB: [u32; 2] = [0x0010_0056, 0x0010_005A];
 
 impl Acpi {
     /// Opens the interface; fails on a PC without it.
+    #[cfg_attr(feature = "sim", allow(unused, unreachable_code))]
     pub fn open() -> io::Result<Self> {
+        #[cfg(feature = "sim")]
+        return Err(io::Error::other("no ACPI interface in a simulation"));
         use windows::Win32::Foundation::GENERIC_READ;
         use windows::Win32::Foundation::GENERIC_WRITE;
         use windows::Win32::Storage::FileSystem::*;

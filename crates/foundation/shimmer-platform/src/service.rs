@@ -12,6 +12,11 @@ fn wide(s: &str) -> Vec<u16> {
 /// Runs `exe` with `args` with administrator rights (Windows asks the user first) and waits for
 /// it; an error when the user said no or it failed.
 pub fn run_elevated(exe: &Path, args: &str) -> io::Result<()> {
+    #[cfg(feature = "sim")]
+    {
+        crate::sim::record("elevated.log", &format!("{} {args}", exe.display()));
+        return Ok(());
+    }
     use windows_sys::Win32::{
         Foundation::CloseHandle,
         System::Threading::{GetExitCodeProcess, INFINITE, WaitForSingleObject},
@@ -61,6 +66,12 @@ pub struct Firmware {
 
 /// Reads the firmware's SMBIOS table.
 pub fn firmware() -> io::Result<Firmware> {
+    #[cfg(feature = "sim")]
+    return Ok(Firmware {
+        board: crate::sim::text("board"),
+        product: crate::sim::text("product"),
+        ..Firmware::default()
+    });
     use windows_sys::Win32::System::SystemInformation::GetSystemFirmwareTable;
     const RSMB: u32 = u32::from_be_bytes(*b"RSMB");
     // SAFETY: a null buffer asks for the size

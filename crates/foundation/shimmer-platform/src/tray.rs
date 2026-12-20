@@ -137,9 +137,11 @@ impl Tray {
             if hwnd.is_null() {
                 return Err(io::Error::last_os_error());
             }
+            #[cfg(not(feature = "sim"))]
             // Modern Standby PCs announce sleep only to windows that ask; the display state is sent
             // once now and on every change
             RegisterSuspendResumeNotification(hwnd, DEVICE_NOTIFY_WINDOW_HANDLE);
+            #[cfg(not(feature = "sim"))]
             RegisterPowerSettingNotification(
                 hwnd,
                 &GUID_CONSOLE_DISPLAY_STATE,
@@ -169,7 +171,7 @@ impl Tray {
                 *d = s;
             }
             let tray = Self { hwnd, data };
-            if Shell_NotifyIconW(NIM_ADD, &tray.data) == 0 {
+            if cfg!(not(feature = "sim")) && Shell_NotifyIconW(NIM_ADD, &tray.data) == 0 {
                 return Err(io::Error::other("could not add the tray icon"));
             }
             Ok(tray)
@@ -206,6 +208,8 @@ impl Tray {
     ) {
         HANDLER.with(|h| *h.borrow_mut() = Some(Box::new(on_action)));
         MENU.with(|m| *m.borrow_mut() = Some(Box::new(menu)));
+        #[cfg(feature = "sim")]
+        return simulate();
         // SAFETY: standard message loop on the thread that created the window
         unsafe {
             let mut msg: MSG = zeroed();
@@ -226,8 +230,63 @@ impl Drop for Tray {
     fn drop(&mut self) {
         // SAFETY: the icon and window were created by this Tray
         unsafe {
+            #[cfg(not(feature = "sim"))]
             Shell_NotifyIconW(NIM_DELETE, &self.data);
             DestroyWindow(self.hwnd);
+        }
+    }
+}
+
+/// The message loop of a simulation: what the world's events say happens to the tray and the PC.
+#[cfg(feature = "sim")]
+fn simulate() {
+    let mut events = crate::sim::Events::default();
+    loop {
+        // SAFETY: standard message handling on the thread that created the window
+        unsafe {
+            let mut msg: MSG = zeroed();
+            while PeekMessageW(&mut msg, null_mut(), 0, 0, PM_REMOVE) != 0 {
+                if msg.message == WM_QUIT {
+                    HANDLER.with(|h| h.borrow_mut().take());
+                    return;
+                }
+                DispatchMessageW(&msg);
+            }
+        }
+        for e in events.take() {
+            let (word, n) = e.split_once(' ').unwrap_or((&e, ""));
+            let n = n.parse().unwrap_or(0);
+            match word {
+                "open" => act(TrayAction::Open),
+                "quit" => act(TrayAction::Quit),
+                "shutdown" => act(TrayAction::EndSession),
+                "sleep" => act(TrayAction::Sleep),
+                "wake" => act(TrayAction::Wake),
+                "display" => act(TrayAction::Display(n != 0)),
+                "item" => act(TrayAction::Item(n)),
+                "hotkey" => act(TrayAction::Hotkey(n)),
+                "menu" => {
+                    let items = MENU.with(|m| m.borrow().as_ref().map(|f| f()));
+                    written(&items.unwrap_or_default(), "");
+                }
+                _ => {}
+            }
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+}
+
+/// Writes the quick menu to `menu.log`: each item's id, tick and label after its submenu.
+#[cfg(feature = "sim")]
+fn written(items: &[Item], under: &str) {
+    for i in items {
+        match i {
+            Item::Action { label, id, checked } => {
+                let tick = if *checked { "x" } else { " " };
+                crate::sim::record("menu.log", &format!("{id} [{tick}] {under}{label}"));
+            }
+            Item::Separator => {}
+            Item::Menu(label, items) => written(items, &format!("{under}{label} > ")),
         }
     }
 }
@@ -356,7 +415,9 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPA
                     .take(MAX_HOTKEYS)
                     .filter_map(|(i, k)| Some((i, (*k)?)))
                 {
-                    if RegisterHotKey(hwnd, id as i32, mods | MOD_NOREPEAT, vk) == 0 {
+                    if cfg!(not(feature = "sim"))
+                        && RegisterHotKey(hwnd, id as i32, mods | MOD_NOREPEAT, vk) == 0
+                    {
                         act(TrayAction::HotkeyTaken(id as u32));
                     }
                 }

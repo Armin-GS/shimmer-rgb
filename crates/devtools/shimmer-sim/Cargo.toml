@@ -1,0 +1,23 @@
+[package]
+name = "shimmer-sim"
+description = "Drives a simulated Shimmer RGB: made-up devices, games and PC events, and checks on what comes out"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+# the simulated PC and devices (docs/simulation.md); without it there is no program to build
+sim = ["shimmer-api/sim", "shimmer-devices/sim", "shimmer-platform/sim"]
+
+[[bin]]
+name = "shimmer-sim"
+path = "src/main.rs"
+required-features = ["sim"]
+
+[dependencies]
+shimmer-api = { path = "../../interface/shimmer-api" }
+shimmer-config = { path = "../../control/shimmer-config" }
+shimmer-devices = { path = "../../hardware/shimmer-devices" }
+shimmer-platform = { path = "../../foundation/shimmer-platform" }
+serde_json = "1"

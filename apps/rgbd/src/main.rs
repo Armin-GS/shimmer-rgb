@@ -4,6 +4,9 @@
 //! logoff turn the lights off; sleep does the same and wake puts back what was showing.
 #![windows_subsystem = "windows"]
 
+#[cfg(all(feature = "sim", not(debug_assertions)))]
+compile_error!("a simulated build is never a release");
+
 mod devices;
 
 use devices::Job;
@@ -292,7 +295,7 @@ fn run() -> std::io::Result<()> {
                 return true;
             }
             TrayAction::Open => {
-                if !outbox.lock().unwrap().connected {
+                if cfg!(not(feature = "sim")) && !outbox.lock().unwrap().connected {
                     // through Explorer, so the window runs with the user's own rights even when this
                     // program has administrator rights
                     let _ = std::process::Command::new("explorer.exe").arg(&ui).spawn(); // shortcut: a failed start shows nothing; report it when the tray gets notifications

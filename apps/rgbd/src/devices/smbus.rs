@@ -206,7 +206,10 @@ impl Ram {
     }
 
     /// Loads PawnIO and the first SMBus module that starts on this PC.
+    #[cfg_attr(feature = "sim", allow(unused, unreachable_code))]
     fn load(modules: &Path) -> io::Result<Self> {
+        #[cfg(feature = "sim")]
+        return Err(io::Error::other("no memory bus in a simulation"));
         use windows_sys::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
         let lib = shimmer_platform::pawnio_folder().join("PawnIOLib.dll");
         // SAFETY: a NUL-terminated path; the library stays loaded for the process

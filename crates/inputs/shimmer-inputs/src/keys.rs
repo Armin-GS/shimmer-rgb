@@ -42,6 +42,8 @@ impl Drop for Window {
 
 /// Receives key presses until no frame asked for a second.
 fn capture() -> windows::core::Result<()> {
+    #[cfg(feature = "sim")]
+    return crate::sim::keys(&LEASE);
     // SAFETY: a window class and a message-only window on this thread, used only here; raw
     // input is read into a RAWINPUT of the size given
     unsafe {

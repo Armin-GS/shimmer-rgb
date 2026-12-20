@@ -21,7 +21,7 @@ use std::time::{Duration, Instant};
 static LEASE: crate::Lease = crate::Lease::new(crate::GAMES);
 
 /// The game's default port for the TCP stream.
-pub const PORT: u16 = 49123;
+pub const PORT: u16 = if cfg!(feature = "sim") { 39123 } else { 49123 };
 /// Messages kept unparsed at most; a state message is a few kilobytes.
 const MAX_PENDING: usize = 1024 * 1024;
 /// How long a goal shows.
@@ -367,6 +367,9 @@ fn rate(ini: &str) -> Option<f32> {
 fn inis(steam: Option<&Path>) -> Vec<PathBuf> {
     let from_steam = steam
         .and_then(|s| crate::game::find_cfg(s, r"steamapps\common\rocketleague\TAGame\Config"));
+    #[cfg(feature = "sim")]
+    let manifests = Some(shimmer_platform::sim::dir().join("Epic"));
+    #[cfg(not(feature = "sim"))]
     let manifests = std::env::var_os("ProgramData")
         .map(|d| PathBuf::from(d).join(r"Epic\EpicGamesLauncher\Data\Manifests"));
     // the launcher's own records, else the entry it adds to Windows' installed programs (the

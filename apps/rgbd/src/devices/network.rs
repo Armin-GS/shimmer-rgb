@@ -30,6 +30,13 @@ const IDLE: Duration = Duration::from_secs(3600);
 const STILL: Duration = Duration::from_secs(1);
 const STILL_GAP: Duration = Duration::from_millis(100);
 
+/// The address WLED packets are sent from; a simulation stays on this PC.
+const FROM: &str = if cfg!(feature = "sim") {
+    "127.0.0.1"
+} else {
+    "0.0.0.0"
+};
+
 /// One network device and its buffers, sized when its layout arrives.
 struct Light {
     number: u8,
@@ -245,7 +252,9 @@ fn resolve(address: &str) -> Option<SocketAddr> {
         .to_socket_addrs()
         .or_else(|_| (address, wled::PORT).to_socket_addrs())
         .ok()?;
-    found.into_iter().find(SocketAddr::is_ipv4)
+    found
+        .into_iter()
+        .find(|a| a.is_ipv4() && (cfg!(not(feature = "sim")) || a.ip().is_loopback()))
 }
 
 /// The layers device `n` follows: those on every output and those on it alone, the latter drawn
@@ -370,7 +379,7 @@ pub fn run(
     let mut writes = Vec::new(); // `Command::Writes`, kept while the link is closed
     let mut models = Vec::new(); // `Command::Models`, likewise
     let socket = (serves == Through::Wled)
-        .then(|| UdpSocket::bind(("0.0.0.0", 0)).and_then(|s| s.set_nonblocking(true).map(|_| s)));
+        .then(|| UdpSocket::bind((FROM, 0)).and_then(|s| s.set_nonblocking(true).map(|_| s)));
     if let Some(Err(e)) = &socket {
         on_event(Event::Problem(format!(
             "Network devices are not available: {e}"
