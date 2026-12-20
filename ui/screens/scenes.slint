@@ -498,7 +498,7 @@ component ScenePicker inherits ComboBox {
     property <string> shown: SceneState.selected >= 0 && SceneState.selected < SceneState.names.length ? SceneState.names[SceneState.selected] : "";
     changed shown => { self.current-value = self.shown; }
     model: SceneState.names;
-    current-index: SceneState.selected;
+    index: SceneState.selected;
     selected => { SceneState.selected = self.current-index; }
 }
 
@@ -585,7 +585,7 @@ export component ScenesPage inherits Rectangle {
                 width: 150px;
                 enabled: root.editing;
                 model: SceneState.layouts;
-                current-index: SceneState.layout-index;
+                index: SceneState.layout-index;
                 selected => { SceneState.set-layout(SceneState.selected, self.current-index); }
             }
             // a copy of the layout that only this scene uses, so its components can move freely
@@ -748,7 +748,7 @@ export component ScenesPage inherits Rectangle {
                                 label: "Effect";
                                 ComboBox {
                                     model: root.effects;
-                                    current-index: root.shown.kind;
+                                    index: root.shown.kind;
                                     selected => { root.set({ kind: self.current-index, target: root.shown.target, blend: root.shown.blend, opacity: root.shown.opacity, visible: root.shown.visible, follows: root.shown.follows }); }
                                 }
                             }
@@ -756,7 +756,7 @@ export component ScenesPage inherits Rectangle {
                                 label: "Lights";
                                 ComboBox {
                                     model: SceneState.targets;
-                                    current-index: root.shown.target;
+                                    index: root.shown.target;
                                     selected => { root.set({ kind: root.shown.kind, target: self.current-index, blend: root.shown.blend, opacity: root.shown.opacity, visible: root.shown.visible, follows: root.shown.follows }); }
                                 }
                             }
@@ -764,7 +764,7 @@ export component ScenesPage inherits Rectangle {
                                 label: "Blend";
                                 ComboBox {
                                     model: ["Normal", "Add", "Replace", "Lit parts"];
-                                    current-index: root.shown.blend;
+                                    index: root.shown.blend;
                                     selected => { root.set({ kind: root.shown.kind, target: root.shown.target, blend: self.current-index, opacity: root.shown.opacity, visible: root.shown.visible, follows: root.shown.follows }); }
                                 }
                             }
@@ -782,7 +782,7 @@ export component ScenesPage inherits Rectangle {
                                 label: "Opacity follows";
                                 ComboBox {
                                     model: ["Nothing", "Sound level", "Bass", "Treble", "Processor load", "Graphics load"];
-                                    current-index: root.shown.follows;
+                                    index: root.shown.follows;
                                     selected => { root.set({ kind: root.shown.kind, target: root.shown.target, blend: root.shown.blend, opacity: root.shown.opacity, visible: root.shown.visible, follows: self.current-index }); }
                                 }
                             }
@@ -790,7 +790,7 @@ export component ScenesPage inherits Rectangle {
                                 label: "Canvas";
                                 ComboBox {
                                     model: SceneState.layer-canvases;
-                                    current-index: root.canvas-choice(root.shown);
+                                    index: root.canvas-choice(root.shown);
                                     selected => {
                                         SceneState.set-layer-space(SceneState.selected, SceneState.layer, self.current-index == 0 ? -1 : SceneState.canvas-ids[self.current-index - 1]);
                                     }

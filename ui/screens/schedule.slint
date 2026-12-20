@@ -307,7 +307,7 @@ export component SchedulePage inherits Rectangle {
                         ItemTitle { text: "When I change things by hand"; }
                         hold-box := ComboBox {
                             model: ["Hold until this period ends", "Hold until I go back"];
-                            current-index: ScheduleState.hold-until-back ? 1 : 0;
+                            index: ScheduleState.hold-until-back ? 1 : 0;
                             selected => { ScheduleState.set-hold(self.current-index == 1); }
                         }
                     }
@@ -379,7 +379,7 @@ export component SchedulePage inherits Rectangle {
                     Caption { text: "Lighting"; }
                     lighting-box := ComboBox {
                         model: ScheduleState.lightings;
-                        current-index: root.current.lighting;
+                        index: root.current.lighting;
                         selected => { ScheduleState.set-lighting(ScheduleState.selected, self.current-index); }
                     }
                 }
@@ -413,7 +413,7 @@ export component SchedulePage inherits Rectangle {
                         }
                         fade-unit := ComboBox {
                             model: ["seconds", "minutes"];
-                            current-index: root.current.fade-minutes ? 1 : 0;
+                            index: root.current.fade-minutes ? 1 : 0;
                             enabled: root.current.lighting != 0;
                             selected => { ScheduleState.set-fade(ScheduleState.selected, fade-edit.text, self.current-index == 1); }
                         }

@@ -299,7 +299,7 @@ export component SettingsPage inherits Rectangle {
                         ComboBox {
                             width: 240px;
                             model: ["Keep the lighting running", "Quit and turn lights off"];
-                            current-index: root.on-close;
+                            index: root.on-close;
                             selected => { root.set-on-close(self.current-index); }
                         }
                     }
@@ -310,7 +310,7 @@ export component SettingsPage inherits Rectangle {
                         ComboBox {
                             width: 240px;
                             model: root.themes;
-                            current-index: root.theme;
+                            index: root.theme;
                             selected => { root.set-theme(self.current-index); }
                         }
                     }
@@ -327,7 +327,7 @@ export component SettingsPage inherits Rectangle {
                         ComboBox {
                             width: 240px;
                             model: ["Millimetres", "Inches"];
-                            current-index: Units.inches ? 1 : 0;
+                            index: Units.inches ? 1 : 0;
                             selected => { Units.set(self.current-index == 1); }
                         }
                     }
@@ -490,7 +490,7 @@ export component SettingsPage inherits Rectangle {
                         ComboBox {
                             width: 240px;
                             model: ["Processor (default)", "Graphics card"];
-                            current-index: Performance.gpu ? 1 : 0;
+                            index: Performance.gpu ? 1 : 0;
                             selected => { Performance.gpu = self.current-index == 1; Performance.save(); }
                         }
                     }

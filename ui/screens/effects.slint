@@ -220,7 +220,7 @@ export component EffectSettings inherits VerticalLayout {
             label: p.label;
             ComboBox {
                 model: p.options;
-                current-index: Math.round(p.value);
+                index: Math.round(p.value);
                 selected => { root.changed(p.index, self.current-index, p.colour); }
             }
         }

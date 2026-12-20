@@ -162,7 +162,7 @@ export component InputsPage inherits Rectangle {
                     on: root.audio-on;
                     ComboBox {
                         model: InputsState.outputs;
-                        current-index: InputsState.output;
+                        index: InputsState.output;
                         selected => { InputsState.choose-output(self.current-index); }
                     }
                     HorizontalLayout {
@@ -210,7 +210,7 @@ export component InputsPage inherits Rectangle {
                     on: root.screen-on;
                     ComboBox {
                         model: InputsState.displays;
-                        current-index: InputsState.display;
+                        index: InputsState.display;
                         selected => { InputsState.choose-display(self.current-index); }
                     }
                     HorizontalLayout {

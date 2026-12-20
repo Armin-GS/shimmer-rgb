@@ -531,7 +531,11 @@ export component SpinBox inherits Rectangle {
 
 export component ComboBox inherits Rectangle {
     in property <[string]> model;
-    in-out property <int> current-index: 0;
+    // the entry to show; it follows its binding also after a choice here, which ends a binding
+    // on current-index
+    in property <int> index: 0;
+    in-out property <int> current-index: root.index;
+    changed index => { root.current-index = root.index; }
     in-out property <string> current-value: root.model[root.current-index];
     in property <bool> enabled: true;
     out property <bool> has-focus: focus.has-focus;
@@ -540,7 +544,8 @@ export component ComboBox inherits Rectangle {
     property <int> rows: Math.min(8, root.model.length);
     changed current-index => { root.current-value = root.model[root.current-index]; }
     changed model => {
-        root.current-index = root.model.length == 0 ? 0 : Math.clamp(root.current-index, 0, root.model.length - 1);
+        // -1 stays: nothing chosen
+        root.current-index = root.model.length == 0 ? 0 : Math.clamp(root.current-index, -1, root.model.length - 1);
         root.current-value = root.model[root.current-index];
     }
     function pick(i: int) {

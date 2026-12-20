@@ -218,7 +218,7 @@ export component AutomaticPage inherits Rectangle {
                     Caption { text: "When"; }
                     ComboBox {
                         model: ["An app is in front", "No mouse or keyboard input for", "The PC is locked"];
-                        current-index: root.current.kind;
+                        index: root.current.kind;
                         selected => { AutomaticState.set-kind(AutomaticState.selected, self.current-index); }
                     }
                 }
@@ -231,7 +231,7 @@ export component AutomaticPage inherits Rectangle {
                             horizontal-stretch: 1;
                             // the list holds the rule's own app too, so it stays chosen when it is not running
                             model: AutomaticState.apps;
-                            current-index: root.current.app-index;
+                            index: root.current.app-index;
                             selected(v) => { AutomaticState.set-app(AutomaticState.selected, v); }
                         }
                         Button { text: "Browse"; clicked => { AutomaticState.browse(AutomaticState.selected); } }
@@ -256,7 +256,7 @@ export component AutomaticPage inherits Rectangle {
                     Caption { text: "Then show"; }
                     ComboBox {
                         model: ScheduleState.lightings;
-                        current-index: root.current.lighting;
+                        index: root.current.lighting;
                         selected => { AutomaticState.set-lighting(AutomaticState.selected, self.current-index); }
                     }
                 }
@@ -292,7 +292,7 @@ export component AutomaticPage inherits Rectangle {
                         fade-unit := ComboBox {
                             width: 120px;
                             model: ["seconds", "minutes"];
-                            current-index: root.current.fade-minutes ? 1 : 0;
+                            index: root.current.fade-minutes ? 1 : 0;
                             enabled: root.current.lighting != 0;
                             selected => { AutomaticState.set-fade(AutomaticState.selected, fade-edit.text, self.current-index == 1); }
                         }

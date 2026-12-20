@@ -851,7 +851,7 @@ export component LayoutPage inherits FocusScope {
                     Caption { text: "Effect here"; }
                     if !canvas-panel.main: ComboBox {
                         model: LayoutState.space-effects;
-                        current-index: canvas-panel.sp.effect;
+                        index: canvas-panel.sp.effect;
                         selected => { LayoutState.set-space-effect(canvas-panel.sp.id, self.current-index); }
                     }
                     if canvas-panel.main: HorizontalLayout {
@@ -917,7 +917,7 @@ export component LayoutPage inherits FocusScope {
                     Caption { text: "Canvas"; }
                     ComboBox {
                         model: LayoutState.canvas-names;
-                        current-index: root.current.space;
+                        index: root.current.space;
                         selected => {
                             LayoutState.set-component-space(root.current.header, root.current.index, LayoutState.canvases[self.current-index].id);
                             LayoutState.canvas = self.current-index;

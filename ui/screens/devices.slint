@@ -380,7 +380,7 @@ component BalanceCard inherits Card {
                 width: 150px;
                 enabled: root.names.length > 0;
                 model: ["As the header", "RBG", "GRB", "GBR", "BRG", "BGR"];
-                current-index: root.item.order;
+                index: root.item.order;
                 selected => { root.order(self.current-index); }
             }
         }
@@ -863,7 +863,7 @@ export component DevicesPage inherits Rectangle {
                             ComboBox {
                                 min-width: 260px;
                                 model: root.header.models;
-                                current-index: root.header.model;
+                                index: root.header.model;
                                 selected => { root.set-output-model(root.number, self.current-index); }
                             }
                         }
@@ -905,7 +905,7 @@ export component DevicesPage inherits Rectangle {
                                 width: 120px;
                                 enabled: root.header.kept-open;
                                 model: ["below 10%", "below 20%", "below 30%", "below 40%", "below 50%", "always"];
-                                current-index: root.header.dim-level;
+                                index: root.header.dim-level;
                                 selected => { root.set-output-kept(root.number, 3, self.current-index); }
                             }
                         }
