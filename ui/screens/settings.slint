@@ -7,7 +7,7 @@ import { Theme } from "../theme/steel.slint";
 import { ListItem, Card, Units, Performance, TimedButton, Tips } from "../components/basics.slint";
 import { HomeState, Stat } from "home.slint";
 import { DiagnosticsSection } from "diagnostics.slint";
-import { Floating, Scrim, PageTitle, SectionTitle, ItemTitle, BodyText } from "../components/classes.slint";
+import { Marks, Floating, Scrim, PageTitle, SectionTitle, ItemTitle, BodyText } from "../components/classes.slint";
 
 // Settings, RAM lighting: PawnIO, the signed driver it needs. 0 nothing to show (installed, or RAM
 // lighting not asked for), 1 missing when RAM lighting was turned on, 2 installing, 3 the install
@@ -182,7 +182,7 @@ export component SettingsPage inherits Rectangle {
                 padding: 14px;
                 spacing: 4px;
                 SectionTitle { text: "Settings"; }
-                ListItem { text: "Setup check"; detail: SetupState.count > 0 ? SetupState.count + " to look at" : "Is this PC set up"; mark: SetupState.count > 0 ? "M 8 2 L 14.5 13.5 L 1.5 13.5 Z M 8 6.5 L 8 9.5 M 8 11.5 L 8 11.6" : ""; mark-label: SetupState.count + " to look at"; active: root.section == 8; clicked => { root.section = 8; } }
+                ListItem { text: "Setup check"; detail: SetupState.count > 0 ? SetupState.count + " to look at" : "Is this PC set up"; mark: SetupState.count > 0 ? Marks.problem : ""; mark-label: SetupState.count + " to look at"; active: root.section == 8; clicked => { root.section = 8; } }
                 ListItem { text: "General"; detail: "Start, look, RAM lighting"; active: root.section == 0; clicked => { root.section = 0; } }
                 ListItem { text: "Performance"; detail: "Frame rate, resources, frames"; active: root.section == 4; clicked => { root.section = 4; } }
                 ListItem { text: "Shortcuts"; detail: "Keys that work anywhere"; active: root.section == 6; clicked => { root.section = 6; } }

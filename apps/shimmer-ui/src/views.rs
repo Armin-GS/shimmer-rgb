@@ -68,6 +68,10 @@ pub fn header_view(setup: &mut Setup, number: u8, blinking: &[[u16; 3]]) -> Head
         network,
         name: h.name.clone().into(),
         title: title.into(),
+        problem: TROUBLE
+            .with_borrow(|t| t.iter().find(|t| t.0 == h.address).map(|t| t.1.clone()))
+            .unwrap_or_default()
+            .into(),
         device: device.into(),
         // a USB device shows its VID:PID
         address: h
@@ -189,6 +193,9 @@ thread_local! {
     /// Devices whose question on the Devices page (does it work?) was answered or hidden since
     /// the start, by the address the page shows.
     pub static ANSWERED: std::cell::RefCell<std::collections::HashSet<String>> = std::cell::RefCell::default();
+    /// The outputs failing now, by address as the setup has it, and what fails
+    /// (`Event::Trouble`).
+    pub static TROUBLE: std::cell::RefCell<Vec<(String, String)>> = std::cell::RefCell::default();
     /// The effect whose settings the Effects page shows.
     static SHOWN: std::cell::Cell<Effect> = std::cell::Cell::new(Kind::ALL[0].defaults());
 }
@@ -1521,7 +1528,7 @@ pub fn device_counts(views: &[HeaderView]) -> [i32; 5] {
         n(&|h| h.on),
         n(&|h| !h.on),
         n(&|h| h.untested),
-        n(&|h| (h.risk != "" || h.source >= 4) && !h.accepted),
+        n(&|h| ((h.risk != "" || h.source >= 4) && !h.accepted) || h.problem != ""),
     ]
 }
 

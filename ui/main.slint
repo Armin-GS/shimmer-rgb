@@ -17,7 +17,7 @@ import { SetupState, CheckLine } from "screens/setup.slint";
 import { Button, ScrollView } from "components/glass.slint";
 import { Units, Tips } from "components/basics.slint";
 import { ColourText } from "components/colours.slint";
-import { Floating, Scrim, SectionTitle, ItemText, Emphasis, Caption } from "components/classes.slint";
+import { Marks, Floating, Scrim, SectionTitle, ItemText, Emphasis, Caption } from "components/classes.slint";
 
 export { SetupState, CheckLine, Theme, Units, ColourText, Tips, Performance, Shortcuts, PawnState, FoundState, FoundView, FoundGroup, ModelPicker, ModelView, ModelDot, HeaderView, ComponentRow, EffectState, EffectList, LayoutState, LayoutItem, LayoutDot, ScheduleState, PeriodView, SceneState, SceneView, LayerView, HomeState, InputsState, AutomaticState, RuleView, DiagState, DiagRow, DiagSecond , UpdateState }
 
@@ -209,7 +209,18 @@ export component MainWindow inherits Window {
                 background: Theme.attention-fill;
                 border-color: Theme.attention;
                 border-width: 1px;
-                Emphasis { text: root.problem; x: 14px; vertical-alignment: center; width: parent.width - 70px; overflow: elide; }
+                Path {
+                    x: 14px;
+                    y: (parent.height - 16px) / 2;
+                    width: 16px;
+                    height: 16px;
+                    viewbox-width: 16;
+                    viewbox-height: 16;
+                    commands: Marks.problem;
+                    stroke: Theme.attention;
+                    stroke-width: 1.5px;
+                }
+                Emphasis { text: root.problem; x: 40px; vertical-alignment: center; width: parent.width - 96px; overflow: elide; }
                 IconButton {
                     x: parent.width - 42px;
                     y: 6px;

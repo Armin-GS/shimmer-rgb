@@ -1289,6 +1289,8 @@ struct Outbox<W> {
     lamps: Option<Event>,
     usb: Option<Event>,
     receiving: Vec<shimmer_api::Kind>,
+    /// The outputs failing now, by address (`Event::Trouble`).
+    trouble: Vec<(String, String)>,
     owner: Option<Option<String>>,
 }
 
@@ -1316,6 +1318,7 @@ impl<W: Write> Outbox<W> {
             lamps: None,
             usb: None,
             receiving: Vec::new(),
+            trouble: Vec::new(),
             owner: None,
         }
     }
@@ -1327,6 +1330,15 @@ impl<W: Write> Outbox<W> {
         match event {
             Event::Status(ref s) if s == "Ready" => self.ready = true,
             Event::Effect(e) => self.effect = Some(e),
+            Event::Trouble {
+                ref address,
+                ref problem,
+            } => {
+                self.trouble.retain(|t| t.0 != *address);
+                if !problem.is_empty() {
+                    self.trouble.push((address.clone(), problem.clone()));
+                }
+            }
             Event::Scene(ref s) => self.scene = Some(s.clone()),
             Event::Scenes(ref s) => self.scenes = Some(s.clone()),
             Event::Memory { .. } => self.memory = Some(event.clone()),
@@ -1394,6 +1406,9 @@ impl<W: Write> Outbox<W> {
         }
         if let Some(z) = self.openrgb.clone() {
             self.send(Event::OpenRgb(z));
+        }
+        for (address, problem) in self.trouble.clone() {
+            self.send(Event::Trouble { address, problem });
         }
         if !self.receiving.is_empty() {
             self.send(Event::Receiving(self.receiving.clone()));

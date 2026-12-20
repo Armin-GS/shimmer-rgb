@@ -370,6 +370,12 @@ pub enum Event {
     Rates(Vec<(String, [u32; 3])>),
     Status(String),
     Problem(String),
+    /// An output at `address` (as the setup has it) started failing, as `problem` in a few words,
+    /// or works again (empty).
+    Trouble {
+        address: String,
+        problem: String,
+    },
     /// The daemon is quitting (from its tray icon); the UI closes with it.
     Quit,
 }

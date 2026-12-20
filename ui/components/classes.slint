@@ -26,6 +26,14 @@
 
 import { Theme } from "../theme/steel.slint";
 
+// The marks that keep one meaning everywhere, as path commands in a 16 x 16 box drawn with a
+// 1.5 px stroke in Theme.attention: `problem` for anything wrong or held back (a device that
+// fails, a risk not yet accepted, a notice), `testing` for a device not yet confirmed.
+export global Marks {
+    out property <string> problem: "M 8 1.5 L 14.5 14 L 1.5 14 Z M 8 6 L 8 9.5 M 8 11.5 L 8 12";
+    out property <string> testing: "M 6 1.5 L 10 1.5 M 7 1.5 L 7 6 L 2.5 14.5 L 13.5 14.5 L 9 6 L 9 1.5 M 4.5 10.5 L 11.5 10.5";
+}
+
 export component Floating inherits Rectangle {
     in property <length> radius: Theme.card-radius;
     background: @linear-gradient(180deg, Theme.frost-top 0%, Theme.frost-bottom 100%);

@@ -172,6 +172,27 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                     show_found(&ui, &list);
                     FOUND.set(list);
                 }
+                Event::Trouble { address, problem } => {
+                    TROUBLE.with_borrow_mut(|t| {
+                        t.retain(|t| t.0 != address);
+                        if !problem.is_empty() {
+                            t.push((address.clone(), problem.clone()));
+                        }
+                    });
+                    // the rows show a USB device's address without its prefix
+                    let shown = address
+                        .strip_prefix(shimmer_config::USB)
+                        .unwrap_or(&address);
+                    let headers = ui.get_headers();
+                    for i in 0..headers.row_count() {
+                        if let Some(mut view) = headers.row_data(i).filter(|v| v.address == shown) {
+                            view.problem = problem.as_str().into();
+                            headers.set_row_data(i, view);
+                        }
+                    }
+                    let views: Vec<_> = headers.iter().collect();
+                    ui.set_device_counts(device_counts(&views).into());
+                }
                 Event::Identifying { target, on } => {
                     let mut blinking = blinking.lock().unwrap();
                     blinking.retain(|&t| t != target);

@@ -5,7 +5,7 @@ import { Theme } from "../theme/steel.slint";
 import { ListItem, Card, HoldButton, TimedButton, IconButton, Chip } from "../components/basics.slint";
 import { ColourChoice } from "../components/colours.slint";
 import { LineEdit, SpinBox, ComboBox, Slider, Button, ScrollView, CheckBox, Switch } from "../components/glass.slint";
-import { Floating, Scrim, Well, PageTitle, SectionTitle, ItemTitle, ItemText, BodyText, Emphasis, Caption, Hint } from "../components/classes.slint";
+import { Marks, Floating, Scrim, Well, PageTitle, SectionTitle, ItemTitle, ItemText, BodyText, Emphasis, Caption, Hint } from "../components/classes.slint";
 
 export struct ComponentRow {
     name: string,
@@ -37,6 +37,8 @@ export struct HeaderView {
     name: string,
     // the name in tight places, and the device it is part of (empty: a device of its own)
     title: string,
+    // what fails now, in a few words (empty: nothing)
+    problem: string,
     device: string,
     address: string,
     // brightness of everything it shows, in percent, and whether it is on
@@ -538,7 +540,15 @@ export component DevicesPage inherits Rectangle {
         let held = (h.risk != "" || h.source >= 4) && !h.accepted;
         return (q == "" || name.replace-all(q, "") != name)
             && (root.filter == 0 || (root.filter == 1 && h.on) || (root.filter == 2 && !h.on)
-                || (root.filter == 3 && h.untested) || (root.filter == 4 && held));
+                || (root.filter == 3 && h.untested) || (root.filter == 4 && (held || h.problem != "")));
+    }
+    // a row's mark: the problem mark while it fails or waits for "I understand", else a flask
+    // while it is not confirmed on a device yet
+    pure function mark(h: HeaderView) -> string {
+        return h.problem != "" || (h.risk != "" && !h.accepted) ? Marks.problem : h.untested ? Marks.testing : "";
+    }
+    pure function mark-label(h: HeaderView) -> string {
+        return h.problem != "" ? h.problem : h.risk != "" && !h.accepted ? "risky, off until accepted" : "needs testing";
     }
     // what each source rank means, 1 to 5
     property <[string]> source-texts: [
@@ -596,6 +606,8 @@ export component DevicesPage inherits Rectangle {
                                     text: root.headers[i].name;
                                     level: root.headers[i].level;
                                     level-label: root.source-texts[root.headers[i].source - 1];
+                                    mark: root.mark(root.headers[i]);
+                                    mark-label: root.mark-label(root.headers[i]);
                                     detail: !root.headers[i].on ? "Off" : root.headers[i].address == "" ? "No address yet" : root.headers[i].total + " LEDs · " + root.headers[i].address;
                                     active: root.selected == 10 + i;
                                     clicked => { root.selected = 10 + i; }
@@ -637,6 +649,8 @@ export component DevicesPage inherits Rectangle {
                                     text: root.headers[root.network-count + i].name;
                                     level: root.headers[root.network-count + i].level;
                                     level-label: root.source-texts[root.headers[root.network-count + i].source - 1];
+                                    mark: root.mark(root.headers[root.network-count + i]);
+                                    mark-label: root.mark-label(root.headers[root.network-count + i]);
                                     detail: !root.headers[root.network-count + i].on ? "Off" : root.headers[root.network-count + i].total + " LEDs";
                                     active: root.selected == 10 + root.network-count + i;
                                     clicked => { root.selected = 10 + root.network-count + i; }
@@ -671,6 +685,8 @@ export component DevicesPage inherits Rectangle {
                                     text: root.headers[root.network-count + root.openrgb-count + i].name;
                                     level: root.headers[root.network-count + root.openrgb-count + i].level;
                                     level-label: root.source-texts[root.headers[root.network-count + root.openrgb-count + i].source - 1];
+                                    mark: root.mark(root.headers[root.network-count + root.openrgb-count + i]);
+                                    mark-label: root.mark-label(root.headers[root.network-count + root.openrgb-count + i]);
                                     detail: !root.headers[root.network-count + root.openrgb-count + i].on ? "Off" : root.headers[root.network-count + root.openrgb-count + i].total + " LEDs";
                                     active: root.selected == 10 + root.network-count + root.openrgb-count + i;
                                     clicked => { root.selected = 10 + root.network-count + root.openrgb-count + i; }
@@ -690,10 +706,8 @@ export component DevicesPage inherits Rectangle {
                                     level: root.headers[self.at].level;
                                     level-label: root.source-texts[root.headers[self.at].source - 1];
                                     detail: (!root.headers[self.at].on ? "Off" : root.headers[self.at].total + " LEDs") + (root.headers[self.at].device == "" ? "" : " · " + root.headers[self.at].device);
-                                    // a warning triangle: Risky until accepted; else a flask: the protocol is
-                                    // not confirmed on this device yet
-                                    mark: root.headers[self.at].risk != "" && !root.headers[self.at].accepted ? "M 8 1.5 L 14.5 14 L 1.5 14 Z M 8 6 L 8 9.5 M 8 11.5 L 8 12" : root.headers[self.at].untested ? "M 6 1.5 L 10 1.5 M 7 1.5 L 7 6 L 2.5 14.5 L 13.5 14.5 L 9 6 L 9 1.5 M 4.5 10.5 L 11.5 10.5" : "";
-                                    mark-label: root.headers[self.at].risk != "" && !root.headers[self.at].accepted ? "risky, off until accepted" : "needs testing";
+                                    mark: root.mark(root.headers[self.at]);
+                                    mark-label: root.mark-label(root.headers[self.at]);
                                     active: root.selected == 10 + self.at;
                                     clicked => { root.selected = 10 + self.at; }
                                 }
@@ -729,6 +743,23 @@ export component DevicesPage inherits Rectangle {
                         spacing: 4px;
                         PageTitle { text: root.header.title; overflow: elide; }
                         if root.header.device != "": Emphasis { text: "Part of " + root.header.device; overflow: elide; }
+                        if root.header.problem != "": HorizontalLayout {
+                            spacing: 8px;
+                            alignment: start;
+                            VerticalLayout {
+                                alignment: center;
+                                Path {
+                                    width: 16px;
+                                    height: 16px;
+                                    viewbox-width: 16;
+                                    viewbox-height: 16;
+                                    commands: Marks.problem;
+                                    stroke: Theme.attention;
+                                    stroke-width: 1.5px;
+                                }
+                            }
+                            Emphasis { text: root.header.problem; color: Theme.attention; overflow: elide; }
+                        }
                         BodyText {
  text: root.header.usb ? root.header.total + " LEDs set up · USB " + root.header.address + (root.owner == "" ? "" : " while Shimmer RGB drives the devices") : root.header.lamps ? root.header.total + " LEDs set up · Windows Dynamic Lighting" + (root.lamps-state == 2 ? "" : root.lamps-state == 1 ? ", waiting for Windows" : " while Shimmer RGB drives the devices") : root.header.openrgb ? root.header.total + " LEDs set up · through OpenRGB" + (root.openrgb-state == 2 ? "" : root.openrgb-state == 1 ? ", waiting for its SDK server" : " while it runs") : root.header.network ? (root.header.address == "" ? "Enter its address below" : root.header.total + " LEDs set up · WLED at " + root.header.address) : "";
  
@@ -830,7 +861,7 @@ export component DevicesPage inherits Rectangle {
                                 height: 16px;
                                 viewbox-width: 16;
                                 viewbox-height: 16;
-                                commands: "M 6 1.5 L 10 1.5 M 7 1.5 L 7 6 L 2.5 14.5 L 13.5 14.5 L 9 6 L 9 1.5 M 4.5 10.5 L 11.5 10.5";
+                                commands: Marks.testing;
                                 stroke: Theme.attention;
                                 stroke-width: 1.5px;
                             }

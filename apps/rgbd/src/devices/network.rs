@@ -275,6 +275,16 @@ fn follows(follow: &Follow, n: u8) -> Option<(Vec<Layer>, u8)> {
 
 /// Turns every zone of `lights` dark through `link` (a WLED device goes back to its own lighting
 /// by itself).
+/// Tells the UI when output `l` starts failing (as `problem`) or works again.
+fn trouble(l: &mut Light, failing: bool, problem: &str, on_event: &impl Fn(Event)) {
+    if failing != l.failing {
+        l.failing = failing;
+        let problem = if failing { problem } else { "" }.to_string();
+        let address = l.address.clone();
+        on_event(Event::Trouble { address, problem });
+    }
+}
+
 fn dark(link: &mut Option<Link>, lights: &[Light], on_event: &impl Fn(Event)) {
     if let Some(k) = link {
         for l in lights {
@@ -457,7 +467,9 @@ pub fn run(
                         moved = true;
                     }
                     if let Some(k) = &mut link {
-                        l.meter.count(k.send(&l.address, &l.out, &on_event));
+                        let sent = k.send(&l.address, &l.out, &on_event);
+                        trouble(l, sent == Some(false), "Not answering", &on_event);
+                        l.meter.count(sent);
                         continue;
                     }
                     let to = match l.to.get() {
@@ -467,6 +479,7 @@ pub fn run(
                                 && through(&l.address) == Through::Wled =>
                         {
                             l.told = true;
+                            trouble(l, true, "Not found at its address", &on_event);
                             on_event(Event::Problem(format!(
                                 "Could not find the network device at \"{}\"; check its address on the Devices page.",
                                 l.address
@@ -491,7 +504,7 @@ pub fn run(
                             sent.as_ref().unwrap_err()
                         )));
                     }
-                    l.failing = failed;
+                    trouble(l, failed, "Does not take frames", &on_event);
                     l.meter.count(if failed {
                         Some(false)
                     } else {
@@ -519,6 +532,12 @@ pub fn run(
                         k.send(&l.address, &[], &on_event);
                     }
                 }
+                for l in lights
+                    .iter_mut()
+                    .filter(|l| !list.iter().any(|(n, _)| *n == l.number))
+                {
+                    trouble(l, false, "", &on_event);
+                }
                 lights.retain(|l| list.iter().any(|(n, _)| *n == l.number));
                 for (n, address) in &list {
                     match light(&mut lights, *n) {
@@ -530,6 +549,7 @@ pub fn run(
                             lights.push(l);
                         }
                         Some(i) if lights[i].address != *address => {
+                            trouble(&mut lights[i], false, "", &on_event);
                             let fresh = Light::new(*n, address);
                             (
                                 lights[i].to,

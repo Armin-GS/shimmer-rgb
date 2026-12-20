@@ -8,7 +8,7 @@ import { HeaderView } from "devices.slint";
 import { LayoutState } from "layout.slint";
 import { SceneState } from "scenes.slint";
 import { SetupState } from "setup.slint";
-import { PageTitle, SectionTitle, ItemText, BodyText, Emphasis, Caption, Hint } from "../components/classes.slint";
+import { Marks, PageTitle, SectionTitle, ItemText, BodyText, Emphasis, Caption, Hint } from "../components/classes.slint";
 
 // The page state the glue reads and writes (`apps/shimmer-ui`).
 export global HomeState {
@@ -46,12 +46,14 @@ export component Stat inherits VerticalLayout {
 }
 
 // A device: a light for its state (lit, held back until a risk is accepted, off) and its name;
-// a warning sign in the colour of its risk level when it needs a look, explained in a tooltip.
+// the problem mark when it fails or waits to be accepted (in its risk level's colour then), a
+// flask while it needs testing, explained in a tooltip.
 component DeviceTile inherits Rectangle {
     in property <HeaderView> h;
     callback clicked;
     property <bool> lit: root.h.on && ((root.h.risk == "" && root.h.source < 4) || root.h.accepted);
-    property <string> warning: root.h.risk != "" && !root.h.accepted ? "Risk: " + root.h.risk
+    property <string> warning: root.h.problem != "" ? root.h.problem
+        : root.h.risk != "" && !root.h.accepted ? "Risk: " + root.h.risk
         : root.h.source >= 4 && !root.h.accepted ? "Experimental: driven like a similar device, so it starts off until you accept that on the Devices page."
         : root.h.untested ? "Needs testing: not yet confirmed on this device."
         : "";
@@ -104,8 +106,8 @@ component DeviceTile inherits Rectangle {
                 height: 16px;
                 viewbox-width: 16;
                 viewbox-height: 16;
-                commands: "M 8 1.5 L 14.5 14 L 1.5 14 Z M 8 6 L 8 9.5 M 8 11.5 L 8 12";
-                stroke: Theme.levels[Math.max(root.h.level, 3) - 1];
+                commands: root.h.problem == "" && root.h.untested && (root.h.accepted || (root.h.risk == "" && root.h.source < 4)) ? Marks.testing : Marks.problem;
+                stroke: root.h.problem == "" && !root.h.accepted && (root.h.risk != "" || root.h.source >= 4) ? Theme.levels[Math.max(root.h.level, 3) - 1] : Theme.attention;
                 stroke-width: 1.5px;
             }
             TouchArea {
