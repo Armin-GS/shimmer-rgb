@@ -110,7 +110,6 @@ impl OpenRgb {
     }
 
     /// Changes the list and tells the clients, as OpenRGB does.
-    #[allow(dead_code)]
     pub fn list(&self, zones: &[(&str, u32)]) {
         *self.zones.lock().unwrap() = owned(zones);
         for c in self.clients.lock().unwrap().iter_mut() {
@@ -119,7 +118,6 @@ impl OpenRgb {
     }
 
     /// Drops every client.
-    #[allow(dead_code)]
     pub fn hang_up(&self) {
         for c in self.clients.lock().unwrap().drain(..) {
             let _ = c.shutdown(std::net::Shutdown::Both);

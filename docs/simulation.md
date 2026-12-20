@@ -16,6 +16,7 @@ not compile, and packages never use it.
 | `tools\sim.ps1` | Builds, then runs every check |
 | `tools\sim.ps1 smoke` | One check |
 | `tools\sim.ps1 play` | Opens the window over a few simulated devices, to try things by hand |
+| `tools\sim.ps1 serve` | Keeps a simulated PC running with the window off screen; `target\sim\debug\shimmer-sim.exe ui <order>` drives it from another shell (`shimmer-sim.exe serve again` starts once more on the last run's settings) |
 
 It runs beside the real program: its pipes, ports, settings and files are its own. Each check's
 folder stays in `target/sim/debug/runs/<check>` until it runs again.

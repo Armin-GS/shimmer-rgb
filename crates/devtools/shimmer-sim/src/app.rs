@@ -52,6 +52,19 @@ impl World {
         Ok(w)
     }
 
+    /// The PC left in `dir` by an earlier run, with what happened there cleared.
+    pub fn open(dir: &Path) -> Outcome<Self> {
+        let text = std::fs::read_to_string(dir.join("world.json")).map_err(|e| e.to_string())?;
+        let mut now: Value = serde_json::from_str(&text).map_err(|e| e.to_string())?;
+        now["events"] = json!([]);
+        let w = Self {
+            dir: dir.into(),
+            now,
+        };
+        w.save()?;
+        Ok(w)
+    }
+
     /// Writes a settings file, for programs not started yet.
     pub fn settings(&mut self, file: &str, text: &str) -> Outcome {
         std::fs::write(self.dir.join("settings").join(file), text).map_err(|e| e.to_string())

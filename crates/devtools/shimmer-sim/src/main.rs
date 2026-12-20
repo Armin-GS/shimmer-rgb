@@ -23,6 +23,22 @@ fn main() {
         let done = World::new(&root.join("play")).and_then(|mut w| play(&mut w));
         return done.unwrap_or_else(|e| println!("{e}"));
     }
+    if word == "serve" {
+        // "serve again" keeps the PC of the last run: its settings, layout and scenes
+        let dir = root.join("serve");
+        let again = std::env::args().nth(2).is_some_and(|a| a == "again");
+        let w = if again {
+            World::open(&dir)
+        } else {
+            World::new(&dir)
+        };
+        let done = w.and_then(|mut w| serve(&mut w));
+        return done.unwrap_or_else(|e| println!("{e}"));
+    }
+    if word == "ui" {
+        let order: Vec<String> = std::env::args().skip(2).collect();
+        return ui(&root.join("serve"), &order.join(" ")).unwrap_or_else(|e| println!("{e}"));
+    }
     let mut failed = false;
     let mut ran = 0;
     for (name, check) in CHECKS.iter().filter(|c| word.is_empty() || c.0 == word) {
@@ -57,6 +73,143 @@ fn play(w: &mut World) -> Outcome {
     let mut window = app::start(w, "shimmer-ui.exe", false)?;
     let _ = window.wait();
     daemon.quit(w)
+}
+
+/// A simulated PC that keeps running with the window off screen, for driving by hand from
+/// another shell (`shimmer-sim ui <order>`). What the lights show is written to `lights.json`;
+/// lines added to `control` act: `list name:leds,...` (OpenRGB's devices), `hang up` (OpenRGB's
+/// clients), `stop`.
+fn serve(w: &mut World) -> Outcome {
+    let (boards, files) = (devices::boards(), devices::from_protocols());
+    let named = |n: &str| files.iter().find(|d| d.name.contains(n));
+    let mut some = vec![&boards[0]];
+    some.extend(["BlackWidow", "Rival 3"].iter().filter_map(|n| named(n)));
+    w.plug(&some)?;
+    for d in &some {
+        println!("plugged   {} ({})", d.name, d.key());
+    }
+    let wled = lights::Wled::start(30)?;
+    let server = lights::OpenRgb::start(&[("Simulated board", 8), ("Simulated mouse", 2)])?;
+    println!("wled      {}", wled.address);
+    // a run before this one leaves its orders and its window's port
+    let _ = std::fs::write(w.dir.join("control"), "");
+    let _ = std::fs::remove_file(w.dir.join("ui.port"));
+    let daemon = Rgbd::start(w)?;
+    // the window takes one client at a time: leave it to `ui`
+    let mut window = app::start(w, "shimmer-ui.exe", true)?;
+    until("the window", 20.0, || w.file("ui.port").parse::<u16>().ok())?;
+    println!("ready     {}", w.dir.display());
+    // what each light shows now, newest frame per OpenRGB device
+    let show = |w: &World| {
+        let frames = wled.frames.lock().unwrap();
+        let age = frames.last().map(|f| f.0.elapsed().as_millis());
+        let sent = server.sent.lock().unwrap();
+        let mut openrgb = std::collections::BTreeMap::new();
+        for (device, colours) in sent.iter() {
+            openrgb.insert(device.to_string(), colours.clone());
+        }
+        let shown = json!({"wled": frames.last().map(|f| f.1.clone()), "wled_frames": frames.len(),
+            "wled_ms_ago": age, "openrgb_frames": sent.len(), "openrgb": openrgb});
+        let _ = std::fs::write(w.dir.join("lights.json"), shown.to_string());
+    };
+    let mut done = 0;
+    loop {
+        std::thread::sleep(std::time::Duration::from_millis(250));
+        show(w);
+        let control = w.file("control");
+        let lines: Vec<&str> = control.lines().collect();
+        for line in &lines[done.min(lines.len())..] {
+            match line.split_once(' ').unwrap_or((line, "")) {
+                ("list", zones) => {
+                    let zones: Vec<(&str, u32)> = zones
+                        .split(',')
+                        .filter_map(|z| z.split_once(':'))
+                        .map(|(n, l)| (n, l.parse().unwrap_or(0)))
+                        .collect();
+                    server.list(&zones);
+                }
+                ("hang", _) => server.hang_up(),
+                ("stop", _) => {
+                    let _ = window.kill();
+                    let _ = window.wait();
+                    let quit = daemon.quit(w);
+                    std::thread::sleep(std::time::Duration::from_millis(500));
+                    show(w);
+                    return quit;
+                }
+                _ => println!("unknown   {line}"),
+            }
+        }
+        done = lines.len();
+    }
+}
+
+/// Sends one order to the window of `serve` and prints the answer; `tree [text]` prints the
+/// elements (holding `text`) one a line, `click <label>` clicks the first so labelled.
+fn ui(dir: &std::path::Path, order: &str) -> Outcome {
+    use std::io::{BufRead, Write};
+    let port = std::fs::read_to_string(dir.join("ui.port")).map_err(|e| e.to_string())?;
+    let s = std::net::TcpStream::connect(("127.0.0.1", port.trim().parse().unwrap_or(0)))
+        .map_err(|e| e.to_string())?;
+    let mut r = std::io::BufReader::new(s.try_clone().map_err(|e| e.to_string())?);
+    let mut ask = |o: &str| -> Outcome<serde_json::Value> {
+        (&s).write_all(format!("{o}\n").as_bytes())
+            .map_err(|e| e.to_string())?;
+        let mut line = String::new();
+        r.read_line(&mut line).map_err(|e| e.to_string())?;
+        serde_json::from_str(&line).map_err(|e| e.to_string())
+    };
+    let (word, rest) = order.split_once(' ').unwrap_or((order, ""));
+    if word != "tree" && word != "click" {
+        println!("{}", ask(order)?);
+        return Ok(());
+    }
+    let all = ask("tree")?.as_array().cloned().unwrap_or_default();
+    let n = |e: &serde_json::Value, i: usize| e["at"][i].as_f64().unwrap_or(0.0);
+    if word == "click" {
+        let e = all
+            .iter()
+            .find(|e| e["label"] == rest)
+            .ok_or("not on show")?;
+        let (x, y) = (n(e, 0) + n(e, 2) / 2.0, n(e, 1) + n(e, 3) / 2.0);
+        ask(&format!("press {x} {y}"))?;
+        println!("{}", ask(&format!("release {x} {y}"))?);
+        return Ok(());
+    }
+    let t = |e: &serde_json::Value, k: &str| match &e[k] {
+        serde_json::Value::String(s) => s.clone(),
+        serde_json::Value::Bool(b) => b.to_string(),
+        _ => String::new(),
+    };
+    let mut seen = std::collections::HashSet::new();
+    let once = |e: &&serde_json::Value| seen.insert(e.to_string());
+    for e in all
+        .iter()
+        .filter(|e| e.to_string().contains(rest))
+        .filter(once)
+    {
+        println!(
+            "{:>5.0} {:>4.0} {:>4.0}x{:<3.0} {:<10} {:?} {:?}{}{}",
+            n(e, 0),
+            n(e, 1),
+            n(e, 2),
+            n(e, 3),
+            t(e, "role"),
+            t(e, "label"),
+            t(e, "value"),
+            if t(e, "checked") == "true" {
+                " [x]"
+            } else {
+                ""
+            },
+            if t(e, "enabled") == "false" {
+                " (off)"
+            } else {
+                ""
+            },
+        );
+    }
+    Ok(())
 }
 
 /// Every device the app's data knows can be made, each with one entry per collection.
