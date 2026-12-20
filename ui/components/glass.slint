@@ -648,7 +648,7 @@ export component ComboBox inherits Rectangle {
                 height: root.item-height;
                 width: parent.width;
                 border-radius: 8px;
-                background: i == root.current-index ? Theme.glass-on : item-touch.has-hover ? Theme.glass-hover : transparent;
+                background: item == root.current-value ? Theme.glass-on : item-touch.has-hover ? Theme.glass-hover : transparent;
                 Emphasis {
  x: 10px;
  width: parent.width - 20px;
