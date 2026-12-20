@@ -46,10 +46,12 @@ export global EffectState {
     in-out property <int> selected: 0;
     // the selected effect's settings
     in property <[ParamView]> params;
-    // a tile was clicked: run that effect with its default settings
+    // a tile was clicked: run that effect with the settings it last ran with
     callback choose(int);
     // the running tile was clicked: run it again as it is (ends a test colour)
     callback again();
+    // Reset to defaults: run the selected effect with its default settings
+    callback reset();
     // setting `index` changed to a value or a colour: run the selected effect with it
     callback param(int, float, color);
     callback stop();

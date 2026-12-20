@@ -1442,6 +1442,14 @@ pub struct Running {
     pub scene: Option<shimmer_scenes::Scene>,
 }
 
+/// The settings each effect last ran with by hand, one per kind (`effect-settings.toml`, kept
+/// by the daemon), so picking an effect again brings them back.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct EffectSettings {
+    #[serde(default)]
+    pub effect: Vec<shimmer_effects::Effect>,
+}
+
 /// The user's scenes (`scenes.toml`, kept by the daemon, which runs them for the schedule).
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Scenes {

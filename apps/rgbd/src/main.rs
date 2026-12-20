@@ -15,7 +15,7 @@ use shimmer_api::{
     API_VERSION, COMMAND_PIPE, CONTROL_PIPE, Command, EVENT_PIPE, Effect, Event, Kind, Layer,
     Lighting, Scene, Schedule, Shown,
 };
-use shimmer_config::{Preferences, Scenes};
+use shimmer_config::{EffectSettings, Preferences, Scenes};
 use shimmer_platform::{
     Tray, TrayAction, TrayItem, disconnect_client, pipe_server, wait_for_client,
 };
@@ -421,7 +421,7 @@ fn control_commands<W>(line: &str, o: &Outbox<W>) -> Vec<Command> {
         "effect" => one(Kind::ALL
             .iter()
             .find(|k| k.name().eq_ignore_ascii_case(name))
-            .map(|k| Command::Effect(Some(k.defaults())))),
+            .map(|&k| Command::Pick(k))),
         "brightness" => one(name
             .parse::<u8>()
             .ok()
@@ -442,6 +442,32 @@ fn new_token() -> String {
     format!("{:016x}{:016x}", half(), half())
 }
 
+/// An effect picked by kind as the settings it last ran with by hand (its defaults the first
+/// time), and each effect run by hand kept as its kind's settings in `path`.
+fn remember<W: Write>(command: Command, path: &Path, outbox: &Mutex<Outbox<W>>) -> Command {
+    let mut kept = shimmer_config::load::<EffectSettings>(path).unwrap_or_default();
+    let effect = match command {
+        Command::Pick(kind) => kept
+            .effect
+            .iter()
+            .find(|e| e.kind == kind)
+            .copied()
+            .unwrap_or_else(|| kind.defaults()),
+        Command::Effect(Some(e)) => e,
+        other => return other,
+    };
+    if kept.effect.contains(&effect) {
+        return Command::Effect(Some(effect));
+    }
+    kept.effect.retain(|e| e.kind != effect.kind);
+    kept.effect.push(effect);
+    if let Err(e) = shimmer_config::save(path, &kept) {
+        let problem = format!("Could not keep the effect's settings.\n{e}");
+        outbox.lock().unwrap().send(Event::Problem(problem));
+    }
+    Command::Effect(Some(effect))
+}
+
 /// Carries out one command, from the UI or the tray's quick menu.
 fn handle(
     command: Command,
@@ -450,6 +476,11 @@ fn handle(
     schedule: &Sender<ScheduleMsg>,
     prefs: &Path,
 ) {
+    let command = remember(
+        command,
+        &prefs.with_file_name("effect-settings.toml"),
+        outbox,
+    );
     match command {
         Command::SetHotkeys(keys) => {
             set_hotkeys(&keys);
@@ -705,9 +736,9 @@ fn tray_commands(id: u32, scenes: &[Scene]) -> Vec<Command> {
         LIGHTS_OFF => vec![Command::AllOff],
         BACK => vec![Command::BackToSchedule],
         STOP_EFFECT => vec![Command::Effect(None)],
-        v if (EFFECT..EFFECT + Kind::ALL.len() as u32).contains(&v) => vec![Command::Effect(Some(
-            Kind::ALL[(v - EFFECT) as usize].defaults(),
-        ))],
+        v if (EFFECT..EFFECT + Kind::ALL.len() as u32).contains(&v) => {
+            vec![Command::Pick(Kind::ALL[(v - EFFECT) as usize])]
+        }
         v if (BRIGHTNESS..=BRIGHTNESS + 100).contains(&v) => {
             vec![Command::Brightness((v - BRIGHTNESS) as u8)]
         }
@@ -1408,6 +1439,33 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_picked_effect_comes_back_with_the_settings_it_last_ran_with() {
+        let path = std::env::temp_dir().join(format!("shimmer-picked-{}.toml", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        let o = Mutex::new(Outbox::new(Vec::new()));
+        let fire = Kind::Fire.defaults();
+        assert_eq!(
+            remember(Command::Pick(Kind::Fire), &path, &o),
+            Command::Effect(Some(fire))
+        );
+        let blue = shimmer_api::Effect {
+            colour: [0, 0, 255],
+            ..fire
+        };
+        remember(Command::Effect(Some(blue)), &path, &o);
+        remember(Command::Pick(Kind::Solid), &path, &o);
+        assert_eq!(
+            remember(Command::Pick(Kind::Fire), &path, &o),
+            Command::Effect(Some(blue))
+        );
+        assert_eq!(
+            remember(Command::Effect(None), &path, &o),
+            Command::Effect(None)
+        );
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
     fn lights_go_dark_with_the_display_only_when_chosen_and_once_with_sleep() {
         let (lighting, rx) = mpsc::channel();
         let queues = Mutex::new(Some(Queues {
@@ -1851,7 +1909,7 @@ mod tests {
         let screen = Kind::ALL.iter().position(|&k| k == Kind::Screen).unwrap() as u32;
         assert_eq!(
             tray_commands(EFFECT + screen, &[]),
-            [Command::Effect(Some(Kind::Screen.defaults()))]
+            [Command::Pick(Kind::Screen)]
         );
         assert_eq!(tray_commands(STOP_EFFECT, &[]), [Command::Effect(None)]);
         assert_eq!(tray_commands(LIGHTS_OFF, &[]), [Command::AllOff]);
@@ -1927,7 +1985,7 @@ mod tests {
         );
         assert_eq!(
             control_commands("effect rainbow wave", &o),
-            [Command::Effect(Some(Kind::RainbowWave.defaults()))]
+            [Command::Pick(Kind::RainbowWave)]
         );
         assert_eq!(control_commands("effect", &o), [Command::Effect(None)]);
         assert_eq!(

@@ -40,7 +40,7 @@ pub const CONTROL_PIPE: &str = if cfg!(feature = "sim") {
     "shimmer-rgb-control"
 };
 /// Raised whenever a message changes shape.
-pub const API_VERSION: u32 = 56;
+pub const API_VERSION: u32 = 57;
 
 /// The Task Scheduler task that starts `rgbd` at logon with administrator rights; the UI starts
 /// it through the task too when it exists.
@@ -135,6 +135,9 @@ pub enum Command {
     /// Runs an effect on every output that follows it, or ends it; all off also ends it, and a
     /// colour set on an output shows there over it.
     Effect(Option<Effect>),
+    /// Runs effect `kind` with the settings it last ran with by hand, its defaults the first
+    /// time; the daemon answers with `Event::Effect`.
+    Pick(Kind),
     /// The canvases of saved layout `layout` (empty: the one in use): where each sits on the
     /// engine's canvas (`Setup::tiles_of`, empty for one canvas) and, for the one in use, the
     /// effect each space runs in place of the running one. Sent when they change and when the UI

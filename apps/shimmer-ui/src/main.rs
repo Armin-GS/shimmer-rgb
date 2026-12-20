@@ -582,8 +582,18 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     let (a, weak) = (api.clone(), ui.as_weak());
     effects.on_choose(move |i| {
         let Some(ui) = weak.upgrade() else { return };
-        let e = Kind::ALL[i.clamp(0, Kind::ALL.len() as i32 - 1) as usize].defaults();
-        show_effect(&ui.global::<EffectState>(), &e);
+        let kind = Kind::ALL[i.clamp(0, Kind::ALL.len() as i32 - 1) as usize];
+        // the daemon answers with the settings it last ran with, shown then
+        ui.global::<EffectState>().set_selected(i);
+        a.send(Command::Pick(kind));
+    });
+    let (a, weak) = (api.clone(), ui.as_weak());
+    effects.on_reset(move || {
+        let Some(ui) = weak.upgrade() else { return };
+        let s = ui.global::<EffectState>();
+        let kind = Kind::ALL[s.get_selected().clamp(0, Kind::ALL.len() as i32 - 1) as usize];
+        let e = kind.defaults();
+        show_effect(&s, &e);
         a.send(Command::Effect(Some(e)));
     });
     let (a, weak) = (api.clone(), ui.as_weak());
