@@ -264,14 +264,18 @@ impl Link {
     }
 
     /// Sends `colours` to the zone at `address` ("openrgb:" and its key), if OpenRGB has it.
-    /// Whether the zone at `address` got `colours` (`None` while it is not there).
+    /// Whether the zone at `address` got `colours`: `false` while the server does not answer,
+    /// `None` while the zone is not there.
     pub fn send(
         &mut self,
         address: &str,
         colours: &[[u8; 3]],
         on_event: &impl Fn(Event),
     ) -> Option<bool> {
-        let s = self.session.as_mut()?;
+        // while the server does not answer, every zone fails
+        let Some(s) = self.session.as_mut() else {
+            return self.told.then_some(false);
+        };
         let key = address.strip_prefix(shimmer_config::OPENRGB);
         let i = s.zones.iter().position(|z| Some(z.key.as_str()) == key)?;
         let sent = s.send(i, colours);
