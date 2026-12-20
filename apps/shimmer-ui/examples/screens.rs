@@ -121,21 +121,25 @@ fn small_setup() -> Setup {
     s.header_mut(n).component[0].name = "Desk strip".into();
     s.header_mut(n).component[0].place = Some(Place {
         x: 320.0,
-        y: 385.0,
+        y: 368.0,
         scale_x: 0.75,
         ..Place::CENTRE
     });
-    // a memory stick lit through OpenRGB, upright beside the board
-    let d = "Kingston Fury DDR4";
+    // a desk lamp lit through OpenRGB (a light Shimmer RGB does not drive itself), top left
     s.add_zones(
         shimmer_config::OPENRGB,
-        &[(format!("{d}/Stick"), format!("Stick ({d})"), 5, Vec::new())],
+        &[(
+            "Hue Play/Light".into(),
+            "Light (Philips Hue Play)".into(),
+            1,
+            Vec::new(),
+        )],
     );
+    let light = &mut s.header_mut(shimmer_config::FIRST_OPENRGB).component[0];
+    (light.name, light.kind) = ("Light".into(), "Other".into());
     s.header_mut(shimmer_config::FIRST_OPENRGB).component[0].place = Some(Place {
-        x: 560.0,
-        y: 80.0,
-        rotation: 90.0,
-        scale_x: 0.3,
+        x: 80.0,
+        y: 70.0,
         ..Place::CENTRE
     });
     // a keyboard lit through Windows Dynamic Lighting, its lamps on a 3 by 12 grid, top middle
@@ -332,6 +336,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     ui.set_status("Ready".into());
     ui.set_memory("18.4 MB".into());
     ui.set_start_at_login(true);
+    ui.set_ram_lighting(true);
     ui.set_spd_protection(3); // as an Intel board with the protection on reports it
     ui.global::<LayoutState>().set_previewing(true);
     assert_eq!(
@@ -340,8 +345,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         "one Effects tile per effect"
     );
     let effects = ui.global::<EffectState>();
-    views::show_effect(&effects, &shimmer_api::Kind::Gradient.defaults());
-    effects.set_running(2);
+    views::show_effect(&effects, &shimmer_api::Kind::RainbowWave.defaults());
+    effects.set_running(0);
     // Fire playing as under the mouse, on the plain Effects render
     let fire = [shimmer_api::Layer::whole(
         shimmer_api::Kind::Fire.defaults(),
@@ -460,12 +465,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         scene: vec![gaming, evening],
     };
     views::show_scenes(&ui, &scenes);
-    views::show_schedule(&ui, &schedule, Some(3), None, Some(19 * 60 + 30), &scenes);
+    views::show_schedule(&ui, &schedule, Some(3), None, None, &scenes);
+    // Wednesday 19:30, the moment every page shows
+    ui.global::<ScheduleState>().set_today(2);
+    ui.global::<ScheduleState>().set_now(19 * 60 + 30);
     ui.global::<ScheduleState>().set_selected(3);
     views::show_rules(
         &ui,
         &schedule,
-        Some(0),
+        None,
         &scenes,
         Some(vec!["Discord.exe".into(), "explorer.exe".into()]),
     );
@@ -549,9 +557,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         ],
     );
     ui.global::<HomeState>().set_brightness(80.0);
+    // Wednesday 19:30, as on the Schedule page
     ui.global::<HomeState>()
-        .set_next("Night tomorrow at 00:30".into());
-    ui.global::<InputsState>().set_running(1 | 4);
+        .set_next(views::next_period(&schedule, 2, 19 * 60 + 30).into());
     views::show_now(
         &ui,
         views::scheduled(&schedule, Some(3), None, None),
@@ -576,6 +584,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     std::fs::create_dir_all(&dir)?;
     // the small size is about the window's minimum (set by the widest page, Devices)
     let mut showing_small = false;
+    let mut home_shown = false;
     for (w, h, tag) in [(1280, 800, "1280"), (1230, 640, "small")] {
         window.set_size(slint::PhysicalSize::new(w, h));
         for (page, name) in [
@@ -638,7 +647,21 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             if file.starts_with("readme-") != showing_small {
                 showing_small = !showing_small;
                 let setup = if showing_small { &mut small } else { &mut demo };
-                show_setup(&ui, setup, &scenes.scene[0], 0);
+                show_setup(&ui, setup, &scenes.scene[usize::from(page == 0)], 0);
+                home_shown = page == 0;
+            }
+            // Home runs the Evening scene the schedule holds (its twinkles follow the bass, so
+            // sound is the input in use); the other pages run Gaming
+            let home = page == 0;
+            if home != home_shown {
+                home_shown = home;
+                let setup = if showing_small { &mut small } else { &mut demo };
+                show_setup(&ui, setup, &scenes.scene[usize::from(home)], 0);
+            }
+            scene_state.set_running(if home { "Evening" } else { "Gaming" }.into());
+            if home {
+                ui.global::<InputsState>()
+                    .set_running(shimmer_api::source::AUDIO.into());
             }
             let calm = file == "readme-scenes";
             if calm {
@@ -688,18 +711,22 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 ui.global::<LayoutState>().set_selected(pump as i32);
                 ui.global::<LayoutState>().set_led(8);
             }
-            if name == "setup" {
+            // the Setup check of the devices listed, worked out on every page so the badge, the
+            // Home card and the page agree
+            {
+                let devices = ui
+                    .get_headers()
+                    .iter()
+                    .map(|h| {
+                        let held = (h.risk != "" || h.source >= 4) && !h.accepted;
+                        (h.name.to_string(), h.on, held, h.untested)
+                    })
+                    .collect();
                 let checks = views::setup_checks(&views::CheckInput {
-                    conflict: "Armoury Crate".into(),
                     start_at_login: true,
                     ram_lighting: true,
                     pawnio: true,
-                    devices: vec![
-                        ("Desk strip".into(), true, false, false),
-                        ("Razer BlackWidow 2019".into(), true, false, true),
-                        ("G.Skill Trident Z5 RGB, stick 1".into(), false, true, false),
-                        ("Desk keyboard".into(), true, false, false),
-                    ],
+                    devices,
                     ..Default::default()
                 });
                 let g = ui.global::<SetupState>();
@@ -741,15 +768,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 "devices-slash" => 20,
                 _ => 13,
             });
-            ui.set_openrgb_state(if name == "devices-openrgb" { 2 } else { 0 });
+            ui.set_openrgb_state(2); // its light is lit, so OpenRGB answers
             ui.set_lamps_state(if name == "devices-lamps" { 1 } else { 2 });
             ui.global::<LayoutState>().set_can_undo(true);
-            // the model list open on the board's first component, searched for "lian"
+            // the model list open on the board's first component, before a search
             let picker = ui.global::<ModelPicker>();
             picker.set_component(if name == "devices-models" { 0 } else { -1 });
             picker.set_total(shimmer_config::models().len() as i32);
             picker.set_models(slint::ModelRc::new(slint::VecModel::from(
-                views::model_rows("lian"),
+                views::model_rows(""),
             )));
             let kind = match name {
                 "effects-screen" => shimmer_api::Kind::Screen,
@@ -760,7 +787,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 "effects-forza" => shimmer_api::Kind::Forza,
                 "effects-typing" => shimmer_api::Kind::Typing,
                 "effects-audio" => shimmer_api::Kind::AudioPulse,
-                _ => shimmer_api::Kind::Gradient,
+                _ => shimmer_api::Kind::RainbowWave,
             };
             ui.global::<EffectState>()
                 .set_category(if name == "effects-favourites" { 1 } else { 0 });

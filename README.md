@@ -23,7 +23,7 @@
   <a href="CONTRIBUTING.md">Contributing</a>
 </p>
 
-![The Home page: the scene running now, brightness, memory use and the devices](docs/images/home.png)
+![The Home page: what is lighting now and why, brightness, the inputs in use and the devices](docs/images/home.png)
 
 ## Why
 
@@ -47,14 +47,14 @@ fight each other over the same controller. Shimmer RGB keeps four promises inste
 |---|---|
 | **One canvas** | Place, turn and stretch every device on a canvas, so an effect flows across the whole desk instead of playing on each device separately. |
 | **Known parts** | Pick a fan, pump head or strip from about 300 known models and it takes that part's LED layout. Fans and pumps can read each LED's slice of the circle for smoother rings. |
-| **26 effects** | Twelve react to something: sound, the screen, processor or graphics load, typing, or a game. |
+| **26 effects** | Twelve react to something: sound, the screen, processor or graphics load, typing, or a game. Each comes back with the settings you last ran it with; a scene keeps its own. |
 | **Games** | Counter-Strike 2, Dota 2, League of Legends, Forza and Rocket League, from the data each game publishes for this purpose. Health, cooldowns, stuns, bombs and goals each get their own look, so a keyboard shows more than one colour wave. Game memory is never read. |
 | **Scenes** | Stack effects as layers; a layer's opacity can follow the music or a load. |
 | **Schedule and rules** | A weekly schedule, plus rules that switch the lighting when an app is in front, when you step away or when the PC is locked. |
 | **Your own effects** | Write effects in Rust (or anything that compiles to WebAssembly). They run in a sandbox with a memory cap and are reloaded as you rebuild them. |
 | **Control from anywhere** | A tray menu, global shortcuts and `shimmerctl` for scripts and stream decks. |
 
-![The Effects page with the Dota 2 effect's settings](docs/images/effects.png)
+![The Effects page: Rainbow wave running, with its settings beside the effects](docs/images/effects.png)
 
 ## Devices
 
@@ -70,7 +70,8 @@ Shimmer RGB drives more than 1,400 models and recognizes about 5,900, by brand i
 - Keyboards, mice, headsets and mats from Razer, SteelSeries, HyperX, Logitech, Corsair, ASUS and
   many more, plus QMK keyboards with an RGB matrix.
 - WLED devices on your network, Windows Dynamic Lighting devices, and anything a running
-  OpenRGB can light.
+  OpenRGB can light. Network and OpenRGB devices have a tinted background wherever devices are
+  shown, and a device that cannot be reached carries the problem mark until it answers again.
 
 Most devices are driven from documented protocols that have not been confirmed on the device
 itself yet. They show a "needs testing" mark and start turned off. If you own one, turning it

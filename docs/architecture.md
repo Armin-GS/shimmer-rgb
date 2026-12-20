@@ -63,7 +63,9 @@ level, bass, treble, processor load or graphics load.
 
 Each built-in effect lists its settings (speed, size, colours, numbers, choices and parts); the
 window builds its settings panel from that list. A game effect's parts (health, mana, cooldowns,
-status) can be turned on and off and share the canvas.
+status) can be turned on and off and share the canvas. Choosing an effect brings back the settings
+it last ran with (`effect-settings.toml` in the settings folder); a scene layer keeps settings of
+its own.
 
 The effects folder (`%APPDATA%\Shimmer RGB\effects`) is read again every 2 s. A failing effect is
 named once in a problem message and started again with its settings.
@@ -93,5 +95,5 @@ it.
 ## Memory watchdog
 
 The daemon reads its own private bytes every 10 s, keeps one sample a minute and reports the
-growth over the last hour to the window (Settings, Resources), by the same rule as the soak test
+growth over the last hour to the window (Settings, Performance), by the same rule as the soak test
 (`testing.md`).
