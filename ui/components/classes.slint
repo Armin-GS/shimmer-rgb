@@ -34,15 +34,30 @@ export global Marks {
     out property <string> testing: "M 6 1.5 L 10 1.5 M 7 1.5 L 7 6 L 2.5 14.5 L 13.5 14.5 L 9 6 L 9 1.5 M 4.5 10.5 L 11.5 10.5";
 }
 
+// Glass in the manner of a lens: a see-through rim, then a body nearly solid and even in colour,
+// so whatever lies under it never shows through the text, with a sheen at the top.
 export component Floating inherits Rectangle {
     in property <length> radius: Theme.card-radius;
-    background: @linear-gradient(180deg, Theme.frost-top 0%, Theme.frost-bottom 100%);
+    background: Theme.frost-rim;
     border-color: Theme.edge;
     border-width: 1px;
     border-radius: root.radius;
     drop-shadow-color: Theme.shadow;
     drop-shadow-blur: 30px;
     drop-shadow-offset-y: 10px;
+    Rectangle {
+        x: 3px;
+        y: 3px;
+        width: parent.width - 6px;
+        height: parent.height - 6px;
+        border-radius: max(0px, root.radius - 3px);
+        background: @linear-gradient(180deg, Theme.frost-top 0%, Theme.frost-bottom 100%);
+        // the sheen: light falling on the upper part
+        Rectangle {
+            border-radius: parent.border-radius;
+            background: @linear-gradient(180deg, Theme.sheen 0%, transparent 45%);
+        }
+    }
     // the light top edge of the cards
     Rectangle {
         y: 0;

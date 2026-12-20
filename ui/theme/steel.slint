@@ -29,10 +29,13 @@ export global Theme {
     out property <color> shadow: #0000008C;
     out property <color> card: #FFFFFF08;
     out property <color> menu: #1A1C20F2;
-    // glass drawn over the page (popups, menus, sheets): tinted and nearly solid, since nothing
-    // behind it is blurred, lighter at the top like the cards
-    out property <color> frost-top: #2A3039E8;
-    out property <color> frost-bottom: #171A20F0;
+    // glass drawn over the page (popups, menus, lists, sheets): a see-through rim, then a body
+    // nearly solid (nothing behind it is blurred, so what shows through would fight the text),
+    // lighter at the top, with a sheen
+    out property <color> frost-rim: #2A303980;
+    out property <color> frost-top: #2A3039F7;
+    out property <color> frost-bottom: #171A20FB;
+    out property <color> sheen: #FFFFFF12;
     out property <color> scrim: #04060AB0;
     // glass on a canvas, over the effect: device plates and name tags
     out property <color> plate: #0C0F14A0;
