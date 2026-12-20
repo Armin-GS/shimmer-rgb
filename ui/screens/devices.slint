@@ -650,13 +650,13 @@ export component DevicesPage inherits Rectangle {
                                 property <bool> on: root.shown(root.headers[root.network-count + i]);
                                 padding-top: self.on && i > 0 ? 6px : 0px;
                                 if openrgb-item.on: ListItem {
-                                    text: root.headers[root.network-count + i].name;
+                                    text: root.headers[root.network-count + i].title;
                                     level: root.headers[root.network-count + i].level;
                                     level-label: root.source-texts[root.headers[root.network-count + i].source - 1];
                                     tint: Theme.source-tints[root.headers[root.network-count + i].through];
                                     mark: root.mark(root.headers[root.network-count + i]);
                                     mark-label: root.mark-label(root.headers[root.network-count + i]);
-                                    detail: !root.headers[root.network-count + i].on ? "Off" : root.headers[root.network-count + i].total + " LEDs";
+                                    detail: (!root.headers[root.network-count + i].on ? "Off" : root.headers[root.network-count + i].total + " LEDs") + (root.headers[root.network-count + i].device == "" ? "" : " · " + root.headers[root.network-count + i].device);
                                     active: root.selected == 10 + root.network-count + i;
                                     clicked => { root.selected = 10 + root.network-count + i; }
                                 }

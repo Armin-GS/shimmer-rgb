@@ -434,6 +434,13 @@ pub fn through(address: &str) -> i32 {
 /// device of its own): "Gigabyte RGB Fusion motherboard, header 1" at "usb:048D:5711:1" is
 /// "Header 1" of "Gigabyte RGB Fusion motherboard".
 pub fn titled(name: &str, address: &str) -> (String, String) {
+    // an OpenRGB zone is named "zone (device)"
+    if address.starts_with(shimmer_config::OPENRGB) {
+        let split = name.strip_suffix(')').and_then(|n| n.split_once(" ("));
+        if let Some((zone, device)) = split {
+            return (zone.to_string(), device.to_string());
+        }
+    }
     let part_of_device = address
         .strip_prefix(shimmer_config::USB)
         .is_some_and(|a| a.split(':').count() > 2 && !a.ends_with(":board"));
@@ -1789,6 +1796,10 @@ mod tests {
         assert_eq!(
             titled("Razer BlackWidow", "usb:1532:0203"),
             ("Razer BlackWidow".into(), String::new())
+        );
+        assert_eq!(
+            titled("Zone 1 (Board (B850))", "openrgb:Board (B850)/Zone 1"),
+            ("Zone 1".into(), "Board (B850)".into())
         );
     }
 
