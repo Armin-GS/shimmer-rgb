@@ -1131,12 +1131,12 @@ impl Setup {
     /// step down and right of the last from the main canvas's centre so none hides another; returns whether
     /// one was placed.
     pub fn place_lit(&mut self) -> bool {
-        // each in the first free row across the middle, rows 40 mm apart from the top, so
-        // devices that come one by one do not land on each other
+        // each in the first free row across the middle, rows 40 mm apart below the canvas
+        // name, so devices that come one by one do not land on each other
         const ROW: f32 = 40.0;
         let mut step = 0;
         let [w, h] = self.canvas_size(0);
-        let rows = ((h / ROW) as usize).max(1);
+        let rows = ((h / ROW) as usize).saturating_sub(1).max(1);
         let lit = |h: &&mut HeaderSetup| h.number >= FIRST_NETWORK && h.lit();
         let mut taken: Vec<f32> = (self.header.iter_mut().filter(lit))
             .flat_map(|h| &h.component)
@@ -1149,10 +1149,10 @@ impl Setup {
             let free = |r: &usize| {
                 taken
                     .iter()
-                    .all(|y| (y - (*r as f32 + 0.5) * ROW).abs() >= ROW / 2.0)
+                    .all(|y| (y - (*r as f32 + 1.5) * ROW).abs() >= ROW / 2.0)
             };
             let row = (0..rows).find(free).unwrap_or(step % rows);
-            let y = (row as f32 + 0.5) * ROW;
+            let y = (row as f32 + 1.5) * ROW;
             c.place = Some(Place {
                 x: w / 2.0,
                 y,
