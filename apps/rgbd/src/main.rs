@@ -85,7 +85,7 @@ fn change_prefs(path: &Path, outbox: &Mutex<Outbox<&File>>, change: impl FnOnce(
     change(&mut p);
     if let Err(e) = shimmer_config::save(path, &p) {
         outbox.lock().unwrap().send(Event::Problem(format!(
-            "Could not save the preferences: {e}"
+            "Could not save the preferences.\n{e}"
         )));
     }
 }
@@ -170,7 +170,7 @@ fn run() -> std::io::Result<()> {
     let prefs_path = dir.join("preferences.toml");
     let prefs = shimmer_config::load::<Preferences>(&prefs_path).unwrap_or_else(|e| {
         outbox.lock().unwrap().send(Event::Problem(format!(
-            "Could not read the preferences: {e}"
+            "Could not read the preferences.\n{e}"
         )));
         Preferences::default()
     });
@@ -237,7 +237,7 @@ fn run() -> std::io::Result<()> {
             }
             Ok(_) => {}
             Err(e) => outbox.lock().unwrap().send(Event::Problem(format!(
-                "Could not read the device setup: {e}"
+                "Could not read the device setup.\n{e}"
             ))),
         }
     }
@@ -476,7 +476,7 @@ fn handle(
             let event = match done {
                 Ok(_) if game == shimmer_api::Kind::Dota2 => Event::Status("Dota 2 set up: add -gamestateintegration to its launch options in Steam, then start or restart the game".into()),
                 Ok(_) => Event::Status(format!("{} set up: start the game, or restart it if it runs", game.name())),
-                Err(e) => Event::Problem(format!("Could not set up {}: {e}.", game.name())),
+                Err(e) => Event::Problem(format!("Could not set up {}.\n{e}", game.name())),
             };
             outbox.lock().unwrap().send(event);
             outbox.lock().unwrap().send(games_set_up());
@@ -493,7 +493,7 @@ fn handle(
                     game.name()
                 )),
                 Err(e) => Event::Problem(format!(
-                    "Could not remove the set-up of {}: {e}.",
+                    "Could not remove the set-up of {}.\n{e}",
                     game.name()
                 )),
             };
@@ -506,7 +506,7 @@ fn handle(
         Command::Detect => {
             let event = match shimmer_transport::hid_list() {
                 Ok(list) => Event::Detected(devices::detect::found(&list)),
-                Err(e) => Event::Problem(format!("Could not list the USB devices: {e}")),
+                Err(e) => Event::Problem(format!("Could not list the USB devices.\n{e}")),
             };
             outbox.lock().unwrap().send(event);
         }
@@ -897,11 +897,11 @@ fn run_schedule(
     let send = |event| outbox.lock().unwrap().send(event);
     let (path, scenes_path) = (dir.join("schedule.toml"), dir.join("scenes.toml"));
     let mut s = shimmer_config::load::<Schedule>(&path).unwrap_or_else(|e| {
-        send(Event::Problem(format!("Could not read the schedule: {e}")));
+        send(Event::Problem(format!("Could not read the schedule.\n{e}")));
         Schedule::default()
     });
     let mut scenes = shimmer_config::load::<Scenes>(&scenes_path).unwrap_or_else(|e| {
-        send(Event::Problem(format!("Could not read the scenes: {e}")));
+        send(Event::Problem(format!("Could not read the scenes.\n{e}")));
         Scenes::default()
     });
     send(Event::Scenes(scenes.scene.clone()));
@@ -965,7 +965,7 @@ fn run_schedule(
                     run.edited(&s, &new, day, minute);
                     s = new;
                     if let Err(e) = shimmer_config::save(&path, &s) {
-                        send(Event::Problem(format!("Could not save the schedule: {e}")));
+                        send(Event::Problem(format!("Could not save the schedule.\n{e}")));
                     }
                     send(Event::Schedule(s.clone()));
                 }
@@ -975,7 +975,7 @@ fn run_schedule(
                         run.sent = None; // the period's scene may have changed: send it again
                     }
                     if let Err(e) = shimmer_config::save(&scenes_path, &scenes) {
-                        send(Event::Problem(format!("Could not save the scenes: {e}")));
+                        send(Event::Problem(format!("Could not save the scenes.\n{e}")));
                     }
                     send(Event::Scenes(scenes.scene.clone()));
                 }
@@ -1011,7 +1011,7 @@ fn watch_apps(
             .and_then(|app| Ok(app.or(shimmer_platform::running(&[shimmer_platform::OPENRGB])?)));
         let Ok(now) = now.map_err(|e| {
             outbox.lock().unwrap().send(Event::Problem(format!(
-                "Could not look for other lighting apps: {e}"
+                "Could not look for other lighting apps.\n{e}"
             )))
         }) else {
             continue;
@@ -1067,7 +1067,7 @@ fn keep_rocket_league(outbox: &Mutex<Outbox<&File>>, prefs: &Path) {
                     .into(),
             )),
             Err(e) => o.send(Event::Problem(format!(
-                "Could not turn Rocket League's game data on again: {e}."
+                "Could not turn Rocket League's game data on again.\n{e}"
             ))),
         }
         o.send(games_set_up());
@@ -1227,7 +1227,7 @@ fn report_start_at_login(outbox: &Mutex<Outbox<&File>>) {
     }
     let event = match on {
         Ok(on) => Event::StartAtLogin(on),
-        Err(e) => Event::Problem(format!("Could not check Start at login: {e}")),
+        Err(e) => Event::Problem(format!("Could not check Start at login.\n{e}")),
     };
     outbox.lock().unwrap().send(event);
 }
@@ -1291,7 +1291,7 @@ impl<W: Write> Outbox<W> {
 
     fn send(&mut self, event: Event) {
         if let Event::Problem(ref p) = event {
-            shimmer_platform::note(LOG, &format!("problem: {p}"));
+            shimmer_platform::note(LOG, &format!("problem: {}", p.replace('\n', " | ")));
         }
         match event {
             Event::Status(ref s) if s == "Ready" => self.ready = true,

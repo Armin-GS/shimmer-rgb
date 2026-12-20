@@ -299,7 +299,7 @@ fn save(path: &Path, saved: &mut NetworkLighting, lights: &[Light], on_event: &i
     }
     if let Err(e) = shimmer_config::save(path, saved) {
         on_event(Event::Problem(format!(
-            "Could not save the colours of the network devices: {e}"
+            "Could not save the colours of the network devices.\n{e}"
         )));
     }
 }
@@ -382,7 +382,7 @@ pub fn run(
         .then(|| UdpSocket::bind((FROM, 0)).and_then(|s| s.set_nonblocking(true).map(|_| s)));
     if let Some(Err(e)) = &socket {
         on_event(Event::Problem(format!(
-            "Network devices are not available: {e}"
+            "Network devices are not available.\n{e}"
         )));
     }
     let board = shimmer_config::load::<Running>(running).unwrap_or_default();
@@ -486,7 +486,7 @@ pub fn run(
                         .is_err_and(|e| e.kind() != std::io::ErrorKind::WouldBlock);
                     if failed && !l.failing {
                         on_event(Event::Problem(format!(
-                            "Could not send to the network device at \"{}\": {}",
+                            "Could not send to the network device at \"{}\".\n{}",
                             l.address,
                             sent.as_ref().unwrap_err()
                         )));

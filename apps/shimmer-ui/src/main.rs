@@ -77,10 +77,17 @@ fn main() {
     }
 }
 
-/// Shows a problem at the top of the window and adds it to the log.
+/// Shows a problem at the top of the window and adds it to the log, its detail (the lines after
+/// the first) in the log only.
 fn show_problem(ui: &MainWindow, text: slint::SharedString) {
-    shimmer_platform::note(shimmer_platform::LOG, &format!("window: {text}"));
-    ui.set_problem(text);
+    let full = text.replace('\n', " | ");
+    shimmer_platform::note(shimmer_platform::LOG, &format!("window: {full}"));
+    ui.set_problem(notice(&text).into());
+}
+
+/// The first line of a problem, for the notice; the rest is detail for the log.
+fn notice(problem: &str) -> &str {
+    problem.lines().next().unwrap_or_default()
 }
 
 fn run() -> Result<(), Box<dyn std::error::Error>> {
@@ -184,7 +191,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                     ui.set_status(s.into());
                     ui.set_problem("".into());
                 }
-                Event::Problem(s) => ui.set_problem(s.into()),
+                Event::Problem(s) => ui.set_problem(notice(&s).into()),
                 Event::Quit => {
                     let _ = slint::quit_event_loop();
                 }
@@ -462,7 +469,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 if let Some(ui) = weak.upgrade() {
                     ui.set_start_at_login(now);
                     if let (Err(e), true) = (done, now != on) {
-                        show_problem(&ui, format!("Start at login was not changed: {e}").into());
+                        show_problem(&ui, format!("Start at login was not changed.\n{e}").into());
                     }
                 }
             });
@@ -1114,7 +1121,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             shimmer_config::save(&path, &Scenes { scene: vec![s] }),
             weak.upgrade(),
         ) {
-            show_problem(&ui, format!("Could not export the scene: {e}").into());
+            show_problem(&ui, format!("Could not export the scene.\n{e}").into());
         }
     });
     let (e, weak) = (edit_scenes.clone(), ui.as_weak());
@@ -1141,7 +1148,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             }),
             Err(err) => {
                 if let Some(ui) = weak.upgrade() {
-                    show_problem(&ui, format!("Could not import scenes: {err}").into());
+                    show_problem(&ui, format!("Could not import scenes.\n{err}").into());
                 }
             }
         }
@@ -1610,7 +1617,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             s.place_lit();
             let Some(ui) = weak.upgrade() else { return };
             if let Err(e) = shimmer_config::save(&path, &*s) {
-                show_problem(&ui, format!("Could not save the setup: {e}").into());
+                show_problem(&ui, format!("Could not save the setup.\n{e}").into());
             }
             if rebuild {
                 if let Some(i) = row_of(&*headers, n) {
@@ -1660,7 +1667,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             s.place_lit();
             let Some(ui) = weak.upgrade() else { return };
             if let Err(e) = shimmer_config::save(&path, &*s) {
-                show_problem(&ui, format!("Could not save the setup: {e}").into());
+                show_problem(&ui, format!("Could not save the setup.\n{e}").into());
             }
             let views = header_views(&mut s, &blinking.lock().unwrap());
             ui.set_device_counts(device_counts(&views).into());
@@ -1781,7 +1788,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             }
             let Some(ui) = weak.upgrade() else { return };
             if let Err(e) = shimmer_config::save(&path, &*s) {
-                show_problem(&ui, format!("Could not save the setup: {e}").into());
+                show_problem(&ui, format!("Could not save the setup.\n{e}").into());
             }
             if n >= shimmer_config::FIRST_NETWORK {
                 api.send(Command::Network(s.network()));
@@ -1995,7 +2002,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 let mut s = setup.borrow_mut();
                 op(&mut s);
                 if let Err(e) = shimmer_config::save(&path, &*s) {
-                    show_problem(&ui, format!("Could not save the setup: {e}").into());
+                    show_problem(&ui, format!("Could not save the setup.\n{e}").into());
                 }
                 a.send(spaces_command(&s));
                 let placing = s.placing("");
@@ -2042,7 +2049,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             }
             sp.effect = Some(effect);
             if let Err(e) = shimmer_config::save(&p, &*setup) {
-                show_problem(&ui, format!("Could not save the setup: {e}").into());
+                show_problem(&ui, format!("Could not save the setup.\n{e}").into());
             }
             a.send(spaces_command(&setup));
         });
@@ -2229,7 +2236,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 shimmer_config::save(&path, &*real)
             };
             if let (Err(err), Some(ui)) = (saved, weak.upgrade()) {
-                show_problem(&ui, format!("Could not save the setup: {err}").into());
+                show_problem(&ui, format!("Could not save the setup.\n{err}").into());
             }
             sl(None);
             show(true);
@@ -2384,7 +2391,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             saved
         };
         if let (Err(err), Some(ui)) = (saved, weak.upgrade()) {
-            show_problem(&ui, format!("Could not save the setup: {err}").into());
+            show_problem(&ui, format!("Could not save the setup.\n{err}").into());
         }
         e(false, true, &|all| {
             if let Some(sc) = all.get_mut(i.max(0) as usize) {

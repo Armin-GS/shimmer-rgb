@@ -226,7 +226,7 @@ impl Link {
         if !self.told {
             self.told = true;
             on_event(Event::Problem(format!(
-                "OpenRGB's SDK server does not answer ({e}). In OpenRGB, start the server on its SDK Server tab; Shimmer RGB keeps trying."
+                "OpenRGB's SDK server does not answer: start it on OpenRGB's SDK Server tab. Shimmer RGB keeps trying.\n{e}"
             )));
         }
     }

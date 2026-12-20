@@ -14,7 +14,7 @@ const SAVE_AFTER: Duration = Duration::from_secs(2);
 pub fn run(rx: Receiver<super::Job>, on_event: impl Fn(Event), path: PathBuf) {
     let saved = shimmer_config::load::<Running>(&path).unwrap_or_else(|e| {
         on_event(Event::Problem(format!(
-            "Could not read the saved effect: {e}"
+            "Could not read the saved effect.\n{e}"
         )));
         Running::default()
     });
@@ -78,7 +78,7 @@ fn save(
         scene: scene.clone(),
     };
     if let Err(e) = shimmer_config::save(path, &running) {
-        on_event(Event::Problem(format!("Could not save the effect: {e}")));
+        on_event(Event::Problem(format!("Could not save the effect.\n{e}")));
     }
 }
 

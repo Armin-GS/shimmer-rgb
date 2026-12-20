@@ -231,7 +231,7 @@ impl Board {
             }
         }
         .unwrap_or_else(|e| {
-            on_event(Event::Problem(format!("Could not read {name}: {e}")));
+            on_event(Event::Problem(format!("Could not read {name}.\n{e}")));
             Family::Unread
         });
         let fixed = match &family {
@@ -823,7 +823,7 @@ impl Link {
         }
         if let Some(e) = m.error.take().filter(|_| !w.told) {
             w.told = true;
-            on_event(Event::Problem(format!("Could not light {name}: {e}")));
+            on_event(Event::Problem(format!("Could not light {name}.\n{e}")));
         }
         if m.done || w.thread.is_none() {
             if Instant::now() < w.retry || colours.is_empty() {

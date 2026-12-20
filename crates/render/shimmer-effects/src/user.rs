@@ -126,7 +126,7 @@ pub fn load(dir: &Path) -> Option<Vec<String>> {
     }
     let host = match HOST.get_or_init(|| Host::new().map_err(|e| e.to_string())) {
         Ok(h) => h,
-        Err(e) => return Some(vec![format!("The effect sandbox could not start: {e}")]),
+        Err(e) => return Some(vec![format!("Your effects cannot run.\n{e}")]),
     };
     for folder in folders {
         if found.len() == MOST {
@@ -136,7 +136,7 @@ pub fn load(dir: &Path) -> Option<Vec<String>> {
         let what = folder.file_name().unwrap_or_default().to_string_lossy();
         match read(host, &folder) {
             Ok(effect) => found.push(effect),
-            Err(e) => problems.push(format!("Effect \"{what}\": {e}")),
+            Err(e) => problems.push(format!("Your effect \"{what}\" could not be loaded.\n{e}")),
         }
     }
     // the picker lists every name; leaked, as the built-in settings are static
@@ -415,7 +415,7 @@ mod tests {
         std::fs::write(fill.join("effect.toml"), manifest).unwrap();
         let problems = load(&dir).expect("a first load");
         assert_eq!(problems.len(), 1, "{problems:?}");
-        assert!(problems[0].starts_with("Effect \"b-broken\""));
+        assert!(problems[0].starts_with("Your effect \"b-broken\" could not be loaded.\n"));
 
         let mut e = defaults(0);
         assert_eq!((e.kind, e.params().len()), (Kind::User, 3));
