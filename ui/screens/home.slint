@@ -328,9 +328,17 @@ export component HomePage inherits Rectangle {
                     padding: 16px;
                     spacing: 12px;
                     VerticalLayout {
-                        padding-top: 5px;
+                        padding-top: 1px;
                         alignment: start;
-                        Rectangle { width: 8px; height: 8px; border-radius: 4px; background: Theme.attention; }
+                        Path {
+                            width: 16px;
+                            height: 16px;
+                            viewbox-width: 16;
+                            viewbox-height: 16;
+                            commands: Marks.problem;
+                            stroke: Theme.attention;
+                            stroke-width: 1.5px;
+                        }
                     }
                     VerticalLayout {
                         spacing: 6px;
