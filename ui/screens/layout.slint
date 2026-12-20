@@ -727,7 +727,8 @@ export component LayoutPage inherits FocusScope {
                     }
                     // its name on a small glass tag under the plate
                     Tag {
-                        y: parent.height + 4px;
+                        // below the stretch handle while chosen
+                        y: parent.height + (it.chosen ? 26px : 4px);
                         // no wider than a little past its box, so neighbours' names stay apart
                         width: min(name-text.preferred-width + 14px, parent.width + 24px);
                         height: 18px;
