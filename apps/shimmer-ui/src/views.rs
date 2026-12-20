@@ -85,6 +85,7 @@ pub fn header_view(setup: &mut Setup, number: u8, blinking: &[[u16; 3]]) -> Head
         openrgb: h.address.starts_with(shimmer_config::OPENRGB),
         lamps: h.address.starts_with(shimmer_config::LAMPS),
         usb: h.address.starts_with(shimmer_config::USB),
+        memory: h.address.starts_with("usb:0000:0001:"),
         untested: h.untested,
         ask: h.untested
             && !ANSWERED.with_borrow(|a| {
@@ -404,7 +405,7 @@ pub fn model_rows(search: &str) -> Vec<ModelView> {
             ModelView {
                 index: i as i32,
                 name: m.name.as_str().into(),
-                detail: format!("{} · {} · {} LEDs", m.brand, m.kind, m.spots.len()).into(),
+                detail: format!("{} · {} · {}", m.brand, m.kind, leds(m.spots.len())).into(),
                 dots: ModelRc::new(VecModel::from(
                     m.spots
                         .iter()
@@ -427,6 +428,15 @@ pub fn through(address: &str) -> i32 {
         a if a.starts_with(OPENRGB) => 2,
         a if a.is_empty() || a.starts_with(USB) || a.starts_with(LAMPS) => 0,
         _ => 1,
+    }
+}
+
+/// "1 LED" or "n LEDs".
+pub fn leds(n: usize) -> String {
+    if n == 1 {
+        "1 LED".into()
+    } else {
+        format!("{n} LEDs")
     }
 }
 
@@ -526,11 +536,13 @@ pub fn layout_items(setup: &mut Setup) -> Vec<LayoutItem> {
             items.push(LayoutItem {
                 name: name.as_str().into(),
                 detail: format!(
-                    "{} · {} LEDs on {on}, LEDs {} to {}",
+                    "{} · {} on {on}, {}",
                     c.kind,
-                    c.leds,
-                    first + 1,
-                    first + c.leds
+                    leds(c.leds.into()),
+                    match c.leds {
+                        1 => format!("LED {}", first + 1),
+                        n => format!("LEDs {} to {}", first + 1, first + n),
+                    }
                 )
                 .into(),
                 header: n.into(),

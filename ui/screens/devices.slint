@@ -54,6 +54,8 @@ export struct HeaderView {
     // a USB device driven from a protocol file (also `network`), and whether no test on the
     // device has confirmed the protocol yet
     usb: bool,
+    // a memory stick, lit over SMBus (its address is "usb:0000:0001:stick<n>")
+    memory: bool,
     untested: bool,
     // a Risky output (docs/safety.md rule 13): the warning naming its known case, empty for
     // others, and whether the user ticked "I understand"; until then it cannot be turned on
@@ -547,6 +549,9 @@ export component DevicesPage inherits Rectangle {
     }
     // a row's mark: the problem mark while it fails or waits for "I understand", else a flask
     // while it is not confirmed on a device yet
+    pure function leds(n: int) -> string {
+        return n == 1 ? "1 LED" : n + " LEDs";
+    }
     pure function mark(h: HeaderView) -> string {
         return h.problem != "" || (h.risk != "" && !h.accepted) ? Marks.problem : h.untested ? Marks.testing : "";
     }
@@ -612,7 +617,7 @@ export component DevicesPage inherits Rectangle {
                                     tint: Theme.source-tints[root.headers[i].through];
                                     mark: root.mark(root.headers[i]);
                                     mark-label: root.mark-label(root.headers[i]);
-                                    detail: !root.headers[i].on ? "Off" : root.headers[i].address == "" ? "No address yet" : root.headers[i].total + " LEDs · " + root.headers[i].address;
+                                    detail: !root.headers[i].on ? "Off" : root.headers[i].address == "" ? "No address yet" : root.leds(root.headers[i].total) + " · " + root.headers[i].address;
                                     active: root.selected == 10 + i;
                                     clicked => { root.selected = 10 + i; }
                                 }
@@ -656,7 +661,7 @@ export component DevicesPage inherits Rectangle {
                                     tint: Theme.source-tints[root.headers[root.network-count + i].through];
                                     mark: root.mark(root.headers[root.network-count + i]);
                                     mark-label: root.mark-label(root.headers[root.network-count + i]);
-                                    detail: (!root.headers[root.network-count + i].on ? "Off" : root.headers[root.network-count + i].total + " LEDs") + (root.headers[root.network-count + i].device == "" ? "" : " · " + root.headers[root.network-count + i].device);
+                                    detail: (!root.headers[root.network-count + i].on ? "Off" : root.leds(root.headers[root.network-count + i].total)) + (root.headers[root.network-count + i].device == "" ? "" : " · " + root.headers[root.network-count + i].device);
                                     active: root.selected == 10 + root.network-count + i;
                                     clicked => { root.selected = 10 + root.network-count + i; }
                                 }
@@ -693,13 +698,13 @@ export component DevicesPage inherits Rectangle {
                                     tint: Theme.source-tints[root.headers[root.network-count + root.openrgb-count + i].through];
                                     mark: root.mark(root.headers[root.network-count + root.openrgb-count + i]);
                                     mark-label: root.mark-label(root.headers[root.network-count + root.openrgb-count + i]);
-                                    detail: !root.headers[root.network-count + root.openrgb-count + i].on ? "Off" : root.headers[root.network-count + root.openrgb-count + i].total + " LEDs";
+                                    detail: !root.headers[root.network-count + root.openrgb-count + i].on ? "Off" : root.leds(root.headers[root.network-count + root.openrgb-count + i].total);
                                     active: root.selected == 10 + root.network-count + root.openrgb-count + i;
                                     clicked => { root.selected = 10 + root.network-count + root.openrgb-count + i; }
                                 }
                             }
                         }
-                        if root.usb-count > 0: Hint { text: "USB devices"; }
+                        if root.usb-count > 0: Hint { text: "Connected to this PC"; }
                         // one block, so hidden devices leave no gaps
                         VerticalLayout {
                             for i in root.usb-count: usb-item := VerticalLayout {
@@ -711,7 +716,7 @@ export component DevicesPage inherits Rectangle {
                                     text: root.headers[self.at].title;
                                     level: root.headers[self.at].level;
                                     level-label: root.source-texts[root.headers[self.at].source - 1];
-                                    detail: (!root.headers[self.at].on ? "Off" : root.headers[self.at].total + " LEDs") + (root.headers[self.at].device == "" ? "" : " · " + root.headers[self.at].device);
+                                    detail: (!root.headers[self.at].on ? "Off" : root.leds(root.headers[self.at].total)) + (root.headers[self.at].device == "" ? "" : " · " + root.headers[self.at].device);
                                     tint: Theme.source-tints[root.headers[self.at].through];
                                     mark: root.mark(root.headers[self.at]);
                                     mark-label: root.mark-label(root.headers[self.at]);
@@ -768,7 +773,7 @@ export component DevicesPage inherits Rectangle {
                             Emphasis { text: root.header.problem; color: Theme.attention; overflow: elide; }
                         }
                         BodyText {
- text: root.header.usb ? root.header.total + " LEDs set up · USB " + root.header.address + (root.owner == "" ? "" : " while Shimmer RGB drives the devices") : root.header.lamps ? root.header.total + " LEDs set up · Windows Dynamic Lighting" + (root.lamps-state == 2 ? "" : root.lamps-state == 1 ? ", waiting for Windows" : " while Shimmer RGB drives the devices") : root.header.openrgb ? root.header.total + " LEDs set up · through OpenRGB" + (root.openrgb-state == 2 ? "" : root.openrgb-state == 1 ? ", waiting for its SDK server" : " while it runs") : root.header.network ? (root.header.address == "" ? "Enter its address below" : root.header.total + " LEDs set up · WLED at " + root.header.address) : "";
+ text: root.header.usb ? root.leds(root.header.total) + " set up · " + (root.header.memory ? "memory over SMBus" : "USB " + root.header.address) + (root.owner == "" ? "" : " while Shimmer RGB drives the devices") : root.header.lamps ? root.leds(root.header.total) + " set up · Windows Dynamic Lighting" + (root.lamps-state == 2 ? "" : root.lamps-state == 1 ? ", waiting for Windows" : " while Shimmer RGB drives the devices") : root.header.openrgb ? root.leds(root.header.total) + " set up · through OpenRGB" + (root.openrgb-state == 2 ? "" : root.openrgb-state == 1 ? ", waiting for its SDK server" : " while it runs") : root.header.network ? (root.header.address == "" ? "Enter its address below" : root.leds(root.header.total) + " set up · WLED at " + root.header.address) : "";
  
  }
                         // where its packets come from, as a colour and what it means
@@ -791,7 +796,7 @@ export component DevicesPage inherits Rectangle {
  }
                         }
                         if root.header.untested: Caption {
- text: "Needs testing: not yet confirmed on this device. Turn it on to try it" + (root.header.write ? "" : "; it gets colours only, nothing it stores") + ".";
+ text: "Needs testing: not yet confirmed on this device. " + (root.header.on ? "It is on" : "Turn it on to try it") + (root.header.write ? "" : "; it gets colours only, nothing it stores") + ".";
  color: Theme.attention;
  wrap: word-wrap;
  }
