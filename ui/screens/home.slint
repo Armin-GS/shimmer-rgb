@@ -65,6 +65,11 @@ component DeviceTile inherits Rectangle {
     background: touch.has-hover ? Theme.glass-hover : Theme.glass;
     accessible-role: button;
     accessible-label: root.h.name + (root.lit ? ", on" : root.h.on ? ", held back" : ", off") + (root.warning == "" ? "" : ", " + root.warning);
+    // where its lighting goes through
+    Rectangle {
+        border-radius: parent.border-radius;
+        background: Theme.source-tints[root.h.through];
+    }
     touch := TouchArea { clicked => { root.clicked(); } }
     HorizontalLayout {
         padding-left: 12px;

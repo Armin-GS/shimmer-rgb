@@ -1131,22 +1131,34 @@ impl Setup {
     /// step down and right of the last from the main canvas's centre so none hides another; returns whether
     /// one was placed.
     pub fn place_lit(&mut self) -> bool {
+        // each in the first free row across the middle, rows 40 mm apart from the top, so
+        // devices that come one by one do not land on each other
+        const ROW: f32 = 40.0;
         let mut step = 0;
         let [w, h] = self.canvas_size(0);
-        let lit = self
-            .header
-            .iter_mut()
-            .filter(|h| h.number >= FIRST_NETWORK && h.lit());
-        for c in lit
+        let rows = ((h / ROW) as usize).max(1);
+        let lit = |h: &&mut HeaderSetup| h.number >= FIRST_NETWORK && h.lit();
+        let mut taken: Vec<f32> = (self.header.iter_mut().filter(lit))
+            .flat_map(|h| &h.component)
+            .filter_map(|c| c.place.as_ref().map(|p| p.y))
+            .collect();
+        for c in (self.header.iter_mut().filter(lit))
             .flat_map(|h| &mut h.component)
             .filter(|c| c.place.is_none() && !c.off_canvas)
         {
-            let shift = (step % 8) as f32 * 20.0;
+            let free = |r: &usize| {
+                taken
+                    .iter()
+                    .all(|y| (y - (*r as f32 + 0.5) * ROW).abs() >= ROW / 2.0)
+            };
+            let row = (0..rows).find(free).unwrap_or(step % rows);
+            let y = (row as f32 + 0.5) * ROW;
             c.place = Some(Place {
-                x: w / 2.0 + shift,
-                y: h / 2.0 + shift,
+                x: w / 2.0,
+                y,
                 ..Place::CENTRE
             });
+            taken.push(y);
             step += 1;
         }
         step > 0
@@ -2341,6 +2353,12 @@ mod tests {
         let address = s.header[1].address.clone();
         (s.header[1].off, s.header[1].accepted) = (false, true);
         assert!(s.place_lit() && s.header[1].component[0].place.is_some());
+        let y = |s: &Setup, i: usize| s.header[i].component[0].place.as_ref().map(|p| p.y);
+        assert_ne!(
+            y(&s, 0),
+            y(&s, 1),
+            "outputs placed one by one get rows of their own"
+        );
         assert!(!s.place_lit(), "a placed component keeps its place");
         let c = &mut s.header[1].component[0];
         (c.place, c.off_canvas) = (None, true);

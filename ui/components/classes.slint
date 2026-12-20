@@ -64,8 +64,10 @@ export component Scrim inherits Rectangle {
 export component Plate inherits Rectangle {
     in property <bool> chosen;
     in property <bool> hover;
+    // where its lighting goes through (Theme.source-plates)
+    in property <int> through;
     border-radius: 12px;
-    background: root.chosen ? Theme.plate-on : root.hover ? Theme.plate-hover : Theme.plate;
+    background: root.chosen ? Theme.plate-on : root.hover ? Theme.plate-hover : Theme.source-plates[root.through];
     border-width: root.chosen ? 2px : 1px;
     border-color: root.chosen ? Theme.accent : Theme.plate-edge;
     drop-shadow-color: Theme.shadow;

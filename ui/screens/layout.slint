@@ -63,6 +63,8 @@ export struct LayoutItem {
     first: int,
     leds: int,
     placed: bool,
+    // where its lighting goes through, as `HeaderView.through` (Theme.source-plates)
+    through: int,
     x: float,
     y: float,
     rotation: float,
@@ -650,6 +652,7 @@ export component LayoutPage inherits FocusScope {
                     changed(x, y, w, h, keep) => { LayoutState.set-canvas-rect(c.id, x, y, w, h, keep); }
                 }
                 for item[i] in LayoutState.items: it := Plate {
+                    through: item.through;
                     property <length> drag-x;
                     property <length> drag-y;
                     // while a handle is dragged, the shape follows it before it is saved

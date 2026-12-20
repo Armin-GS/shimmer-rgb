@@ -116,10 +116,16 @@ export component ListItem inherits Rectangle {
     in property <string> level-label;
     // something waiting there (an update ready), shown as a blinking icon with this tooltip
     in property <string> alert;
+    // a colour over the row, kept under hover and choice (Theme.source-tints)
+    in property <color> tint: transparent;
     callback clicked;
     height: max(50px, lines.preferred-height);
     border-radius: 13px;
     background: root.active ? Theme.glass-hover : touch.has-hover ? Theme.glass : transparent;
+    Rectangle {
+        border-radius: parent.border-radius;
+        background: root.tint;
+    }
     drop-shadow-color: root.active ? Theme.shadow : transparent;
     drop-shadow-blur: 10px;
     drop-shadow-offset-y: 3px;

@@ -250,6 +250,7 @@ component SceneCanvas inherits Rectangle {
 
     // ── Components, as the Layout page draws them ──
     for item[i] in SceneState.items: it := Plate {
+        through: item.through;
         property <bool> picked: SceneState.items-picked[i];
         property <float> c: Math.cos(item.rotation * 1deg);
         property <float> s: Math.sin(item.rotation * 1deg);

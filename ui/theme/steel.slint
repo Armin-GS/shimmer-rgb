@@ -40,6 +40,12 @@ export global Theme {
     out property <color> plate-on: #16243AB8;
     out property <color> plate-edge: #FFFFFF30;
     out property <color> tag: #0C0F14C0;
+    // where a device's lighting goes through, by `through`: 0 Shimmer RGB itself (no tint),
+    // 1 the network, 2 OpenRGB. Violet and plum: apart from the status colours, the accent and
+    // the risk levels, so they say nothing but "another way in". A tint over rows and tiles, and
+    // the plate on a canvas.
+    out property <[color]> source-tints: [transparent, #7A62E038, #C05AB838];
+    out property <[color]> source-plates: [#0C0F14A0, #1C1736B8, #2C172EB8];
     out property <length> radius: 10px;
     out property <length> card-radius: 18px;
 }

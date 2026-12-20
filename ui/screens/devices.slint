@@ -37,6 +37,9 @@ export struct HeaderView {
     name: string,
     // the name in tight places, and the device it is part of (empty: a device of its own)
     title: string,
+    // where its lighting goes through: 0 Shimmer RGB itself, 1 the network, 2 OpenRGB
+    // (Theme.source-tints)
+    through: int,
     // what fails now, in a few words (empty: nothing)
     problem: string,
     device: string,
@@ -606,6 +609,7 @@ export component DevicesPage inherits Rectangle {
                                     text: root.headers[i].name;
                                     level: root.headers[i].level;
                                     level-label: root.source-texts[root.headers[i].source - 1];
+                                    tint: Theme.source-tints[root.headers[i].through];
                                     mark: root.mark(root.headers[i]);
                                     mark-label: root.mark-label(root.headers[i]);
                                     detail: !root.headers[i].on ? "Off" : root.headers[i].address == "" ? "No address yet" : root.headers[i].total + " LEDs · " + root.headers[i].address;
@@ -649,6 +653,7 @@ export component DevicesPage inherits Rectangle {
                                     text: root.headers[root.network-count + i].name;
                                     level: root.headers[root.network-count + i].level;
                                     level-label: root.source-texts[root.headers[root.network-count + i].source - 1];
+                                    tint: Theme.source-tints[root.headers[root.network-count + i].through];
                                     mark: root.mark(root.headers[root.network-count + i]);
                                     mark-label: root.mark-label(root.headers[root.network-count + i]);
                                     detail: !root.headers[root.network-count + i].on ? "Off" : root.headers[root.network-count + i].total + " LEDs";
@@ -685,6 +690,7 @@ export component DevicesPage inherits Rectangle {
                                     text: root.headers[root.network-count + root.openrgb-count + i].name;
                                     level: root.headers[root.network-count + root.openrgb-count + i].level;
                                     level-label: root.source-texts[root.headers[root.network-count + root.openrgb-count + i].source - 1];
+                                    tint: Theme.source-tints[root.headers[root.network-count + root.openrgb-count + i].through];
                                     mark: root.mark(root.headers[root.network-count + root.openrgb-count + i]);
                                     mark-label: root.mark-label(root.headers[root.network-count + root.openrgb-count + i]);
                                     detail: !root.headers[root.network-count + root.openrgb-count + i].on ? "Off" : root.headers[root.network-count + root.openrgb-count + i].total + " LEDs";
@@ -706,6 +712,7 @@ export component DevicesPage inherits Rectangle {
                                     level: root.headers[self.at].level;
                                     level-label: root.source-texts[root.headers[self.at].source - 1];
                                     detail: (!root.headers[self.at].on ? "Off" : root.headers[self.at].total + " LEDs") + (root.headers[self.at].device == "" ? "" : " · " + root.headers[self.at].device);
+                                    tint: Theme.source-tints[root.headers[self.at].through];
                                     mark: root.mark(root.headers[self.at]);
                                     mark-label: root.mark-label(root.headers[self.at]);
                                     active: root.selected == 10 + self.at;

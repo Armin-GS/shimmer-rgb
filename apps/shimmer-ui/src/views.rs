@@ -68,6 +68,7 @@ pub fn header_view(setup: &mut Setup, number: u8, blinking: &[[u16; 3]]) -> Head
         network,
         name: h.name.clone().into(),
         title: title.into(),
+        through: through(&h.address),
         problem: TROUBLE
             .with_borrow(|t| t.iter().find(|t| t.0 == h.address).map(|t| t.1.clone()))
             .unwrap_or_default()
@@ -418,6 +419,17 @@ pub fn model_rows(search: &str) -> Vec<ModelView> {
         .collect()
 }
 
+/// Where an output's lighting goes through, by its address: 0 Shimmer RGB itself (a header, a
+/// USB device, Windows Dynamic Lighting), 1 the network, 2 OpenRGB.
+pub fn through(address: &str) -> i32 {
+    use shimmer_config::{LAMPS, OPENRGB, USB};
+    match address {
+        a if a.starts_with(OPENRGB) => 2,
+        a if a.is_empty() || a.starts_with(USB) || a.starts_with(LAMPS) => 0,
+        _ => 1,
+    }
+}
+
 /// An output's short title for tight places and the device it belongs to (empty when it is a
 /// device of its own): "Gigabyte RGB Fusion motherboard, header 1" at "usb:048D:5711:1" is
 /// "Header 1" of "Gigabyte RGB Fusion motherboard".
@@ -519,6 +531,7 @@ pub fn layout_items(setup: &mut Setup) -> Vec<LayoutItem> {
                 first: first.into(),
                 leds: c.leds.into(),
                 placed: c.place.is_some(),
+                through: through(&h.address),
                 space: canvases.iter().position(|&id| id == c.space).unwrap_or(0) as i32,
                 x: p.x,
                 y: p.y,
