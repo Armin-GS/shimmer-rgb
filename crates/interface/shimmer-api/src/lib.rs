@@ -40,7 +40,7 @@ pub const CONTROL_PIPE: &str = if cfg!(feature = "sim") {
     "shimmer-rgb-control"
 };
 /// Raised whenever a message changes shape.
-pub const API_VERSION: u32 = 57;
+pub const API_VERSION: u32 = 58;
 
 /// The Task Scheduler task that starts `rgbd` at logon with administrator rights; the UI starts
 /// it through the task too when it exists.
