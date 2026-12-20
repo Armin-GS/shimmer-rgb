@@ -1019,7 +1019,7 @@ fn watch_apps(
         if now == owner {
             continue;
         }
-        owner = now;
+        let was = std::mem::replace(&mut owner, now);
         DIRECT.store(owner.is_none(), Relaxed);
         match &*queues.lock().unwrap() {
             Some(q) => q.send(Command::Owner(owner.clone()), None),
@@ -1029,6 +1029,9 @@ fn watch_apps(
         o.send(Event::Owner(owner.clone()));
         if let Some(app) = owner.as_deref().filter(|&a| a != "openrgb") {
             o.send(Event::Problem(format!("{} is running, so Shimmer RGB has let go of your lights; it takes them back when {0} quits.", shimmer_platform::app_name(app))));
+        } else if was.is_some_and(|a| a != "openrgb") {
+            // the notice that it let go no longer holds
+            o.send(Event::Problem(String::new()));
         }
     }
 }
