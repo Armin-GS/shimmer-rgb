@@ -1201,7 +1201,8 @@ pub fn refresh_rows(rows: &ModelRc<ParamView>, fresh: Vec<ParamView>) -> bool {
 
 /// The boxes of a scene's canvas from the lowest up: each layer from the bottom, every part of
 /// its effect that is on (its slots marked), or its area. Things over the whole canvas go in the
-/// second list. `picked` things are marked. Only layers drawn on canvas `shown` are there.
+/// second list, each with its place in rows along the top (`x` and `w` in pixels, `y` the row).
+/// `picked` things are marked. Only layers drawn on canvas `shown` are there.
 pub fn scene_boxes(scene: &Scene, picked: &[Item], shown: u16) -> (Vec<SceneBox>, Vec<SceneBox>) {
     let (mut boxes, mut pills) = (Vec::new(), Vec::new());
     for (j, l) in scene.layer.iter().enumerate().rev() {
@@ -1264,6 +1265,17 @@ pub fn scene_boxes(scene: &Scene, picked: &[Item], shown: u16) -> (Vec<SceneBox>
             let b = (!p.whole).then_some([p.x, p.y, p.w, p.h]);
             put(Item::Part(j, bit), &p.label, p.colour, b, cells);
         }
+    }
+    // widths from an estimate of the text (11 px, about 6.2 px a character), wrapping before
+    // the narrowest canvas
+    let (mut x, mut row) = (0.0, 0.0);
+    for p in &mut pills {
+        let w = (p.label.chars().count() + 8) as f32 * 6.2 + 18.0;
+        if x > 0.0 && x + w > 560.0 {
+            (x, row) = (0.0, row + 1.0);
+        }
+        (p.x, p.y, p.w) = (x, row, w);
+        x += w + 4.0;
     }
     (boxes, pills)
 }

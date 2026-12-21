@@ -381,27 +381,29 @@ component SceneCanvas inherits Rectangle {
         }
     }
 
-    // ── What covers the whole canvas, as pills along the top ──
-    HorizontalLayout {
-        x: 6px;
-        y: 6px;
-        width: root.width - 12px;
+    // ── What covers the whole canvas, as pills in rows along the top ──
+    for p in SceneState.pills: Rectangle {
+        x: 6px + p.x * 1px;
+        y: 6px + p.y * 24px;
+        width: min(p.w * 1px, root.width - 12px);
         height: 20px;
-        spacing: 4px;
-        alignment: start;
-        for p in SceneState.pills: Rectangle {
-            width: pill-text.preferred-width + 16px;
-            border-radius: 10px;
-            background: Theme.window.with-alpha(0.8);
-            border-width: p.picked ? 2px : 1px;
-            border-color: p.picked ? Theme.accent : p.colour;
-            pill-text := Tiny { text: p.label + " · whole"; }
-            TouchArea {
-                enabled: !root.components;
-                pointer-event(e) => {
-                    if e.kind == PointerEventKind.down && e.button == PointerEventButton.left {
-                        SceneState.pick(p.kind, p.a, p.b, e.modifiers.control);
-                    }
+        border-radius: 10px;
+        background: Theme.window.with-alpha(0.8);
+        border-width: p.picked ? 2px : 1px;
+        border-color: p.picked ? Theme.accent : p.colour;
+        Tiny {
+            x: 8px;
+            width: parent.width - 16px;
+            text: p.label + " · whole";
+            overflow: elide;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+        TouchArea {
+            enabled: !root.components;
+            pointer-event(e) => {
+                if e.kind == PointerEventKind.down && e.button == PointerEventButton.left {
+                    SceneState.pick(p.kind, p.a, p.b, e.modifiers.control);
                 }
             }
         }
