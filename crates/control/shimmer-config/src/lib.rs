@@ -1131,34 +1131,44 @@ impl Setup {
     /// step down and right of the last from the main canvas's centre so none hides another; returns whether
     /// one was placed.
     pub fn place_lit(&mut self) -> bool {
-        // each in the first free row across the middle, rows 40 mm apart below the canvas
-        // name, so devices that come one by one do not land on each other
+        // each across the middle, at the first height where it, its frame and its name below are
+        // clear of every other lit component, so devices that come one by one do not land on
+        // each other; none clear: rows 40 mm apart below the canvas name, in turn
         const ROW: f32 = 40.0;
+        const NAME: f32 = 32.0;
         let mut step = 0;
         let [w, h] = self.canvas_size(0);
         let rows = ((h / ROW) as usize).saturating_sub(1).max(1);
         let lit = |h: &&mut HeaderSetup| h.number >= FIRST_NETWORK && h.lit();
-        let mut taken: Vec<f32> = (self.header.iter_mut().filter(lit))
+        // top and bottom of a component at `p`, with its name
+        let band = |c: &Component, p: &Place| {
+            let ys = c.points(p).map(|(_, y)| y * shimmer_canvas::MM_PER_PX);
+            let (lo, hi) = ys.fold((f32::MAX, f32::MIN), |(lo, hi), y| (lo.min(y), hi.max(y)));
+            (lo.min(p.y) - 12.0, hi.max(p.y) + NAME)
+        };
+        let mut taken: Vec<(f32, f32)> = (self.header.iter_mut().filter(lit))
             .flat_map(|h| &h.component)
-            .filter_map(|c| c.place.as_ref().map(|p| p.y))
+            .filter_map(|c| c.place.as_ref().map(|p| band(c, p)))
             .collect();
         for c in (self.header.iter_mut().filter(lit))
             .flat_map(|h| &mut h.component)
             .filter(|c| c.place.is_none() && !c.off_canvas)
         {
-            let free = |r: &usize| {
-                taken
-                    .iter()
-                    .all(|y| (y - (*r as f32 + 1.5) * ROW).abs() >= ROW / 2.0)
-            };
-            let row = (0..rows).find(free).unwrap_or(step % rows);
-            let y = (row as f32 + 1.5) * ROW;
-            c.place = Some(Place {
+            let at = |y: f32| Place {
                 x: w / 2.0,
                 y,
                 ..Place::CENTRE
-            });
-            taken.push(y);
+            };
+            let clear = |y: &f32| {
+                let (lo, hi) = band(c, &at(*y));
+                lo >= ROW && hi <= h && taken.iter().all(|&(a, b)| hi <= a || lo >= b)
+            };
+            let y = (0..(h / 5.0) as usize)
+                .map(|i| ROW * 1.5 + i as f32 * 5.0)
+                .find(clear)
+                .unwrap_or((step % rows) as f32 * ROW + ROW * 1.5);
+            taken.push(band(c, &at(y)));
+            c.place = Some(at(y));
             step += 1;
         }
         step > 0
@@ -2383,6 +2393,32 @@ mod tests {
             "outputs placed one by one get rows of their own"
         );
         assert!(!s.place_lit(), "a placed component keeps its place");
+        // a tall one (a keyboard of 6 rows 20 mm apart) lands clear of both
+        let rows: Vec<_> = (0..6).map(|i| [0.0, i as f32 * 20.0]).collect();
+        s.header[0].component.push(Component {
+            leds: 6,
+            spots: rows,
+            ..Default::default()
+        });
+        assert!(s.place_lit());
+        let band = |s: &Setup, i: usize, k: usize| {
+            let c = &s.header[i].component[k];
+            let ys: Vec<f32> = (c.points(c.place.as_ref().unwrap()))
+                .map(|p| p.1 * shimmer_canvas::MM_PER_PX)
+                .collect();
+            (
+                ys.iter().cloned().fold(f32::MAX, f32::min),
+                ys.iter().cloned().fold(f32::MIN, f32::max),
+            )
+        };
+        let tall = band(&s, 0, 1);
+        for (i, k) in [(0, 0), (1, 0)] {
+            let (lo, hi) = band(&s, i, k);
+            assert!(
+                hi + 20.0 <= tall.0 || lo >= tall.1 + 20.0,
+                "{tall:?} overlaps {lo}..{hi}"
+            );
+        }
         let c = &mut s.header[1].component[0];
         (c.place, c.off_canvas) = (None, true);
         assert!(!s.place_lit(), "a component taken off the canvas stays off");
