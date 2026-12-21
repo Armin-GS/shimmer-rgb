@@ -493,6 +493,7 @@ impl Kind {
                     &[
                         Colour("Blue team"),
                         Colour2("Orange team"),
+                        choice("Team colours", 1, TEAM_COLOURS, 0),
                         part("Pitch and ball", 0, WHOLE),
                         part("Score", 8, [0, 0, 320, 36]),
                         part("Boost (spectating)", 1, [0, 164, 320, 36]),
@@ -1337,6 +1338,10 @@ fn pulse(t: f32, hz: f32) -> f32 {
 }
 
 /// The ways a bar can fill its box (`Param::Choice` options), in `along` order.
+/// Where Rocket League's team colours come from: the game (a club's own colours) or the two
+/// set on the effect.
+const TEAM_COLOURS: &[&str] = &["From the game", "As set here"];
+
 const FILLS: &[&str] = &[
     "From the left",
     "From the right",
@@ -1820,6 +1825,10 @@ pub struct Game {
     pub play: f32,
     pub demolished_at: f32,
     pub ended_at: f32,
+    /// Rocket League: each team's own colour (a club's) as the game sends it, 0xRRGGBB plus
+    /// one; 0 none.
+    pub blue_colour: f32,
+    pub orange_colour: f32,
 }
 
 impl Game {
@@ -1839,7 +1848,7 @@ impl Game {
 }
 
 /// Values in a `Game`: the first `SHARES` are shares and flags, kept to 0 to 1.
-pub const VALUES: usize = 81;
+pub const VALUES: usize = 83;
 /// Values of each game in a user effect's input block: the first ones, in their documented order.
 const BLOCK_VALUES: usize = 54;
 const SHARES: usize = 9;
@@ -2009,6 +2018,8 @@ fn values(g: &Game) -> [f32; VALUES] {
         g.play,
         g.demolished_at,
         g.ended_at,
+        g.blue_colour,
+        g.orange_colour,
     ]);
     v
 }
@@ -2155,6 +2166,8 @@ fn live_state(game: Kind) -> Game {
         play: v[78],
         demolished_at: v[79],
         ended_at: v[80],
+        blue_colour: v[81],
+        orange_colour: v[82],
     }
 }
 
@@ -2485,6 +2498,30 @@ fn value_noise(x: f32, y: f32) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rocket_league_shows_a_clubs_own_colour_unless_the_effects_are_chosen() {
+        let mut e = Kind::RocketLeague.defaults();
+        let mut c = Canvas::default();
+        let red = 0xFF_0000 as f32 + 1.0;
+        let g = Game {
+            live: true,
+            team: 1.0,
+            blue_colour: red,
+            ..Default::default()
+        };
+        set_game(Kind::RocketLeague, g);
+        let left = |e: &Effect, c: &mut Canvas| {
+            e.render(1.0, c);
+            c.px[HEIGHT / 2 * WIDTH + 4]
+        };
+        let club = left(&e, &mut c);
+        assert!(club[0] > club[2], "the club's red on your side: {club:?}");
+        e.extra.numbers[1] = 1;
+        let own = left(&e, &mut c);
+        assert!(own[2] > own[0], "the effect's blue: {own:?}");
+        set_game(Kind::RocketLeague, Game::default());
+    }
 
     #[test]
     fn the_effect_clock_takes_another_reading_and_runs_on_from_it() {

@@ -113,6 +113,18 @@ impl State {
                     r.clock_left = left as f32;
                 }
                 for t in game["Teams"].as_array().into_iter().flatten() {
+                    // six hex digits, RRGGBB
+                    let colour = (t["ColorPrimary"].as_str())
+                        .map(|c| c.trim_start_matches('#'))
+                        .filter(|c| c.len() == 6)
+                        .and_then(|c| u32::from_str_radix(c, 16).ok())
+                        .map_or(0.0, |c| c as f32 + 1.0);
+                    let n = side(&t["TeamNum"]);
+                    if n == 1.0 {
+                        r.blue_colour = colour;
+                    } else if n == 2.0 {
+                        r.orange_colour = colour;
+                    }
                     let goals = t["Score"].as_f64().unwrap_or(0.0) as f32;
                     // blue's until the player's team is known, as the effect shows it
                     if side(&t["TeamNum"]) == r.team.max(1.0) {
@@ -539,9 +551,14 @@ mod tests {
             &mut s,
             r#"{"Event":"UpdateState","Data":{"Players":[{"Name":"A","TeamNum":0},{"Name":"B","TeamNum":1}],
             "Game":{"bHasTarget":true,"Target":{"Name":"B","TeamNum":1},"TimeSeconds":42,"Ball":{"Speed":3000,"TeamNum":1},
-            "Teams":[{"TeamNum":0,"Score":3},{"TeamNum":1,"Score":1}]}}}"#,
+            "Teams":[{"TeamNum":0,"Score":3,"ColorPrimary":"1A2B3C"},{"TeamNum":1,"Score":1,"ColorPrimary":"bad"}]}}}"#,
         );
         let g = s.game(now);
+        assert_eq!(
+            (g.blue_colour, g.orange_colour),
+            (0x1A2B3C as f32 + 1.0, 0.0),
+            "a team's colour as the game sends it; none when unreadable"
+        );
         assert_eq!(
             (g.team, g.clock_left, g.ball_team, g.ball_speed),
             (2.0, 42.0, 2.0, 0.5)

@@ -830,7 +830,15 @@ pub(crate) fn rocket_league(e: &Effect, t: f32, c: &mut Canvas) {
     if !g.live {
         return idle(e, e.colour, c);
     }
-    let side = |n: f32| if n > 1.5 { e.colour2 } else { e.colour };
+    // a team's own colour from the game, unless the effect's two are chosen
+    let from_game = |packed: f32| {
+        let v = (packed as u32).wrapping_sub(1);
+        (e.number(1) == 0 && packed > 0.0).then(|| [(v >> 16) as u8, (v >> 8) as u8, v as u8])
+    };
+    let side = |n: f32| match n > 1.5 {
+        true => from_game(g.orange_colour).unwrap_or(e.colour2),
+        false => from_game(g.blue_colour).unwrap_or(e.colour),
+    };
     let ar = aspects(e);
     let now = clock();
     let white = [255; 3];
