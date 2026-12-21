@@ -24,7 +24,8 @@ fn main() {
         return done.unwrap_or_else(|e| println!("{e}"));
     }
     if word == "serve" {
-        // "serve again" keeps the PC of the last run: its settings, layout and scenes
+        // "serve again" keeps the PC of the last run: its settings, layout and scenes; "closed"
+        // starts OpenRGB's server stopped
         let dir = root.join("serve");
         let again = std::env::args().nth(2).is_some_and(|a| a == "again");
         let w = if again {
@@ -89,7 +90,10 @@ fn serve(w: &mut World) -> Outcome {
         println!("plugged   {} ({})", d.name, d.key());
     }
     let wled = lights::Wled::start(30)?;
-    let server = lights::OpenRgb::start(&[("Simulated board", 8), ("Simulated mouse", 2)])?;
+    let server = lights::OpenRgb::start(
+        &[("Simulated board", 8), ("Simulated mouse", 2)],
+        std::env::args().any(|a| a == "closed"),
+    )?;
     println!("wled      {}", wled.address);
     // a run before this one leaves its orders and its window's port
     let _ = std::fs::write(w.dir.join("control"), "");
@@ -133,6 +137,16 @@ fn serve(w: &mut World) -> Outcome {
                     server.list(&zones);
                 }
                 ("hang", _) => server.hang_up(),
+                // OpenRGB's server stopped and started again
+                ("close", _) => {
+                    server
+                        .closed
+                        .store(true, std::sync::atomic::Ordering::Relaxed);
+                    server.hang_up();
+                }
+                ("open", _) => server
+                    .closed
+                    .store(false, std::sync::atomic::Ordering::Relaxed),
                 ("stop", _) => {
                     let _ = window.kill();
                     let _ = window.wait();
@@ -420,7 +434,7 @@ fn parts(w: &mut World) -> Outcome {
         (w.sent(device.vid, device.pid).len() > before).then_some(())
     })?;
 
-    let server = lights::OpenRgb::start(&[("Simulated RAM", 8)])?;
+    let server = lights::OpenRgb::start(&[("Simulated RAM", 8)], false)?;
     w.set("apps", json!(["openrgb.exe"]))?;
     let zone = link.wait("OpenRGB's zones", |e| match e {
         Event::OpenRgb(z) => z.first().map(|z| z.0.clone()),

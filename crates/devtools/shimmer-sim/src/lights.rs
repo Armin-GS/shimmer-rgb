@@ -5,6 +5,7 @@ use crate::app::Outcome;
 use shimmer_devices::providers::openrgb as sdk;
 use std::io::{self, Read, Write};
 use std::net::{TcpListener, TcpStream, UdpSocket};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
@@ -20,7 +21,10 @@ pub struct Wled {
 
 impl Wled {
     pub fn start(leds: usize) -> Outcome<Self> {
-        let socket = UdpSocket::bind(("127.0.0.1", 0)).map_err(|e| e.to_string())?;
+        // WLED's own port when free, so a saved address still reaches it in the next run
+        let socket = UdpSocket::bind(("127.0.0.1", 21324))
+            .or_else(|_| UdpSocket::bind(("127.0.0.1", 0)))
+            .map_err(|e| e.to_string())?;
         let address = socket.local_addr().map_err(|e| e.to_string())?.to_string();
         let frames = Frames::default();
         let kept = frames.clone();
@@ -54,6 +58,8 @@ impl Wled {
 pub struct OpenRgb {
     zones: Arc<Mutex<Vec<(String, u32)>>>,
     clients: Arc<Mutex<Vec<TcpStream>>>,
+    /// The server is stopped: its port refuses connections (`close`, `open`).
+    pub closed: Arc<AtomicBool>,
     /// Every colour packet: its device and colours.
     pub sent: Arc<Mutex<Vec<(u32, Vec<[u8; 3]>)>>>,
 }
@@ -88,22 +94,40 @@ fn controller(name: &str, leds: u32) -> Vec<u8> {
 }
 
 impl OpenRgb {
-    /// Starts the server; what it lists can change (`list`).
-    pub fn start(zones: &[(&str, u32)]) -> Outcome<Self> {
-        let server = TcpListener::bind(("127.0.0.1", sdk::PORT)).map_err(|e| e.to_string())?;
+    /// Starts the server, stopped when `closed`; what it lists can change (`list`).
+    pub fn start(zones: &[(&str, u32)], closed: bool) -> Outcome<Self> {
         let me = Self {
             zones: Arc::new(Mutex::new(owned(zones))),
             clients: Arc::default(),
+            closed: Arc::new(AtomicBool::new(closed)),
             sent: Arc::default(),
         };
+        let bind = || {
+            let s = TcpListener::bind(("127.0.0.1", sdk::PORT)).map_err(|e| e.to_string())?;
+            s.set_nonblocking(true).map_err(|e| e.to_string())?;
+            Ok::<_, String>(s)
+        };
+        let mut server = if closed { None } else { Some(bind()?) };
         let (zones, clients, sent) = (me.zones.clone(), me.clients.clone(), me.sent.clone());
+        let stopped = me.closed.clone();
         std::thread::spawn(move || {
-            for client in server.incoming().flatten() {
-                if let Ok(c) = client.try_clone() {
-                    clients.lock().unwrap().push(c);
+            loop {
+                if stopped.load(Ordering::Relaxed) {
+                    server = None;
+                } else if server.is_none() {
+                    server = bind().ok();
                 }
-                let (zones, sent) = (zones.clone(), sent.clone());
-                std::thread::spawn(move || answer(client, &zones, &sent));
+                match server.as_ref().map(TcpListener::accept) {
+                    Some(Ok((client, _))) => {
+                        let _ = client.set_nonblocking(false);
+                        if let Ok(c) = client.try_clone() {
+                            clients.lock().unwrap().push(c);
+                        }
+                        let (zones, sent) = (zones.clone(), sent.clone());
+                        std::thread::spawn(move || answer(client, &zones, &sent));
+                    }
+                    _ => std::thread::sleep(std::time::Duration::from_millis(50)),
+                }
             }
         });
         Ok(me)
