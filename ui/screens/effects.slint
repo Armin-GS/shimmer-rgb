@@ -421,7 +421,13 @@ export component EffectsPage inherits Rectangle {
                 Button {
                     text: EffectState.running == EffectState.selected ? "Reset to defaults" : "Run this effect";
                     enabled: root.devices-found;
-                    clicked => { EffectState.choose(EffectState.selected); }
+                    clicked => {
+                        if EffectState.running == EffectState.selected {
+                            EffectState.reset();
+                        } else {
+                            EffectState.choose(EffectState.selected);
+                        }
+                    }
                 }
                 Button {
                     text: "Turn the effect off";

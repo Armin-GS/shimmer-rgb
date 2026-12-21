@@ -613,7 +613,11 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         let Some(ui) = weak.upgrade() else { return };
         let s = ui.global::<EffectState>();
         let kind = Kind::ALL[s.get_selected().clamp(0, Kind::ALL.len() as i32 - 1) as usize];
-        let e = kind.defaults();
+        // one of the user's effects keeps its pick and takes the defaults its effect.toml gives
+        let e = match kind {
+            Kind::User => shimmer_api::user_effect(views::shown_effect().extra.numbers[0]),
+            _ => kind.defaults(),
+        };
         show_effect(&s, &e);
         a.send(Command::Effect(Some(e)));
     });
@@ -976,7 +980,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     );
 
     // the user's effects folder is read again when it changes (the daemon reports what failed);
-    // the settings of a user effect on show follow the new list
+    // the settings of a user effect on show and the tiles' first frames follow the new list
     let effects_timer = slint::Timer::default();
     let weak = ui.as_weak();
     effects_timer.start(
@@ -984,10 +988,13 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         std::time::Duration::from_secs(2),
         move || {
             let changed = shimmer_api::load_user_effects(&effects_dir).is_some();
-            if let (true, Some(ui), Some(e)) = (changed, weak.upgrade(), EFFECT.get())
-                && e.kind == Kind::User
-            {
-                show_effect(&ui.global::<EffectState>(), &e);
+            let Some(ui) = weak.upgrade().filter(|_| changed) else {
+                return;
+            };
+            let s = ui.global::<EffectState>();
+            s.set_thumbs(slint::ModelRc::new(VecModel::from(effect_thumbs())));
+            if let Some(e) = EFFECT.get().filter(|e| e.kind == Kind::User) {
+                show_effect(&s, &e);
             }
         },
     );
