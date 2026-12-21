@@ -75,7 +75,14 @@ struct Running {
     sandbox: Sandboxed,
     /// The value last given to each setting, so only changes are sent.
     sent: Vec<Option<f32>>,
+    /// The last frame and when it was drawn: a call within `REUSE` of it with the same settings
+    /// gets it again, so the module draws once however many devices ask for the frame.
+    drawn: Canvas,
+    drawn_at: Option<f64>,
 }
+
+/// How long a drawn frame is reused (at most 60 frames a second).
+const REUSE: f64 = 1.0 / 60.0;
 
 static LOADED: RwLock<Vec<Arc<Loaded>>> = RwLock::new(Vec::new());
 /// The compiler and pool, made at the first load that finds an effect.
@@ -174,6 +181,8 @@ pub fn load(dir: &Path) -> Option<Vec<String>> {
                 effect: Mutex::new(Running {
                     sandbox,
                     sent: vec![None; m.settings.len()],
+                    drawn: Canvas::default(),
+                    drawn_at: None,
                 }),
                 reported: AtomicBool::new(false),
             })
@@ -359,6 +368,7 @@ pub(crate) fn render(e: &Effect, t: f64, c: &mut Canvas) {
         return c.paint(|_, _| [0; 3]);
     };
     let mut r = l.effect.lock().unwrap_or_else(|p| p.into_inner());
+    let mut changed = false;
     // each setting as the module reads it: a number or choice as is, a colour as 0xRRGGBB
     for (i, p) in l.params[1..].iter().enumerate() {
         let v = match *p {
@@ -374,7 +384,14 @@ pub(crate) fn render(e: &Effect, t: f64, c: &mut Canvas) {
         if r.sent[i] != Some(v) {
             r.sent[i] = Some(v);
             r.sandbox.set(i as i32, v);
+            changed = true;
         }
+    }
+    if !changed
+        && r.drawn_at
+            .is_some_and(|at| (0.0..REUSE).contains(&(t - at)))
+    {
+        return c.px.copy_from_slice(&r.drawn.px);
     }
     let mut block = [0; INPUT_BYTES];
     let input: &[u8] = if l.inputs == 0 {
@@ -384,7 +401,10 @@ pub(crate) fn render(e: &Effect, t: f64, c: &mut Canvas) {
         &block
     };
     let before = r.sandbox.recycled();
-    match r.sandbox.render(t as f32, input, c) {
+    let drawn = r.sandbox.render(t as f32, input, c);
+    r.drawn.px.copy_from_slice(&c.px);
+    r.drawn_at = drawn.is_ok().then_some(t);
+    match drawn {
         Err(e) => {
             c.paint(|_, _| [0; 3]);
             report(&l, || Sandboxed::describe(&e));
@@ -417,6 +437,15 @@ mod tests {
                 (i32.store8 offset=2 (local.get $i) (global.get $c))
                 (local.set $i (i32.add (local.get $i) (i32.const 3)))
                 (br_if $px (i32.lt_u (local.get $i) (i32.const 193024))))))"#;
+
+    /// An effect that counts its frames in the first pixel's red.
+    const COUNT: &str = r#"(module
+        (memory (export "memory") 4)
+        (global $n (mut i32) (i32.const 0))
+        (func (export "pixels") (result i32) (i32.const 1024))
+        (func (export "frame") (param f32)
+            (global.set $n (i32.add (global.get $n) (i32.const 1)))
+            (i32.store8 (i32.const 1024) (global.get $n))))"#;
 
     #[test]
     fn effects_load_from_their_folders_with_their_settings() {
@@ -485,6 +514,20 @@ mod tests {
             ["Your effect \"Spin\" took longer than one frame allows, so it was started again."],
             "reported once"
         );
+        // however many devices ask within a sixtieth of a second, the module draws once
+        let count = dir.join("c-count");
+        std::fs::create_dir_all(&count).unwrap();
+        std::fs::write(count.join("effect.toml"), "name = \"Count\"").unwrap();
+        std::fs::write(count.join("effect.wasm"), wat::parse_str(COUNT).unwrap()).unwrap();
+        assert!(load(&dir).is_some());
+        let counting = defaults(2);
+        let frames: Vec<u8> = [1.0, 1.001, 1.01, 1.1]
+            .map(|t| {
+                counting.render(t, &mut c);
+                c.px[0][0]
+            })
+            .into();
+        assert_eq!(frames, [1, 1, 1, 2]);
         std::fs::remove_dir_all(&dir).unwrap();
         assert_eq!(load(&dir), Some(vec![]));
         assert_eq!(params(0), NONE);
