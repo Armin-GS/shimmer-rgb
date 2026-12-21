@@ -154,7 +154,8 @@ impl State {
                 r.crossbar_power = ball_share(data["BallSpeed"].as_f64().unwrap_or(0.0));
                 r.crossbar_at = at;
             }
-            "CountdownBegin" => r.kickoff_at = at,
+            // the first number shows a second after the countdown begins
+            "CountdownBegin" => r.kickoff_at = at + 1.0,
             "RoundStarted" => r.round_at = at,
             "GoalReplayStart" => r.replay = true,
             "GoalReplayEnd" => r.replay = false,

@@ -576,7 +576,7 @@ impl Kind {
                 ("Death", 3.0),
             ],
             Kind::RocketLeague => &[
-                ("Kickoff", 4.0),
+                ("Kickoff", 5.0),
                 ("Ball hit", 1.5),
                 ("Your touch", 1.5),
                 ("Your team on the ball", 4.0),
@@ -2291,7 +2291,7 @@ fn rocket_demo(g: &mut Game, name: &str, p: f32, at: f32, length: f32) {
     g.clock_left = 150.0;
     let soon = at + 0.2;
     match name {
-        "Kickoff" => (g.kickoff_at, g.round_at) = (at, at + 3.0),
+        "Kickoff" => (g.kickoff_at, g.round_at) = (at + 1.0, at + 4.0),
         "Ball hit" => (g.hit_at, g.hit_team, g.hit_power) = (soon, 2.0, 0.6),
         "Your touch" => (g.hit_at, g.hit_team, g.hit_power, g.hit_mine) = (soon, 1.0, 0.9, true),
         "Your team on the ball" => {
