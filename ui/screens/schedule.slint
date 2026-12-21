@@ -336,7 +336,7 @@ export component SchedulePage inherits Rectangle {
                 padding-top: 20px;
                 spacing: 14px;
                 name-edit := LineEdit {
-                    text: root.current.name;
+                    value: root.current.name;
                     edited(t) => { ScheduleState.set-name(ScheduleState.selected, t); }
                 }
                 VerticalLayout {
@@ -366,12 +366,12 @@ export component SchedulePage inherits Rectangle {
                     VerticalLayout {
                         spacing: 6px;
                         Caption { text: "From"; }
-                        from := LineEdit { width: 122px; text: root.current.from; accepted => { ScheduleState.set-times(ScheduleState.selected, from.text, to.text); } }
+                        from := LineEdit { width: 122px; value: root.current.from; accepted => { ScheduleState.set-times(ScheduleState.selected, from.text, to.text); } }
                     }
                     VerticalLayout {
                         spacing: 6px;
                         Caption { text: "To"; }
-                        to := LineEdit { width: 122px; text: root.current.to; accepted => { ScheduleState.set-times(ScheduleState.selected, from.text, to.text); } }
+                        to := LineEdit { width: 122px; value: root.current.to; accepted => { ScheduleState.set-times(ScheduleState.selected, from.text, to.text); } }
                     }
                 }
                 VerticalLayout {
@@ -403,7 +403,7 @@ export component SchedulePage inherits Rectangle {
                         spacing: 8px;
                         fade-edit := LineEdit {
                             width: 80px;
-                            text: root.current.fade;
+                            value: root.current.fade;
                             input-type: decimal;
                             enabled: root.current.lighting != 0; // nothing to fade with the lights off
                             accepted(t) => { ScheduleState.set-fade(ScheduleState.selected, t, fade-unit.current-index == 1); }

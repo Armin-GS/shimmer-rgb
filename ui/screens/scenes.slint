@@ -167,13 +167,20 @@ component AreaNumber inherits HorizontalLayout {
     callback set(float);
     spacing: 4px;
     Caption { text: root.label; vertical-alignment: center; }
-    LineEdit {
+    // typing ends the binding on text: it shows the value kept (a box keeps to the canvas) and
+    // follows it after
+    changed value => { edit.text = Math.round(root.value); }
+    edit := LineEdit {
         width: 64px;
         text: Math.round(root.value);
         input-type: number;
-        accepted(t) => { root.set(t.to-float()); }
+        accepted(t) => {
+            root.set(t.to-float());
+            self.text = Math.round(root.value);
+        }
         changed has-focus => {
             if !self.has-focus && self.text.is-float() { root.set(self.text.to-float()); }
+            if !self.has-focus { self.text = Math.round(root.value); }
         }
     }
 }
@@ -546,7 +553,7 @@ export component ScenesPage inherits Rectangle {
             }
             if root.renaming: LineEdit {
                 width: 180px;
-                text: root.current.name;
+                value: root.current.name;
                 accessible-label: "Scene name";
                 init => {
                     self.focus();

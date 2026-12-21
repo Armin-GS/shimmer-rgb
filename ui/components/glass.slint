@@ -389,6 +389,10 @@ export component Slider inherits Rectangle {
 
 export component LineEdit inherits Rectangle {
     in-out property <string> text <=> input.text;
+    // the text to show; it follows its binding also after typing, which ends a binding on text
+    in property <string> value;
+    changed value => { input.text = root.value; }
+    init => { if root.value != "" { input.text = root.value; } }
     in property <string> placeholder-text;
     in property <InputType> input-type <=> input.input-type;
     in property <bool> enabled <=> input.enabled;

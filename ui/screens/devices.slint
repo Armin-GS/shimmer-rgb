@@ -580,7 +580,7 @@ export component DevicesPage inherits Rectangle {
                 SectionTitle { text: "Devices"; }
                 LineEdit {
                     placeholder-text: "Search devices";
-                    text: root.query;
+                    value: root.query;
                     edited(t) => { root.query = t; }
                 }
                 // the filters, two rows to fit the list's width
@@ -1042,7 +1042,7 @@ export component DevicesPage inherits Rectangle {
                             LineEdit {
                                 min-width: 100px;
                                 horizontal-stretch: 1;
-                                text: c.name;
+                                value: c.name;
                                 edited(t) => { root.edit-component(root.number, j, t, c.kind, c.leds, c.copies); }
                             }
                             if root.header.argb || root.header.network: VerticalLayout {
@@ -1114,7 +1114,7 @@ export component DevicesPage inherits Rectangle {
                             name := LineEdit {
                                 min-width: 160px;
                                 horizontal-stretch: 1;
-                                text: root.header.name;
+                                value: root.header.name;
                                 accepted(t) => { root.edit-network(root.number, t, address.text); }
                             }
                             BodyText { text: "Address"; width: 64px; vertical-alignment: center; horizontal-alignment: right; }

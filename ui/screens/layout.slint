@@ -514,7 +514,7 @@ export component LayoutPage inherits FocusScope {
                 }
                 if root.renaming: LineEdit {
                     width: 160px;
-                    text: LayoutState.layouts[LayoutState.layout-index];
+                    value: LayoutState.layouts[LayoutState.layout-index];
                     init => {
                         self.focus();
                         self.select-all();
@@ -846,7 +846,7 @@ export component LayoutPage inherits FocusScope {
                     spacing: 4px;
                     Hint { text: canvas-panel.main ? "Main canvas (Enter renames it)" : "Space (Enter renames it)"; }
                     LineEdit {
-                        text: canvas-panel.sp.name;
+                        value: canvas-panel.sp.name;
                         accepted(t) => { LayoutState.rename-space(canvas-panel.sp.id, t); }
                     }
                 }

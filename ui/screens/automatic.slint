@@ -242,7 +242,7 @@ export component AutomaticPage inherits Rectangle {
                     spacing: 8px;
                     idle-edit := LineEdit {
                         width: 80px;
-                        text: root.current.idle;
+                        value: root.current.idle;
                         input-type: number;
                         accepted(t) => { AutomaticState.set-idle(AutomaticState.selected, t); }
                         changed has-focus => {
@@ -281,7 +281,7 @@ export component AutomaticPage inherits Rectangle {
                         alignment: start;
                         fade-edit := LineEdit {
                             width: 80px;
-                            text: root.current.fade;
+                            value: root.current.fade;
                             input-type: decimal;
                             enabled: root.current.lighting != 0; // nothing to fade with the lights off
                             accepted(t) => { AutomaticState.set-fade(AutomaticState.selected, t, fade-unit.current-index == 1); }
