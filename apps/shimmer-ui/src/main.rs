@@ -615,7 +615,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         let kind = Kind::ALL[s.get_selected().clamp(0, Kind::ALL.len() as i32 - 1) as usize];
         // one of the user's effects keeps its pick and takes the defaults its effect.toml gives
         let e = match kind {
-            Kind::User => shimmer_api::user_effect(views::shown_effect().extra.numbers[0]),
+            Kind::User => shimmer_api::user_effect(views::shown_effect().number(0)),
             _ => kind.defaults(),
         };
         show_effect(&s, &e);

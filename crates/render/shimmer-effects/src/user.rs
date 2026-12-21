@@ -59,6 +59,8 @@ enum Setting {
 }
 
 struct Loaded {
+    /// The number it is saved under (`id_of` its folder).
+    id: u16,
     name: &'static str,
     /// The picker, then the effect's settings (slots: numbers from 1, colours from 0).
     params: &'static [Param],
@@ -135,7 +137,7 @@ pub fn load(dir: &Path) -> Option<Vec<String>> {
         }
         let what = folder.file_name().unwrap_or_default().to_string_lossy();
         match read(host, &folder) {
-            Ok(effect) => found.push(effect),
+            Ok((m, sandbox)) => found.push((id_of(&what), m, sandbox)),
             Err(e) => problems.push(format!("Your effect \"{what}\" could not be loaded.\n{e}")),
         }
     }
@@ -143,11 +145,11 @@ pub fn load(dir: &Path) -> Option<Vec<String>> {
     // shortcut: each reload leaks the names and settings (a few KB), fine for edits by hand; free
     // them if effects ever reload often
     let names: &'static [&'static str] =
-        Vec::leak(found.iter().map(|(m, _)| leak(&m.name)).collect());
+        Vec::leak(found.iter().map(|(_, m, _)| leak(&m.name)).collect());
     let loaded = found
         .into_iter()
         .zip(names)
-        .map(|((m, sandbox), name)| {
+        .map(|((id, m, sandbox), name)| {
             let picker = Param::Choice {
                 label: "Effect",
                 slot: 0,
@@ -165,6 +167,7 @@ pub fn load(dir: &Path) -> Option<Vec<String>> {
                 }
             });
             Arc::new(Loaded {
+                id,
                 name,
                 params: Vec::leak(params),
                 inputs,
@@ -199,9 +202,34 @@ fn report(l: &Loaded, why: impl FnOnce() -> String) {
     }
 }
 
-fn loaded(pick: usize) -> Option<Arc<Loaded>> {
+/// The number a user effect is saved under in the picker's slot, made from its folder's name so
+/// a saved effect stays itself when folders come and go; numbers below `MOST` pick by place.
+// shortcut: two folder names with the same number pick the first; give the slot more bits if
+// that ever matters
+fn id_of(folder: &str) -> u16 {
+    let h = folder.bytes().fold(0x811c_9dc5_u32, |h, b| {
+        (h ^ u32::from(b)).wrapping_mul(0x0100_0193)
+    });
+    (MOST as u32 + h % (u32::from(u16::MAX) + 1 - MOST as u32)) as u16
+}
+
+/// The effect saved as `id` (`id_of`, or a place in the list).
+fn loaded(id: u16) -> Option<Arc<Loaded>> {
     let all = LOADED.read().unwrap_or_else(PoisonError::into_inner);
-    all.get(pick).cloned()
+    match usize::from(id) {
+        place if place < MOST => all.get(place),
+        _ => all.iter().find(|l| l.id == id),
+    }
+    .cloned()
+}
+
+/// The place in the picker of the effect saved as `id`; 0 when it is gone.
+pub(crate) fn place(id: u16) -> u16 {
+    let all = LOADED.read().unwrap_or_else(PoisonError::into_inner);
+    match usize::from(id) {
+        place if place < MOST => id,
+        _ => all.iter().position(|l| l.id == id).unwrap_or(0) as u16,
+    }
 }
 
 fn leak(s: &str) -> &'static str {
@@ -291,29 +319,27 @@ fn params_of(settings: &[Setting]) -> Vec<Param> {
         .collect()
 }
 
-/// The settings of user effect `pick` (the picker first); the picker alone when none loaded.
-pub(crate) fn params(pick: u16) -> &'static [Param] {
-    let all = LOADED.read().unwrap_or_else(PoisonError::into_inner);
-    all.get(usize::from(pick))
-        .or(all.first())
-        .map_or(NONE, |l| l.params)
+/// The settings of the user effect saved as `id` (the picker first), or of the first when it
+/// is gone; the picker alone when none loaded.
+pub(crate) fn params(id: u16) -> &'static [Param] {
+    loaded(id).or_else(|| loaded(0)).map_or(NONE, |l| l.params)
 }
 
 /// The inputs (`source` bits) user effect `e` reads; none for another kind of effect.
 pub fn inputs(e: &Effect) -> u8 {
-    let pick = usize::from(e.extra.numbers[0]);
-    match loaded(pick) {
+    match loaded(e.extra.numbers[0]) {
         Some(l) if e.kind == Kind::User => l.inputs,
         _ => 0,
     }
 }
 
-/// User effect `pick` with its default settings.
+/// The user effect at place `pick` in the picker with its default settings.
 pub fn defaults(pick: u16) -> Effect {
+    let id = loaded(pick).map_or(pick, |l| l.id);
     let mut e = Kind::User.defaults();
     e.extra = Extra::default();
-    e.extra.numbers[0] = pick;
-    for p in params(pick) {
+    e.extra.numbers[0] = id;
+    for p in params(id) {
         match *p {
             Param::Number { slot, default, .. } | Param::Choice { slot, default, .. }
                 if slot > 0 =>
@@ -329,8 +355,7 @@ pub fn defaults(pick: u16) -> Effect {
 
 /// Draws `e` (a `Kind::User` effect) at `t` seconds; dark when its effect is missing or fails.
 pub(crate) fn render(e: &Effect, t: f64, c: &mut Canvas) {
-    let pick = usize::from(e.extra.numbers[0]);
-    let Some(l) = loaded(pick) else {
+    let Some(l) = loaded(e.extra.numbers[0]) else {
         return c.paint(|_, _| [0; 3]);
     };
     let mut r = l.effect.lock().unwrap_or_else(|p| p.into_inner());
@@ -418,6 +443,7 @@ mod tests {
         assert!(problems[0].starts_with("Your effect \"b-broken\" could not be loaded.\n"));
 
         let mut e = defaults(0);
+        let fill = e;
         assert_eq!((e.kind, e.params().len()), (Kind::User, 3));
         assert_eq!(inputs(&e), source::AUDIO | source::GAMES);
         assert_eq!(
@@ -439,7 +465,7 @@ mod tests {
 
         // the folder is read again only when it changed
         assert!(load(&dir).is_none());
-        let spin = dir.join("c-spin");
+        let spin = dir.join("0-spin");
         std::fs::create_dir_all(&spin).unwrap();
         std::fs::write(spin.join("effect.toml"), "name = \"Spin\"").unwrap();
         let endless = r#"(module (memory (export "memory") 4)
@@ -447,7 +473,10 @@ mod tests {
             (func (export "frame") (param f32) (loop $l (br $l))))"#;
         std::fs::write(spin.join("effect.wasm"), wat::parse_str(endless).unwrap()).unwrap();
         assert_eq!(load(&dir).map(|p| p.len()), Some(1), "b-broken still");
-        let spinning = defaults(1);
+        // a folder sorting before it moves Fill down the picker, and the saved Fill stays Fill
+        fill.render(0.3, &mut c);
+        assert_eq!((c.px[0], fill.number(0)), ([10, 20, 30], 1));
+        let spinning = defaults(0);
         assert_eq!(spinning.params()[0], params(0)[0], "one picker lists both");
         spinning.render(0.0, &mut c);
         spinning.render(0.1, &mut c);

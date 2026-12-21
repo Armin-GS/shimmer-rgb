@@ -856,9 +856,13 @@ impl Effect {
         }
     }
 
-    /// Extra number `slot` (`Param::Number`, `Param::Choice`).
+    /// Extra number `slot` (`Param::Number`, `Param::Choice`); a user effect's picker gives the
+    /// place of the effect in it.
     pub fn number(&self, slot: usize) -> u16 {
-        self.extra.numbers[slot]
+        match (self.kind, slot) {
+            (Kind::User, 0) => user::place(self.extra.numbers[0]),
+            _ => self.extra.numbers[slot],
+        }
     }
 
     /// Extra colour `slot` (`Param::Tint`).
