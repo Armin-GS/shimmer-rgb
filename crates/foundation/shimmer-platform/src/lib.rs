@@ -65,7 +65,9 @@ pub fn running(apps: &[&str]) -> io::Result<Option<String>> {
     #[cfg(feature = "sim")]
     {
         let on = sim::list("apps");
-        let first = apps.iter().find(|a| on.iter().any(|o| o.contains(*a)));
+        let first = apps
+            .iter()
+            .find(|a| on.iter().any(|o| o.to_lowercase().contains(*a)));
         return Ok(first.map(|a| a.trim_end_matches(".exe").to_string()));
     }
     use windows_sys::Win32::Foundation::{CloseHandle, INVALID_HANDLE_VALUE};

@@ -94,7 +94,11 @@ fn serve(w: &mut World) -> Outcome {
     // a run before this one leaves its orders and its window's port
     let _ = std::fs::write(w.dir.join("control"), "");
     let _ = std::fs::remove_file(w.dir.join("ui.port"));
-    let daemon = Rgbd::start(w)?;
+    // beside a lighting app on the conflict list the background program does not start: the
+    // window then runs alone and names the app
+    let daemon = Rgbd::start(w)
+        .inspect_err(|e| println!("no daemon {e}"))
+        .ok();
     // the window takes one client at a time: leave it to `ui`
     let mut window = app::start(w, "shimmer-ui.exe", true)?;
     until("the window", 20.0, || w.file("ui.port").parse::<u16>().ok())?;
@@ -132,7 +136,7 @@ fn serve(w: &mut World) -> Outcome {
                 ("stop", _) => {
                     let _ = window.kill();
                     let _ = window.wait();
-                    let quit = daemon.quit(w);
+                    let quit = daemon.map_or(Ok(()), |d| d.quit(w));
                     std::thread::sleep(std::time::Duration::from_millis(500));
                     show(w);
                     return quit;
