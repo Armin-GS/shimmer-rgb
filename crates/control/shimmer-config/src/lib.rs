@@ -1131,44 +1131,65 @@ impl Setup {
     /// step down and right of the last from the main canvas's centre so none hides another; returns whether
     /// one was placed.
     pub fn place_lit(&mut self) -> bool {
-        // each across the middle, at the first height where it, its frame and its name below are
-        // clear of every other lit component, so devices that come one by one do not land on
-        // each other; none clear: rows 40 mm apart below the canvas name, in turn
+        // each at the first height where it, its frame and its name below are clear of every other
+        // lit component, so devices that come one by one do not land on each other: across the
+        // middle first, then ever further to either side; none clear: rows 40 mm apart below the
+        // canvas name, in turn
         const ROW: f32 = 40.0;
         const NAME: f32 = 32.0;
+        // half the width of a name below a component
+        const TAG: f32 = 50.0;
         let mut step = 0;
         let [w, h] = self.canvas_size(0);
         let rows = ((h / ROW) as usize).saturating_sub(1).max(1);
         let lit = |h: &&mut HeaderSetup| h.number >= FIRST_NETWORK && h.lit();
-        // top and bottom of a component at `p`, with its name
-        let band = |c: &Component, p: &Place| {
-            let ys = c.points(p).map(|(_, y)| y * shimmer_canvas::MM_PER_PX);
-            let (lo, hi) = ys.fold((f32::MAX, f32::MIN), |(lo, hi), y| (lo.min(y), hi.max(y)));
-            (lo.min(p.y) - 12.0, hi.max(p.y) + NAME)
+        // left, right, top and bottom of a component at `p`, with its frame and name
+        let area = |c: &Component, p: &Place| {
+            let mm = (c.points(p))
+                .map(|(x, y)| (x * shimmer_canvas::MM_PER_PX, y * shimmer_canvas::MM_PER_PX));
+            let [x0, x1, y0, y1] = mm.fold([p.x, p.x, p.y, p.y], |[x0, x1, y0, y1], (x, y)| {
+                [x0.min(x), x1.max(x), y0.min(y), y1.max(y)]
+            });
+            [
+                (x0 - 12.0).min(p.x - TAG),
+                (x1 + 12.0).max(p.x + TAG),
+                y0 - 12.0,
+                y1 + NAME,
+            ]
         };
-        let mut taken: Vec<(f32, f32)> = (self.header.iter_mut().filter(lit))
+        let mut taken: Vec<[f32; 4]> = (self.header.iter_mut().filter(lit))
             .flat_map(|h| &h.component)
-            .filter_map(|c| c.place.as_ref().map(|p| band(c, p)))
+            .filter_map(|c| c.place.as_ref().map(|p| area(c, p)))
             .collect();
         for c in (self.header.iter_mut().filter(lit))
             .flat_map(|h| &mut h.component)
             .filter(|c| c.place.is_none() && !c.off_canvas)
         {
-            let at = |y: f32| Place {
-                x: w / 2.0,
+            let at = |(x, y): (f32, f32)| Place {
+                x,
                 y,
                 ..Place::CENTRE
             };
-            let clear = |y: &f32| {
-                let (lo, hi) = band(c, &at(*y));
-                lo >= ROW && hi <= h && taken.iter().all(|&(a, b)| hi <= a || lo >= b)
+            let clear = |xy: &(f32, f32)| {
+                let [x0, x1, y0, y1] = area(c, &at(*xy));
+                let inside = x0 >= 0.0 && x1 <= w && y0 >= ROW && y1 <= h;
+                inside
+                    && taken
+                        .iter()
+                        .all(|t| x1 <= t[0] || x0 >= t[1] || y1 <= t[2] || y0 >= t[3])
             };
-            let y = (0..(h / 5.0) as usize)
-                .map(|i| ROW * 1.5 + i as f32 * 5.0)
+            // the middle, then 10 mm to the left, to the right, 20 mm to the left and so on
+            let xs = (0..(w / 10.0) as usize).map(|i| {
+                let d = i.div_ceil(2) as f32 * 10.0;
+                w / 2.0 + if i % 2 == 1 { -d } else { d }
+            });
+            let ys = || (0..(h / 5.0) as usize).map(|i| ROW * 1.5 + i as f32 * 5.0);
+            let xy = xs
+                .flat_map(|x| ys().map(move |y| (x, y)))
                 .find(clear)
-                .unwrap_or((step % rows) as f32 * ROW + ROW * 1.5);
-            taken.push(band(c, &at(y)));
-            c.place = Some(at(y));
+                .unwrap_or((w / 2.0, (step % rows) as f32 * ROW + ROW * 1.5));
+            taken.push(area(c, &at(xy)));
+            c.place = Some(at(xy));
             step += 1;
         }
         step > 0
@@ -2417,6 +2438,24 @@ mod tests {
             assert!(
                 hi + 20.0 <= tall.0 || lo >= tall.1 + 20.0,
                 "{tall:?} overlaps {lo}..{hi}"
+            );
+        }
+        // with no room left across the middle, another lands to one side, clear of all three
+        let tall = s.header[0].component[1].clone();
+        s.header[0].component.push(tall);
+        s.header[0].component[2].place = None;
+        assert!(s.place_lit());
+        let side = &s.header[0].component[2];
+        let x = side.place.as_ref().unwrap().x;
+        assert_ne!(x, s.canvas_size(0)[0] / 2.0, "beside the middle");
+        for (i, k) in [(0, 0), (1, 0), (0, 1)] {
+            let other = &s.header[i].component[k];
+            let ox = other.place.as_ref().unwrap().x;
+            let (lo, hi) = band(&s, i, k);
+            let (slo, shi) = band(&s, 0, 2);
+            assert!(
+                (x - ox).abs() >= 100.0 || shi + 20.0 <= lo || slo >= hi + 20.0,
+                "({x}, {slo}..{shi}) overlaps ({ox}, {lo}..{hi})"
             );
         }
         let c = &mut s.header[1].component[0];
