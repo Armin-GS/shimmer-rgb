@@ -332,7 +332,7 @@ component KeptRow inherits HorizontalLayout {
     height: 32px;
     CheckBox {
         text: root.text;
-        checked: root.checked;
+        on: root.checked;
         enabled: root.enabled;
         horizontal-stretch: 1;
         toggled => { root.toggled(self.checked); }
@@ -351,13 +351,15 @@ component BalanceCard inherits Card {
     callback gamma(float);
     // a dragged slider keeps its own value: set them from the item when it changes
     function sync() {
-        red.value = root.item.red;
-        green.value = root.item.green;
-        blue.value = root.item.blue;
+        // no component: the neutral balance, not a colour turned all the way down
+        red.value = root.names.length > 0 ? root.item.red : 100;
+        green.value = root.names.length > 0 ? root.item.green : 100;
+        blue.value = root.names.length > 0 ? root.item.blue : 100;
         gamma.value = max(1, root.item.gamma);
     }
     init => { self.sync(); }
     changed item => { self.sync(); }
+    changed names => { self.sync(); }
     VerticalLayout {
         padding: 16px;
         spacing: 10px;
@@ -405,12 +407,7 @@ component BalanceCard inherits Card {
                 enabled: root.names.length > 0;
                 changed(v) => { root.gamma(round(v * 10) / 10); }
             }
-            Caption {
- text: gamma.value.to-fixed(1);
- min-width: 28px;
- 
- vertical-alignment: center;
- }
+            Caption { text: gamma.value.to-fixed(1); min-width: 28px; vertical-alignment: center; }
         }
         Caption { wrap: word-wrap; text: "Above 1, dim colours get dimmer and mixed colours look deeper. 1 sends colours as drawn."; }
     }
@@ -812,7 +809,7 @@ export component DevicesPage inherits Rectangle {
                                 alignment: start;
                                 CheckBox {
                                     text: "I understand";
-                                    checked: root.header.accepted;
+                                    on: root.header.accepted;
                                     toggled => { root.set-output-accepted(root.number, self.checked); }
                                 }
                             }
@@ -838,7 +835,7 @@ export component DevicesPage inherits Rectangle {
                             }
                             CheckBox {
                                 text: "On";
-                                checked: root.header.on;
+                                on: root.header.on;
                                 enabled: (root.header.risk == "" && root.header.source < 4) || root.header.accepted;
                                 toggled => { root.set-output-on(root.number, self.checked); }
                             }
@@ -926,7 +923,7 @@ export component DevicesPage inherits Rectangle {
                             SectionTitle { text: "Slash controller"; vertical-alignment: center; horizontal-stretch: 1; }
                             Switch {
                                 text: "Allow changes";
-                                checked: root.header.kept-open;
+                                on: root.header.kept-open;
                                 toggled => { root.set-output-kept(root.number, 4, self.checked ? 1 : 0); }
                             }
                         }
@@ -970,7 +967,7 @@ export component DevicesPage inherits Rectangle {
                             alignment: start;
                             CheckBox {
                                 text: "Write the lighting to the device's memory";
-                                checked: root.header.write;
+                                on: root.header.write;
                                 toggled => { root.set-output-write(root.number, self.checked); }
                             }
                         }
@@ -1015,7 +1012,7 @@ export component DevicesPage inherits Rectangle {
                             alignment: start;
                             CheckBox {
                                 text: "I take responsibility for turning this device on.";
-                                checked: root.header.accepted;
+                                on: root.header.accepted;
                                 toggled => { root.set-output-accepted(root.number, self.checked); }
                             }
                         }

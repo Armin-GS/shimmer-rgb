@@ -176,7 +176,7 @@ export component SchedulePage inherits Rectangle {
                 PageTitle { text: "Schedule"; vertical-alignment: center; }
                 on := CheckBox {
                     text: "On";
-                    checked: ScheduleState.on;
+                    on: ScheduleState.on;
                     toggled => { ScheduleState.set-on(self.checked); }
                 }
                 Rectangle { }

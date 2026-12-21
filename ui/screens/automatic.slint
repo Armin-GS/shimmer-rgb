@@ -124,7 +124,7 @@ component RuleRow inherits Rectangle {
         }
         CheckBox {
             text: "";
-            checked: root.rule.on;
+            on: root.rule.on;
             accessible-label: "Rule on";
             toggled => { AutomaticState.set-on(root.index, self.checked); }
         }
@@ -151,7 +151,7 @@ export component AutomaticPage inherits Rectangle {
                 PageTitle { text: "Automation"; vertical-alignment: center; }
                 CheckBox {
                     text: "On";
-                    checked: !AutomaticState.paused;
+                    on: !AutomaticState.paused;
                     toggled => { AutomaticState.set-paused(!self.checked); }
                 }
                 Rectangle { horizontal-stretch: 1; }

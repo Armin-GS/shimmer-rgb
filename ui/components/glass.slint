@@ -110,7 +110,11 @@ export component Button inherits Rectangle {
 export component CheckBox inherits Rectangle {
     in property <string> text;
     in property <bool> enabled: true;
-    in-out property <bool> checked;
+    // the state to show; it follows its binding also after a click here, which ends a binding on
+    // checked
+    in property <bool> on;
+    in-out property <bool> checked: root.on;
+    changed on => { root.checked = root.on; }
     out property <bool> has-focus: focus.has-focus;
     callback toggled;
     min-height: 32px;
@@ -194,7 +198,11 @@ export component CheckBox inherits Rectangle {
 export component Switch inherits Rectangle {
     in property <string> text;
     in property <bool> enabled: true;
-    in-out property <bool> checked;
+    // the state to show; it follows its binding also after a click here, which ends a binding on
+    // checked
+    in property <bool> on;
+    in-out property <bool> checked: root.on;
+    changed on => { root.checked = root.on; }
     callback toggled;
     min-height: 32px;
     // every control is one height: a row taller than it never stretches it

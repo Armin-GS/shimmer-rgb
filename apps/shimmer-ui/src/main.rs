@@ -1844,6 +1844,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             });
             if let Some(i) = row_of(&*headers, n).filter(|_| rebuild) {
                 headers.set_row_data(i, header_view(&mut s, n, &blinking.lock().unwrap()));
+                ui.set_device_counts(device_counts(&headers.iter().collect::<Vec<_>>()).into());
             }
         })
     };

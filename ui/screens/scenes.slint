@@ -427,7 +427,7 @@ component LayerRow inherits Rectangle {
         spacing: 6px;
         CheckBox {
             accessible-label: "Layer on";
-            checked: root.l.visible;
+            on: root.l.visible;
             toggled => { SceneState.set-layer(SceneState.selected, root.index, { kind: root.l.kind, target: root.l.target, blend: root.l.blend, opacity: root.l.opacity, visible: self.checked, follows: root.l.follows }); }
         }
         ItemTitle {
@@ -476,7 +476,7 @@ component PartRow inherits Rectangle {
         spacing: 8px;
         CheckBox {
             accessible-label: root.p.label + " on";
-            checked: root.p.on;
+            on: root.p.on;
             toggled => { SceneState.set-layer-param(SceneState.selected, root.layer, root.p.index, self.checked ? 1 : 0, root.p.colour); }
         }
         VerticalLayout { alignment: center; Rectangle { width: 10px; height: 10px; border-radius: 5px; background: root.p.colour; border-width: 1px; border-color: Theme.well-edge; } }
@@ -799,7 +799,7 @@ export component ScenesPage inherits Rectangle {
                             }
                             if root.shown.parts.length == 0 || root.shown.area: CheckBox {
                                 text: "Whole canvas";
-                                checked: !root.shown.area;
+                                on: !root.shown.area;
                                 toggled => { SceneState.set-area(SceneState.selected, SceneState.layer, !self.checked, 80, 50, 160, 100); }
                             }
                             if root.shown.area: BoxNumbers {

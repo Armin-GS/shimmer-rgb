@@ -231,7 +231,7 @@ export component EffectSettings inherits VerticalLayout {
         if p.kind == 3: CheckBox {
             horizontal-stretch: 1;
             text: p.label;
-            checked: p.value > 0.5;
+            on: p.value > 0.5;
             toggled => { root.changed(p.index, self.checked ? 1 : 0, p.colour); }
         }
         if p.kind == 4: EventDemo {

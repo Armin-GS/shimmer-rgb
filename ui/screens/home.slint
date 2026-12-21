@@ -138,7 +138,7 @@ component Quick inherits HorizontalLayout {
         Hint { text: root.detail; overflow: elide; }
     }
     Switch {
-        checked: root.checked;
+        on: root.checked;
         toggled => { root.toggled(self.checked); }
     }
 }

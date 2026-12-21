@@ -215,7 +215,7 @@ export component SettingsPage inherits Rectangle {
                         detail: "Starts the background program with administrator rights when you sign in, with the colours you set last. Windows asks once.";
                         login := CheckBox {
                             text: "On";
-                            checked: root.start-at-login;
+                            on: root.start-at-login;
                             // the box shows the daemon's answer, not the click
                             toggled => { root.set-start-at-login(self.checked); self.checked = root.start-at-login; }
                         }
@@ -232,7 +232,7 @@ export component SettingsPage inherits Rectangle {
                                 alignment: center;
                                 ram := CheckBox {
                                     text: "On";
-                                    checked: root.ram-lighting;
+                                    on: root.ram-lighting;
                                     // turning it on goes through the sheet, with the safety notes first
                                     toggled => {
                                         if self.checked { root.ram-sheet = true; } else { root.set-ram-lighting(false); }
@@ -277,7 +277,7 @@ export component SettingsPage inherits Rectangle {
                             CheckBox {
                                 text: "I understand the risk";
                                 enabled: root.ram-lighting;
-                                checked: root.ene-memory;
+                                on: root.ene-memory;
                                 toggled => { root.set-ene-memory(self.checked); self.checked = root.ene-memory; }
                             }
                         }
@@ -288,7 +288,7 @@ export component SettingsPage inherits Rectangle {
                         detail: "Every device goes dark when Windows turns the display off, and lights up again with it.";
                         display := CheckBox {
                             text: "On";
-                            checked: root.off-with-display;
+                            on: root.off-with-display;
                             toggled => { root.set-off-with-display(self.checked); self.checked = root.off-with-display; }
                         }
                     }
@@ -469,7 +469,7 @@ export component SettingsPage inherits Rectangle {
                         detail: "The memory figures turn orange when the background program grows by more than 1 MB an hour.";
                         CheckBox {
                             text: "On";
-                            checked: Performance.warn-growth;
+                            on: Performance.warn-growth;
                             toggled => { Performance.warn-growth = self.checked; Performance.save(); }
                         }
                     }
@@ -479,7 +479,7 @@ export component SettingsPage inherits Rectangle {
                         detail: "The background program's memory under the page list.";
                         CheckBox {
                             text: "On";
-                            checked: Performance.show-resources;
+                            on: Performance.show-resources;
                             toggled => { Performance.show-resources = self.checked; Performance.save(); }
                         }
                     }
@@ -586,7 +586,7 @@ export component SettingsPage inherits Rectangle {
                         detail: "Asks GitHub for the list of Shimmer RGB releases and nothing else: nothing about you, this PC or its devices is sent.";
                         CheckBox {
                             text: "On";
-                            checked: UpdateState.daily;
+                            on: UpdateState.daily;
                             toggled => { UpdateState.set-daily(self.checked); }
                         }
                     }
@@ -596,7 +596,7 @@ export component SettingsPage inherits Rectangle {
                         detail: "Betas bring new features sooner and may still change.";
                         CheckBox {
                             text: "On";
-                            checked: UpdateState.betas;
+                            on: UpdateState.betas;
                             toggled => { UpdateState.set-betas(self.checked); }
                         }
                     }
