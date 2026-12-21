@@ -519,6 +519,7 @@ fn handshake() -> Result<(File, impl Iterator<Item = io::Result<Event>>), String
 
 /// A UI with no daemon to talk to shows no devices and why.
 fn failed(on_event: &impl Fn(Event), problem: String) {
+    on_event(Event::Status("Not running".into())); // the status corner leaves "Starting"
     on_event(Event::Problem(problem));
 }
 
@@ -560,7 +561,8 @@ fn connect() -> Result<(File, File), String> {
                         .map_err(unreachable)?
                     {
                         return Err(format!(
-                            "{app} is running and would fight over the same lights. Close it, then reopen Shimmer RGB."
+                            "{} is running and would fight over the same lights. Close it, then reopen Shimmer RGB.",
+                            shimmer_platform::app_name(&app)
                         ));
                     }
                 }
