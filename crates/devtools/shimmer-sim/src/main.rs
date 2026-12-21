@@ -78,8 +78,8 @@ fn play(w: &mut World) -> Outcome {
 
 /// A simulated PC that keeps running with the window off screen, for driving by hand from
 /// another shell (`shimmer-sim ui <order>`). What the lights show is written to `lights.json`;
-/// lines added to `control` act: `list name:leds,...` (OpenRGB's devices), `hang up` (OpenRGB's
-/// clients), `stop`.
+/// lines added to `control` act: `list name:leds[:columns],...` (OpenRGB's devices, a grid with
+/// columns), `hang up` (OpenRGB's clients), `close` and `open` (its server), `stop`.
 fn serve(w: &mut World) -> Outcome {
     let (boards, files) = (devices::boards(), devices::from_protocols());
     let named = |n: &str| files.iter().find(|d| d.name.contains(n));
@@ -91,7 +91,7 @@ fn serve(w: &mut World) -> Outcome {
     }
     let wled = lights::Wled::start(30)?;
     let server = lights::OpenRgb::start(
-        &[("Simulated board", 8), ("Simulated mouse", 2)],
+        &[("Simulated board", 8, 0), ("Simulated mouse", 2, 0)],
         std::env::args().any(|a| a == "closed"),
     )?;
     println!("wled      {}", wled.address);
@@ -129,10 +129,18 @@ fn serve(w: &mut World) -> Outcome {
         for line in &lines[done.min(lines.len())..] {
             match line.split_once(' ').unwrap_or((line, "")) {
                 ("list", zones) => {
-                    let zones: Vec<(&str, u32)> = zones
+                    // name:LEDs, or name:LEDs:columns for a grid
+                    let zones: Vec<(&str, u32, u32)> = zones
                         .split(',')
-                        .filter_map(|z| z.split_once(':'))
-                        .map(|(n, l)| (n, l.parse().unwrap_or(0)))
+                        .filter_map(|z| {
+                            let mut p = z.split(':');
+                            let (name, leds) = (p.next()?, p.next()?.parse().ok()?);
+                            Some((
+                                name,
+                                leds,
+                                p.next().and_then(|c| c.parse().ok()).unwrap_or(0),
+                            ))
+                        })
                         .collect();
                     server.list(&zones);
                 }
@@ -434,7 +442,7 @@ fn parts(w: &mut World) -> Outcome {
         (w.sent(device.vid, device.pid).len() > before).then_some(())
     })?;
 
-    let server = lights::OpenRgb::start(&[("Simulated RAM", 8)], false)?;
+    let server = lights::OpenRgb::start(&[("Simulated RAM", 8, 0)], false)?;
     w.set("apps", json!(["openrgb.exe"]))?;
     let zone = link.wait("OpenRGB's zones", |e| match e {
         Event::OpenRgb(z) => z.first().map(|z| z.0.clone()),

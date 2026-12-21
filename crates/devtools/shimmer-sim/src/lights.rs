@@ -54,9 +54,9 @@ impl Wled {
     }
 }
 
-/// OpenRGB's SDK server with devices of one zone each: (name, LEDs).
+/// OpenRGB's SDK server with devices of one zone each: (name, LEDs, grid columns or 0).
 pub struct OpenRgb {
-    zones: Arc<Mutex<Vec<(String, u32)>>>,
+    zones: Arc<Mutex<Vec<(String, u32, u32)>>>,
     clients: Arc<Mutex<Vec<TcpStream>>>,
     /// The server is stopped: its port refuses connections (`close`, `open`).
     pub closed: Arc<AtomicBool>,
@@ -73,8 +73,9 @@ fn packet(id: u32, payload: &[u8]) -> Vec<u8> {
     b
 }
 
-/// A device's description, at protocol version 4.
-fn controller(name: &str, leds: u32) -> Vec<u8> {
+/// A device's description, at protocol version 4; with `columns`, its zone is a grid of them
+/// holding the LEDs row by row.
+fn controller(name: &str, leds: u32, columns: u32) -> Vec<u8> {
     let text = |b: &mut Vec<u8>, s: &str| {
         b.extend((s.len() as u16 + 1).to_le_bytes());
         b.extend(s.as_bytes());
@@ -89,13 +90,24 @@ fn controller(name: &str, leds: u32) -> Vec<u8> {
     text(&mut b, "Zone");
     b.extend([0; 12]); // type, fewest and most LEDs
     b.extend(leds.to_le_bytes());
-    b.extend([0; 4]); // no grid, no segments
+    if columns > 0 {
+        let rows = leds.div_ceil(columns);
+        b.extend(((8 + 4 * rows * columns) as u16).to_le_bytes());
+        b.extend(rows.to_le_bytes());
+        b.extend(columns.to_le_bytes());
+        for cell in 0..rows * columns {
+            b.extend(if cell < leds { cell } else { u32::MAX }.to_le_bytes());
+        }
+    } else {
+        b.extend([0; 2]); // no grid
+    }
+    b.extend([0; 2]); // no segments
     b
 }
 
 impl OpenRgb {
     /// Starts the server, stopped when `closed`; what it lists can change (`list`).
-    pub fn start(zones: &[(&str, u32)], closed: bool) -> Outcome<Self> {
+    pub fn start(zones: &[(&str, u32, u32)], closed: bool) -> Outcome<Self> {
         let me = Self {
             zones: Arc::new(Mutex::new(owned(zones))),
             clients: Arc::default(),
@@ -134,7 +146,7 @@ impl OpenRgb {
     }
 
     /// Changes the list and tells the clients, as OpenRGB does.
-    pub fn list(&self, zones: &[(&str, u32)]) {
+    pub fn list(&self, zones: &[(&str, u32, u32)]) {
         *self.zones.lock().unwrap() = owned(zones);
         for c in self.clients.lock().unwrap().iter_mut() {
             let _ = c.write_all(&packet(sdk::DEVICE_LIST_UPDATED, &[]));
@@ -149,13 +161,13 @@ impl OpenRgb {
     }
 }
 
-fn owned(zones: &[(&str, u32)]) -> Vec<(String, u32)> {
-    zones.iter().map(|z| (z.0.to_string(), z.1)).collect()
+fn owned(zones: &[(&str, u32, u32)]) -> Vec<(String, u32, u32)> {
+    zones.iter().map(|z| (z.0.to_string(), z.1, z.2)).collect()
 }
 
 fn answer(
     mut c: TcpStream,
-    zones: &Mutex<Vec<(String, u32)>>,
+    zones: &Mutex<Vec<(String, u32, u32)>>,
     sent: &Mutex<Vec<(u32, Vec<[u8; 3]>)>>,
 ) -> io::Result<()> {
     loop {
@@ -176,8 +188,8 @@ fn answer(
             }
             sdk::REQUEST_CONTROLLER_DATA => {
                 let zone = zones.lock().unwrap().get(device as usize).cloned();
-                let (name, leds) = zone.unwrap_or_default();
-                c.write_all(&packet(id, &controller(&name, leds)))?;
+                let (name, leds, columns) = zone.unwrap_or_default();
+                c.write_all(&packet(id, &controller(&name, leds, columns)))?;
             }
             sdk::UPDATE_ZONE_LEDS => {
                 let leds = p.get(10..).unwrap_or_default().chunks_exact(4);
