@@ -487,6 +487,15 @@ fn handle(
             change_prefs(prefs, outbox, |p| p.hotkeys = keys.clone());
             outbox.lock().unwrap().send(Event::Hotkeys(keys));
         }
+        // nothing to write for the simulator: Set up says whether it can be read
+        Command::SetUpGame(shimmer_api::Kind::FlightSim) => {
+            let event = match shimmer_inputs::flight::ready() {
+                Ok(_) => Event::Status("Flight Simulator found: start a flight".into()),
+                Err(e) => Event::Problem(format!("Flight Simulator cannot be read yet.\n{e}")),
+            };
+            outbox.lock().unwrap().send(event);
+            outbox.lock().unwrap().send(games_set_up());
+        }
         Command::SetUpGame(game) => {
             let mut token = shimmer_config::load::<Preferences>(prefs)
                 .unwrap_or_default()
@@ -1151,7 +1160,7 @@ fn watch_inputs(outbox: &Mutex<Outbox<&File>>, effects: &Path) {
     }
 }
 
-/// The games whose config file `SetUpGame` wrote.
+/// The games whose config file `SetUpGame` wrote, and Flight Simulator when it can be read.
 fn games_set_up() -> Event {
     let games = [
         shimmer_api::Kind::CounterStrike,
@@ -1163,6 +1172,11 @@ fn games_set_up() -> Event {
         games
             .into_iter()
             .filter(|&g| shimmer_inputs::game::installed(steam.as_deref(), g))
+            .chain(
+                shimmer_inputs::flight::ready()
+                    .is_ok()
+                    .then_some(shimmer_api::Kind::FlightSim),
+            )
             .collect(),
     )
 }

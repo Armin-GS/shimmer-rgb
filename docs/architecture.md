@@ -84,6 +84,7 @@ Every input runs only while an effect or binding uses it.
 | League of Legends | The game's own live data on `127.0.0.1:2999`, four times a second during a match |
 | Forza Motorsport, Forza Horizon | Data Out UDP packets to `127.0.0.1:29471`, set in the game |
 | Rocket League | The game's Stats API on `127.0.0.1:49123`; "Set up" turns it on in the game's config |
+| Microsoft Flight Simulator (2020, 2024) | SimConnect, the simulator's interface for other programs, every simulated frame. Its client library comes with the simulator's free SDK and is loaded from the SDK's folder while the effect runs; nothing of it ships with this app. "Set up" checks that the simulator and the SDK are installed |
 
 Game memory is never read and nothing is injected into a game. Ports are open only while an
 effect follows the game; a post without the token, too large or not JSON is ignored.

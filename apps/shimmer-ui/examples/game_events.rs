@@ -66,6 +66,7 @@ fn main() {
             Kind::League,
             Kind::Forza,
             Kind::RocketLeague,
+            Kind::FlightSim,
         ] {
             let e = kind.defaults();
             for (i, &(name, _)) in kind.events().iter().enumerate() {
@@ -93,6 +94,7 @@ fn main() {
         Kind::League,
         Kind::Forza,
         Kind::RocketLeague,
+        Kind::FlightSim,
     ] {
         if only.as_deref().is_some_and(|o| o != kind.name()) {
             continue;

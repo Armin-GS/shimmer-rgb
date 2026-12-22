@@ -1978,7 +1978,8 @@ mod tests {
                 at(Kind::Dota2),
                 at(Kind::League),
                 at(Kind::Forza),
-                at(Kind::RocketLeague)
+                at(Kind::RocketLeague),
+                at(Kind::FlightSim)
             ]
         );
         assert_eq!(super::shown_tiles("", 4, &[]), [at(Kind::Screen)]);
@@ -2571,12 +2572,13 @@ mod key_tests {
 }
 
 /// The games on the Inputs page, in its row order.
-pub const INPUT_GAMES: [Kind; 5] = [
+pub const INPUT_GAMES: [Kind; 6] = [
     Kind::CounterStrike,
     Kind::Dota2,
     Kind::League,
     Kind::Forza,
     Kind::RocketLeague,
+    Kind::FlightSim,
 ];
 
 /// Fills the Inputs page with what the inputs give now and which of them run (`source` bits).

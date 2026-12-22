@@ -48,7 +48,7 @@ fight each other over the same controller. Shimmer RGB keeps four promises inste
 | **One canvas** | Place, turn and stretch every device on a canvas, so an effect flows across the whole desk instead of playing on each device separately. |
 | **Known parts** | Pick a fan, pump head or strip from about 300 known models and it takes that part's LED layout. Fans and pumps can read each LED's slice of the circle for smoother rings. |
 | **26 effects** | Twelve react to something: sound, the screen, processor or graphics load, typing, or a game. Each comes back with the settings you last ran it with; a scene keeps its own. |
-| **Games** | Counter-Strike 2, Dota 2, League of Legends, Forza and Rocket League, from the data each game publishes for this purpose. Health, cooldowns, stuns, bombs and goals each get their own look, so a keyboard shows more than one colour wave. Game memory is never read. |
+| **Games** | Counter-Strike 2, Dota 2, League of Legends, Forza, Rocket League and Microsoft Flight Simulator, from the data each game publishes for this purpose. Health, cooldowns, stuns, bombs and goals each get their own look, so a keyboard shows more than one colour wave. Game memory is never read. |
 | **Scenes** | Stack effects as layers; a layer's opacity can follow the music or a load. |
 | **Schedule and rules** | A weekly schedule, plus rules that switch the lighting when an app is in front, when you step away or when the PC is locked. |
 | **Your own effects** | Write effects in Rust (or anything that compiles to WebAssembly). They run in a sandbox with a memory cap and are reloaded as you rebuild them. |

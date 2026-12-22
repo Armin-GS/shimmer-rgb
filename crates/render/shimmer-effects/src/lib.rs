@@ -68,6 +68,8 @@ pub enum Kind {
     Forza,
     /// Your team's colour, goals, overtime and the result from Rocket League's Stats API.
     RocketLeague,
+    /// Lights, gear, throttle and warnings from Microsoft Flight Simulator (SimConnect).
+    FlightSim,
     /// A ring from a spot of its own for every key pressed.
     Typing,
     /// One of the effects the user added (`load_user_effects`), picked by its first setting.
@@ -75,7 +77,7 @@ pub enum Kind {
 }
 
 impl Kind {
-    pub const ALL: [Kind; 27] = [
+    pub const ALL: [Kind; 28] = [
         Kind::RainbowWave,
         Kind::Fire,
         Kind::Gradient,
@@ -101,6 +103,7 @@ impl Kind {
         Kind::League,
         Kind::Forza,
         Kind::RocketLeague,
+        Kind::FlightSim,
         Kind::Typing,
         Kind::User,
     ];
@@ -133,6 +136,7 @@ impl Kind {
             Kind::League => "League of Legends",
             Kind::Forza => "Forza",
             Kind::RocketLeague => "Rocket League",
+            Kind::FlightSim => "Flight Simulator",
             Kind::Typing => "Typing",
             Kind::User => "Your effects",
         }
@@ -167,7 +171,12 @@ impl Kind {
             k if k.sees() => 2,
             k if matches!(
                 k,
-                Kind::CounterStrike | Kind::Dota2 | Kind::League | Kind::Forza | Kind::RocketLeague
+                Kind::CounterStrike
+                    | Kind::Dota2
+                    | Kind::League
+                    | Kind::Forza
+                    | Kind::RocketLeague
+                    | Kind::FlightSim
             ) =>
             {
                 3
@@ -471,6 +480,24 @@ impl Kind {
                     ]
                 }
             }
+            Kind::FlightSim => {
+                const {
+                    &[
+                        part("Throttle", 0, [0, 170, 320, 30]),
+                        Colour("Idle"),
+                        Colour2("Full throttle"),
+                        part("Landing gear", 1, [120, 130, 80, 30]),
+                        part("Navigation lights", 2, WHOLE),
+                        part("Beacon", 3, WHOLE),
+                        part("Strobes", 4, WHOLE),
+                        part("Landing lights", 5, WHOLE),
+                        tint("Landing light colour", 0, [255, 236, 200]),
+                        part("Autopilot", 6, [0, 0, 320, 20]),
+                        tint("Autopilot colour", 1, [40, 200, 255]),
+                        part("Stall and overspeed", 7, WHOLE),
+                    ]
+                }
+            }
             Kind::Forza => {
                 const {
                     &[
@@ -599,6 +626,13 @@ impl Kind {
                 ("Boost (spectating)", 4.0),
                 ("Supersonic (spectating)", 3.0),
             ],
+            Kind::FlightSim => &[
+                ("Lights on", 4.0),
+                ("Gear down", 4.0),
+                ("Take-off", 4.0),
+                ("Stall warning", 3.0),
+                ("Overspeed", 3.0),
+            ],
             Kind::Forza => &[
                 ("Rev to the redline", 4.0),
                 ("Gear change", 2.0),
@@ -617,6 +651,7 @@ impl Kind {
             Kind::CounterStrike => &[3, 0, 4, 5, 2, 7, 6, 1],
             Kind::League => &[0, 1, 2],
             Kind::Forza => &[4, 0, 1, 3, 2],
+            Kind::FlightSim => &[2, 5, 0, 1, 6, 3, 4, 7],
             Kind::RocketLeague => &[0, 8, 1, 6, 3, 5, 7, 2, 4],
             _ => &[],
         }
@@ -640,6 +675,7 @@ impl Kind {
             Kind::ProcessorLoad | Kind::GraphicsLoad => ([255, 60, 40], [40, 220, 120]),
             Kind::GraphicsTemperature => ([255, 60, 40], [40, 140, 255]),
             Kind::Forza => ([40, 220, 120], [255, 30, 30]),
+            Kind::FlightSim => ([40, 200, 120], [255, 140, 0]),
             Kind::RocketLeague => ([0, 90, 255], [255, 110, 0]),
             Kind::CounterStrike | Kind::Dota2 | Kind::League => ([40, 220, 120], [255, 40, 40]),
             _ => ([255; 3], [0; 3]),
@@ -1038,6 +1074,7 @@ impl Effect {
             Kind::Dota2 => games::dota(self, t as f32, c),
             Kind::League => games::league(self, t as f32, c),
             Kind::Forza => games::forza(self, t as f32, c),
+            Kind::FlightSim => games::flight_sim(self, t as f32, c),
             Kind::RocketLeague => games::rocket_league(self, t as f32, c),
             // the bands from bass to treble (or bass in the middle, treble at both edges), a
             // smooth line through their tops; one height a column, worked out once
@@ -1486,7 +1523,7 @@ pub struct Inputs {
     pub graphics_load: f32,
     pub graphics_temperature: f32,
     /// Each game's slot of `GAME`, as f32 bits (`VALUES` each).
-    pub games: [Vec<u32>; 5],
+    pub games: [Vec<u32>; 6],
     /// How long ago each of the last key presses was, in milliseconds, and where the key sits
     /// (packed as in `KEY_AT`).
     pub keys_ago: Vec<(u64, u32)>,
@@ -1775,7 +1812,8 @@ pub struct Game {
     pub items_held: u8,
     pub teleport_cooldown: f32,
     /// Dota 2: seconds until each ability (0 to 5) and item slot (6 to 11) is ready again, and
-    /// the hero's other states (`Game::SILENCED` and on, as bits).
+    /// the hero's other states (`Game::SILENCED` and on, as bits); Flight Simulator: the
+    /// aircraft's lights and warnings (`Game::NAV` and on).
     pub cooldowns: [f32; 12],
     pub status: u8,
     /// Counter-Strike 2: armour (0 to 1), and when the bomb was planted, defused and exploded
@@ -1786,7 +1824,8 @@ pub struct Game {
     pub exploded_at: f32,
     /// Forza: brake and throttle (0 to 1), the gear (0 for reverse), when the gear last
     /// changed, how far the tyres slide past their grip (0 to 1) and the speed in metres a
-    /// second.
+    /// second. Flight Simulator uses the throttle, the gear for how far it is down (0 to 1) and
+    /// the speed for the airspeed in knots.
     pub brake: f32,
     pub throttle: f32,
     pub gear: f32,
@@ -1849,6 +1888,17 @@ impl Game {
     pub const EPIC_SAVE: f32 = 3.0;
     pub const ASSIST: f32 = 4.0;
     pub const DEMOLITION: f32 = 5.0;
+    /// Flight Simulator (`Game::status` bits): the navigation lights, beacon, strobes and
+    /// landing lights switched on, the stall and overspeed warnings sounding, the aircraft on
+    /// the ground, the autopilot on.
+    pub const NAV: u8 = 1;
+    pub const BEACON: u8 = 2;
+    pub const STROBE: u8 = 4;
+    pub const LANDING: u8 = 8;
+    pub const STALL: u8 = 16;
+    pub const OVERSPEED: u8 = 32;
+    pub const ON_GROUND: u8 = 64;
+    pub const AUTOPILOT: u8 = 128;
 }
 
 /// Values in a `Game`: the first `SHARES` are shares and flags, kept to 0 to 1.
@@ -1859,7 +1909,7 @@ const SHARES: usize = 9;
 
 /// The last `Game` of each game as f32 bits (the flags as 0 or 1): written by the game inputs,
 /// read by frames. One slot per game, so a scene can layer two game effects.
-static GAME: [[AtomicU32; VALUES]; 5] = [const { [const { AtomicU32::new(0) }; VALUES] }; 5];
+static GAME: [[AtomicU32; VALUES]; 6] = [const { [const { AtomicU32::new(0) }; VALUES] }; 6];
 
 fn slot_index(game: Kind) -> usize {
     match game {
@@ -1867,6 +1917,7 @@ fn slot_index(game: Kind) -> usize {
         Kind::League => 2,
         Kind::Forza => 3,
         Kind::RocketLeague => 4,
+        Kind::FlightSim => 5,
         _ => 0,
     }
 }
@@ -1908,8 +1959,8 @@ const FADES: usize = 7;
 
 /// Per game and glide: the value it glides to, the value it started from and the `clock`
 /// second it started, as f32 bits. Written by whichever frame first sees a new value.
-static GLIDING: [[[AtomicU32; 3]; GLIDES.len()]; 5] =
-    [const { [const { [const { AtomicU32::new(0) }; 3] }; GLIDES.len()] }; 5];
+static GLIDING: [[[AtomicU32; 3]; GLIDES.len()]; 6] =
+    [const { [const { [const { AtomicU32::new(0) }; 3] }; GLIDES.len()] }; 6];
 
 /// Where glide `i` of `game` is now, on its way to `to`.
 fn glide(game: Kind, i: usize, to: f32) -> f32 {
@@ -2083,7 +2134,13 @@ fn sample(game: Kind) -> Game {
         level: 6.0,
         revs: if game == Kind::Forza { 0.6 } else { 0.0 },
         speed: 30.0,
-        gear: 3.0,
+        // the flight's gear down with the navigation lights and beacon on
+        gear: if game == Kind::FlightSim { 1.0 } else { 3.0 },
+        status: if game == Kind::FlightSim {
+            Game::NAV | Game::BEACON
+        } else {
+            0
+        },
         throttle: 0.7,
         score: 2.0,
         score_other: 1.0,
@@ -2295,6 +2352,14 @@ fn demo_state(game: Kind) -> Option<Game> {
         (_, "Burning") => g.burning = 1.0,
         (_, "Death") => g.health = 0.0,
         (_, "Rev to the redline") => (g.revs, g.speed, g.throttle) = (p, 20.0 + 40.0 * p, 1.0),
+        (_, "Lights on") => {
+            g.status = Game::NAV | Game::BEACON | Game::STROBE | Game::LANDING;
+        }
+        // the gear travels for most of it, then shows down
+        (_, "Gear down") => g.gear = (p * 1.4).min(1.0),
+        (_, "Take-off") => (g.throttle, g.speed) = ((p * 3.0).min(1.0), 140.0 * p),
+        (_, "Stall warning") => g.status = Game::STALL,
+        (_, "Overspeed") => g.status = Game::OVERSPEED,
         _ => {}
     }
     Some(g)
@@ -2630,6 +2695,7 @@ mod tests {
                 Kind::League,
                 Kind::Forza,
                 Kind::RocketLeague,
+                Kind::FlightSim,
             ] {
                 set_game(g, Game::default());
             }
@@ -2655,6 +2721,7 @@ mod tests {
                 Kind::League,
                 Kind::Forza,
                 Kind::RocketLeague,
+                Kind::FlightSim,
             ] {
                 let state = Game {
                     live: true,
@@ -2675,6 +2742,12 @@ mod tests {
                     ability_slots: 4.0,
                     ultimate_slot: 4.0,
                     items_held: 0b111,
+                    // the flight's beacon turns
+                    status: if g == Kind::FlightSim {
+                        Game::BEACON
+                    } else {
+                        0
+                    },
                     ..Game::default()
                 };
                 set_game(g, state);

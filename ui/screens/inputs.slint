@@ -17,10 +17,11 @@ export global InputsState {
     // 0 to 1
     in property <float> load;
     in property <float> graphics-load;
-    // per game row (Counter-Strike 2, Dota 2, League of Legends, Forza, Rocket League): its data
-    // arrives now, and it is set up (Counter-Strike 2, Dota 2 and Rocket League)
-    in property <[bool]> receiving: [false, false, false, false, false];
-    in property <[bool]> set-up: [false, false, false, false, false];
+    // per game row (Counter-Strike 2, Dota 2, League of Legends, Forza, Rocket League, Flight
+    // Simulator): its data arrives now, and it is set up (Counter-Strike 2, Dota 2 and Rocket
+    // League), or can be read (Flight Simulator)
+    in property <[bool]> receiving: [false, false, false, false, false, false];
+    in property <[bool]> set-up: [false, false, false, false, false, false];
     // the outputs and displays to choose from, the default or main one first, and the choices
     in property <[string]> outputs: ["Default output"];
     in property <int> output;
@@ -62,9 +63,10 @@ component Tile inherits Card {
     in property <string> title;
     in property <string> used;
     in property <bool> on;
-    height: 340px;
+    // tiles of a row share the tallest one's height
+    min-height: max(340px, inner.min-height);
     min-width: 420px;
-    VerticalLayout {
+    inner := VerticalLayout {
         padding: 16px;
         padding-left: 18px;
         padding-right: 18px;
@@ -257,11 +259,13 @@ export component InputsPage inherits Rectangle {
                         { name: "League of Legends", setup: 0, ready: "", needs: "Nothing to set up." },
                         { name: "Forza", setup: 0, ready: "", needs: "Turn on Data Out in the game: IP 127.0.0.1, port 29471." },
                         { name: "Rocket League", setup: 1, ready: "Set up. Restart the game if it runs.", needs: "Set up turns its Stats API on (Steam and Epic Games)." },
+                        { name: "Flight Simulator", setup: 3, ready: "Found. Start a flight.", needs: "Needs the simulator's free SDK: in the simulator, Developer Mode, Help, SDK Installer." },
                     ]: GameRow {
                         name: g.name;
                         receiving: InputsState.receiving[i];
-                        setup: g.setup == 0 ? 0 : InputsState.set-up[i] ? 2 : 1;
-                        detail: InputsState.receiving[i] ? "Receiving the match." : g.setup == 1 && InputsState.set-up[i] ? g.ready : g.needs;
+                        // a check (3) has nothing to set up again or remove once it passes
+                        setup: g.setup == 0 ? 0 : !InputsState.set-up[i] ? 1 : g.setup == 3 ? 0 : 2;
+                        detail: InputsState.receiving[i] ? "Receiving the match." : g.setup > 0 && InputsState.set-up[i] ? g.ready : g.needs;
                         set-up => { InputsState.set-up-game(i); }
                         remove => { InputsState.remove-game(i); }
                     }

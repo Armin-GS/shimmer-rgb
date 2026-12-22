@@ -803,6 +803,52 @@ pub(crate) fn forza(e: &Effect, t: f32, c: &mut Canvas) {
     })
 }
 
+// ─── Flight Simulator ───────────────────────────────────────────────
+
+/// Flight Simulator's parts, lowest first: the navigation lights (red on the left, green on
+/// the right), the landing lights, the throttle (segments from the idle colour to the full
+/// one), the gear (red while it moves, green once down), the autopilot, the beacon, the
+/// strobes and the stall (red) and overspeed (amber) warnings. Each shows while it is switched
+/// on or sounding in the aircraft. Dim out of a flight.
+pub(crate) fn flight_sim(e: &Effect, t: f32, c: &mut Canvas) {
+    let g = game(Kind::FlightSim);
+    if !g.live {
+        return idle(e, e.colour, c);
+    }
+    let on = |bit: u8| g.status & bit != 0;
+    // the beacon flashes once a second; the strobes twice every 1.2 s
+    let beacon = soft(t.fract() - 0.1, 0.1);
+    let strobe = t % 1.2;
+    let strobe = strobe < 0.05 || (0.15..0.2).contains(&strobe);
+    let warn = (t * 6.0).fract() < 0.5;
+    draw_parts(e, c, [0; 3], |bit, u, v| match bit {
+        2 if on(Game::NAV) && u < 0.5 => Some(([255, 20, 20], (1.0 - u / 0.35).clamp(0.0, 1.0))),
+        2 if on(Game::NAV) => Some(([20, 255, 60], ((u - 0.65) / 0.35).clamp(0.0, 1.0))),
+        5 if on(Game::LANDING) => {
+            let d = ((u - 0.5).powi(2) + (v - 0.5).powi(2)).sqrt();
+            Some((e.tint(0), (1.0 - d * 1.6).clamp(0.0, 1.0)))
+        }
+        0 => {
+            const STEPS: f32 = 10.0;
+            segment(u, STEPS as usize).map(|i| {
+                let lit = (g.throttle * STEPS - i as f32).clamp(0.0, 1.0);
+                let colour = blend(e.colour, e.colour2, (i as f32 + 0.5) / STEPS);
+                (mix(scale(colour, 0.06), colour, lit), 1.0)
+            })
+        }
+        1 if g.gear > 0.01 => segment(u, 3).map(|_| match g.gear >= 0.99 {
+            true => ([40, 220, 80], 1.0),
+            false => ([255, 40, 30], 1.0),
+        }),
+        6 if on(Game::AUTOPILOT) => Some((e.tint(1), 0.6 + 0.4 * (t * 1.5).sin())),
+        3 if on(Game::BEACON) && beacon > 0.0 => Some(([255, 30, 20], 0.8 * beacon)),
+        4 if on(Game::STROBE) && strobe => Some(([255; 3], (2.0 * u - 1.0).powi(2))),
+        7 if warn && on(Game::STALL) => Some(([255, 0, 0], 1.0)),
+        7 if warn && on(Game::OVERSPEED) => Some(([255, 140, 0], 1.0)),
+        _ => None,
+    })
+}
+
 // ─── Rocket League ──────────────────────────────────────────────────
 
 /// When the match clock last changed, and to what, as f32 bits: the last seconds tick on it.

@@ -231,6 +231,10 @@ fn listen(layers: &[shimmer_scenes::Layer]) {
     if user_games || shown().any(|k| k == shimmer_api::Kind::Forza) {
         shimmer_inputs::forza::want();
     }
+    // not in the user effects' input block: only for its own effect
+    if shown().any(|k| k == shimmer_api::Kind::FlightSim) {
+        shimmer_inputs::flight::want();
+    }
     if user_games || shown().any(|k| k == shimmer_api::Kind::RocketLeague) {
         shimmer_inputs::rocket::want();
     }

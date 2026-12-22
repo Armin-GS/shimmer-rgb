@@ -344,22 +344,28 @@ pub fn config(token: &str, parts: &[&str]) -> String {
 /// Name of the config file in the game's folder.
 pub const CONFIG_FILE: &str = "gamestate_integration_shimmerrgb.cfg";
 
-/// The game's `cfg` folder in one of Steam's library folders (as listed in
-/// `steamapps/libraryfolders.vdf` under Steam's own folder), if the game is installed.
+/// The game's `cfg` folder in one of Steam's library folders, if the game is installed.
 pub(crate) fn find_cfg(steam: &Path, cfg: &str) -> Option<PathBuf> {
-    let list = std::fs::read_to_string(steam.join("steamapps").join("libraryfolders.vdf"))
-        .unwrap_or_default();
-    let libraries = list.lines().filter_map(|l| {
-        let mut parts = l.split('"').skip(1).step_by(2);
-        if parts.next()? != "path" {
-            return None;
-        }
-        Some(PathBuf::from(parts.next()?.replace("\\\\", "\\")))
-    });
-    std::iter::once(steam.to_path_buf())
-        .chain(libraries)
+    libraries(steam)
         .map(|lib| lib.join(cfg))
         .find(|cfg| cfg.is_dir())
+}
+
+/// Steam's library folders: its own, then those listed in `steamapps/libraryfolders.vdf` there.
+pub(crate) fn libraries(steam: &Path) -> impl Iterator<Item = PathBuf> {
+    let list = std::fs::read_to_string(steam.join("steamapps").join("libraryfolders.vdf"))
+        .unwrap_or_default();
+    let libraries: Vec<PathBuf> = list
+        .lines()
+        .filter_map(|l| {
+            let mut parts = l.split('"').skip(1).step_by(2);
+            if parts.next()? != "path" {
+                return None;
+            }
+            Some(PathBuf::from(parts.next()?.replace("\\\\", "\\")))
+        })
+        .collect();
+    std::iter::once(steam.to_path_buf()).chain(libraries)
 }
 
 /// Writes the config file with `token` into `game`'s folder under Steam's folder (`None` without

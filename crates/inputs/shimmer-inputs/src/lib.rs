@@ -1,6 +1,6 @@
 //! Input sources that effects react to: `audio` listens to what Windows plays, `game` receives
 //! the state Counter-Strike 2 and Dota 2 post, `league` reads League of Legends' live data,
-//! `forza` receives Forza's Data Out, `keys` when a key goes down (never which), `screen` looks
+//! `forza` receives Forza's Data Out, `flight` reads Microsoft Flight Simulator over SimConnect, `keys` when a key goes down (never which), `screen` looks
 //! at the main display, `rocket` reads Rocket League's Stats API, `processor` and `graphics`
 //! measure how busy the processor and the graphics card are (and how warm the card is). Each runs only while frames keep
 //! asking for it (`want`); all but `processor` on a thread of their own.
@@ -9,6 +9,7 @@
 #![cfg_attr(feature = "sim", allow(unused, unreachable_code))]
 
 pub mod audio;
+pub mod flight;
 pub mod forza;
 pub mod game;
 pub mod graphics;
@@ -57,6 +58,7 @@ pub fn receiving() -> Vec<shimmer_effects::Kind> {
         Kind::League,
         Kind::Forza,
         Kind::RocketLeague,
+        Kind::FlightSim,
     ]
     .into_iter()
     .filter(|&k| shimmer_effects::game(k).live)

@@ -528,7 +528,7 @@ export component ScenesPage inherits Rectangle {
     property <bool> has-part: root.has-layer && SceneState.part >= 0 && SceneState.part < root.shown.parts.length;
     property <PartView> part: root.has-part ? root.shown.parts[SceneState.part] : { bit: 0 };
     // the effects in tile order, for a layer's effect
-    property <[string]> effects: ["Rainbow wave", "Fire", "Gradient", "Ripple", "Solid colour", "Breathing", "Twinkle", "Spiral", "Colour cycle", "Comet", "Plasma", "Aurora", "Rain", "Lava", "Audio pulse", "Audio spectrum", "Screen", "Processor load", "Graphics load", "Graphics temperature", "Counter-Strike 2", "Dota 2", "League of Legends", "Forza", "Rocket League", "Typing", "Your effects"];
+    property <[string]> effects: ["Rainbow wave", "Fire", "Gradient", "Ripple", "Solid colour", "Breathing", "Twinkle", "Spiral", "Colour cycle", "Comet", "Plasma", "Aurora", "Rain", "Lava", "Audio pulse", "Audio spectrum", "Screen", "Processor load", "Graphics load", "Graphics temperature", "Counter-Strike 2", "Dota 2", "League of Legends", "Forza", "Rocket League", "Flight Simulator", "Typing", "Your effects"];
     // the scene name is being typed
     property <bool> renaming;
     property <int> chosen-scene: SceneState.selected;
