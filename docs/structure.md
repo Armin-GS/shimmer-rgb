@@ -34,11 +34,12 @@ anything. The window talks to the daemon only through `interface/shimmer-api`.
 | 2 | `render` | `shimmer-canvas` | Canvas, device transforms, LED sampling tables, layers and blending |
 | 2 | `render` | `shimmer-effects` | Built-in effects (`lib.rs`), game effects (`games.rs`), user effects (`user.rs`) |
 | 2 | `render` | `shimmer-effect-host` | WebAssembly sandbox: Wasmtime pool, memory and fuel caps, recycling |
-| 3 | `inputs` | `shimmer-inputs` | Sound, screen, processor and graphics load, key presses, and the games: Counter-Strike 2 and Dota 2 (`game.rs`), League of Legends, Forza, Rocket League |
+| 3 | `inputs` | `shimmer-inputs` | Sound, screen, processor and graphics load, key presses, and the games: Counter-Strike 2 and Dota 2 (`game.rs`), League of Legends, Forza, Rocket League, Microsoft Flight Simulator (`flight.rs`) |
 | 4 | `control` | `shimmer-config` | Settings, layouts, setup and schedule storage |
 | 4 | `control` | `shimmer-scenes` | Scenes as layer stacks, blended per LED |
 | 5 | `interface` | `shimmer-api` | Commands, events, the JSON-lines pipe codec, the daemon client |
 | | `devtools` | `shimmer-sim` | Runs the app on a simulated PC and checks what comes out (`simulation.md`); other crates carry its hooks in `sim.rs` behind the feature `sim` |
+| | `devtools` | `shimmer-simconnect` | A stand-in `SimConnect.dll` for the simulation: a simulated flight from the world file |
 | | `apps` | `rgbd` | Daemon and tray: one worker per device controller, one for network devices, OpenRGB zones and Dynamic Lighting arrays; pipes; sleep and shutdown handling |
 | | `apps` | `shimmer-ui` | The window: thin glue between `shimmer-api` and `ui/` |
 | | `apps` | `shimmerctl` | Command-line control over the control pipe |

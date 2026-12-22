@@ -11,7 +11,7 @@ if ($local) { . (Join-Path $PSScriptRoot "env.ps1") }
 Push-Location $root
 try {
     $offline = if ($local) { "--offline" } else { $null }
-    cargo build --quiet $offline --target-dir target/sim --features sim -p rgbd -p shimmer-ui -p shimmerctl -p shimmer-sim
+    cargo build --quiet $offline --target-dir target/sim --features sim -p rgbd -p shimmer-ui -p shimmerctl -p shimmer-sim -p shimmer-simconnect
     if ($LASTEXITCODE -ne 0) { throw "The build failed." }
     & (Join-Path $root "target\sim\debug\shimmer-sim.exe") $Check
     exit $LASTEXITCODE
