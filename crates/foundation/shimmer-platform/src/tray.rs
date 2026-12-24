@@ -16,7 +16,8 @@ use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
     MOD_NOREPEAT, RegisterHotKey, UnregisterHotKey,
 };
 use windows_sys::Win32::UI::Shell::{
-    NIF_ICON, NIF_MESSAGE, NIF_TIP, NIM_ADD, NIM_DELETE, NOTIFYICONDATAW, Shell_NotifyIconW,
+    NIF_ICON, NIF_MESSAGE, NIF_TIP, NIM_ADD, NIM_DELETE, NIM_MODIFY, NOTIFYICONDATAW,
+    Shell_NotifyIconW,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
@@ -44,7 +45,9 @@ pub enum TrayAction {
 }
 
 const CALLBACK: u32 = WM_APP; // mouse events on the icon
-const READD: u32 = WM_APP + 1; // Explorer restarted
+const READD: u32 = WM_APP + 1; // the icon is to be added (again)
+const RETRY: usize = 1; // the timer that asks for `READD`
+const RETRY_MS: u32 = 1000;
 const QUIT_ASKED: u32 = WM_APP + 2; // `Tray::quitter` was called
 const HOTKEYS: u32 = WM_APP + 3; // `Tray::hotkeys` was called
 const OPEN: usize = 1;
@@ -93,7 +96,8 @@ fn wide(s: &str) -> Vec<u16> {
 }
 
 impl Tray {
-    /// Adds the icon with tooltip `tip` and menu items `open` and `quit`.
+    /// Adds the icon with tooltip `tip` and menu items `open` and `quit`. While the taskbar takes
+    /// no icon (it starts beside this program at sign-in), `run` tries again every second.
     pub fn new(tip: &str, open: &str, quit: &str) -> io::Result<Self> {
         if LABELS.set([wide(open), wide(quit)]).is_err() {
             return Err(io::Error::other(
@@ -171,10 +175,50 @@ impl Tray {
                 *d = s;
             }
             let tray = Self { hwnd, data };
-            if cfg!(not(feature = "sim")) && Shell_NotifyIconW(NIM_ADD, &tray.data) == 0 {
-                return Err(io::Error::other("could not add the tray icon"));
-            }
+            // Windows keeps a broadcast of the taskbar's from an elevated program unless it asks
+            ChangeWindowMessageFilterEx(
+                hwnd,
+                TASKBAR_CREATED.load(Relaxed),
+                MSGFLT_ALLOW,
+                null_mut(),
+            );
+            tray.add();
             Ok(tray)
+        }
+    }
+
+    /// Puts the icon in the taskbar, or sets the timer that asks again.
+    fn add(&self) {
+        #[cfg(feature = "sim")]
+        let added = crate::sim::world()["taskbar"].as_bool() != Some(false);
+        // an icon already there cannot be added, only changed
+        // SAFETY: the data names this Tray's window
+        #[cfg(not(feature = "sim"))]
+        let added = unsafe {
+            Shell_NotifyIconW(NIM_ADD, &self.data) != 0
+                || Shell_NotifyIconW(NIM_MODIFY, &self.data) != 0
+        };
+        #[cfg(feature = "sim")]
+        crate::sim::record("tray.log", if added { "added" } else { "refused" });
+        // SAFETY: this Tray's window; stopping a timer that is not set fails harmlessly
+        unsafe {
+            if added {
+                KillTimer(self.hwnd, RETRY);
+            } else {
+                SetTimer(self.hwnd, RETRY, RETRY_MS, None);
+            }
+        }
+    }
+
+    /// Handles one message of the loop.
+    fn handle(&self, msg: &MSG) {
+        if msg.message == READD {
+            return self.add();
+        }
+        // SAFETY: a message this thread's queue gave
+        unsafe {
+            TranslateMessage(msg);
+            DispatchMessageW(msg);
         }
     }
 
@@ -209,17 +253,12 @@ impl Tray {
         HANDLER.with(|h| *h.borrow_mut() = Some(Box::new(on_action)));
         MENU.with(|m| *m.borrow_mut() = Some(Box::new(menu)));
         #[cfg(feature = "sim")]
-        return simulate();
+        return self.simulate();
         // SAFETY: standard message loop on the thread that created the window
         unsafe {
             let mut msg: MSG = zeroed();
             while GetMessageW(&mut msg, null_mut(), 0, 0) > 0 {
-                if msg.message == READD {
-                    Shell_NotifyIconW(NIM_ADD, &self.data);
-                } else {
-                    TranslateMessage(&msg);
-                    DispatchMessageW(&msg);
-                }
+                self.handle(&msg);
             }
         }
         HANDLER.with(|h| h.borrow_mut().take());
@@ -239,40 +278,42 @@ impl Drop for Tray {
 
 /// The message loop of a simulation: what the world's events say happens to the tray and the PC.
 #[cfg(feature = "sim")]
-fn simulate() {
-    let mut events = crate::sim::Events::default();
-    loop {
-        // SAFETY: standard message handling on the thread that created the window
-        unsafe {
-            let mut msg: MSG = zeroed();
-            while PeekMessageW(&mut msg, null_mut(), 0, 0, PM_REMOVE) != 0 {
-                if msg.message == WM_QUIT {
-                    HANDLER.with(|h| h.borrow_mut().take());
-                    return;
+impl Tray {
+    fn simulate(&self) {
+        let mut events = crate::sim::Events::default();
+        loop {
+            // SAFETY: standard message handling on the thread that created the window
+            unsafe {
+                let mut msg: MSG = zeroed();
+                while PeekMessageW(&mut msg, null_mut(), 0, 0, PM_REMOVE) != 0 {
+                    if msg.message == WM_QUIT {
+                        HANDLER.with(|h| h.borrow_mut().take());
+                        return;
+                    }
+                    self.handle(&msg);
                 }
-                DispatchMessageW(&msg);
             }
-        }
-        for e in events.take() {
-            let (word, n) = e.split_once(' ').unwrap_or((&e, ""));
-            let n = n.parse().unwrap_or(0);
-            match word {
-                "open" => act(TrayAction::Open),
-                "quit" => act(TrayAction::Quit),
-                "shutdown" => act(TrayAction::EndSession),
-                "sleep" => act(TrayAction::Sleep),
-                "wake" => act(TrayAction::Wake),
-                "display" => act(TrayAction::Display(n != 0)),
-                "item" => act(TrayAction::Item(n)),
-                "hotkey" => act(TrayAction::Hotkey(n)),
-                "menu" => {
-                    let items = MENU.with(|m| m.borrow().as_ref().map(|f| f()));
-                    written(&items.unwrap_or_default(), "");
+            for e in events.take() {
+                let (word, n) = e.split_once(' ').unwrap_or((&e, ""));
+                let n = n.parse().unwrap_or(0);
+                match word {
+                    "open" => act(TrayAction::Open),
+                    "quit" => act(TrayAction::Quit),
+                    "shutdown" => act(TrayAction::EndSession),
+                    "sleep" => act(TrayAction::Sleep),
+                    "wake" => act(TrayAction::Wake),
+                    "display" => act(TrayAction::Display(n != 0)),
+                    "item" => act(TrayAction::Item(n)),
+                    "hotkey" => act(TrayAction::Hotkey(n)),
+                    "menu" => {
+                        let items = MENU.with(|m| m.borrow().as_ref().map(|f| f()));
+                        written(&items.unwrap_or_default(), "");
+                    }
+                    _ => {}
                 }
-                _ => {}
             }
+            std::thread::sleep(std::time::Duration::from_millis(20));
         }
-        std::thread::sleep(std::time::Duration::from_millis(20));
     }
 }
 
@@ -404,6 +445,9 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPA
                 _ => {}
             },
             QUIT_ASKED => act(TrayAction::Quit),
+            WM_TIMER if wparam == RETRY => {
+                PostMessageW(hwnd, READD, 0, 0);
+            }
             HOTKEYS => {
                 let keys = WANTED.lock().unwrap().clone();
                 for id in 0..MAX_HOTKEYS as i32 {

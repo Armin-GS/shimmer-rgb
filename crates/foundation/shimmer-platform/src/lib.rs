@@ -506,14 +506,17 @@ pub fn note(file: &str, line: &str) {
     });
 }
 
-/// Shows the crash report left since the last start in a message box, once: the file is then
-/// renamed `crash-seen.txt` (replacing an older one) for sending on.
+/// Shows the crash report left since the last start in a message box, once: it then moves to the
+/// end of `crash-seen.txt`, for sending on.
 pub fn show_last_crash() {
     let Ok(dir) = config_dir() else { return };
     let Ok(text) = std::fs::read_to_string(dir.join("crash.txt")) else {
         return;
     };
-    let _ = std::fs::rename(dir.join("crash.txt"), dir.join("crash-seen.txt"));
+    let seen = std::fs::read_to_string(dir.join("crash-seen.txt")).unwrap_or_default();
+    if std::fs::write(dir.join("crash-seen.txt"), seen + &text).is_ok() {
+        let _ = std::fs::remove_file(dir.join("crash.txt"));
+    }
     alert(&format!(
         "Shimmer RGB stopped after an error. The report is kept as crash-seen.txt in {}.\n\n{}",
         dir.display(),

@@ -13,7 +13,12 @@ use std::path::PathBuf;
 type Check = (&'static str, fn(&mut World) -> Outcome);
 
 /// The checks by name, in the order they run.
-const CHECKS: [Check; 3] = [("devices", device_list), ("smoke", smoke), ("parts", parts)];
+const CHECKS: [Check; 4] = [
+    ("devices", device_list),
+    ("smoke", smoke),
+    ("parts", parts),
+    ("signin", sign_in),
+];
 
 fn main() {
     let word = std::env::args().nth(1).unwrap_or_default();
@@ -461,4 +466,31 @@ fn parts(w: &mut World) -> Outcome {
     })?;
     drop(link);
     daemon.quit(w)
+}
+
+/// Started at sign-in before the taskbar takes icons: the program runs on, lights a device, and
+/// adds its icon once it can.
+fn sign_in(w: &mut World) -> Outcome {
+    w.set("taskbar", json!(false))?;
+    let wled = lights::Wled::start(30)?;
+    let mut daemon = Rgbd::start(w)?;
+    let link = Link::open();
+    link.send(Command::Network(vec![(4, wled.address.clone())]));
+    link.send(across(4, 30));
+    link.send(Command::Effect(Some(Kind::Solid.defaults())));
+    until("light without a taskbar", 5.0, || {
+        wled.shown().iter().any(|c| *c != [0; 3]).then_some(())
+    })?;
+    until("a second try", 5.0, || {
+        (w.file("tray.log").matches("refused").count() > 1).then_some(())
+    })?;
+    w.set("taskbar", json!(true))?;
+    until("the icon", 5.0, || {
+        w.file("tray.log").contains("added").then_some(())
+    })?;
+    must(daemon.runs(), "the background program stopped")?;
+    drop(link);
+    daemon.quit(w)?;
+    let crash = w.file("settings/crash.txt");
+    must(crash.is_empty(), &format!("crashes: {crash}"))
 }
