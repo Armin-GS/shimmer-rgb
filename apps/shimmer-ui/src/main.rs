@@ -2312,6 +2312,29 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             let (sx, sy) = snap([b.x + dx, b.y + dy, b.w, b.h], &devices, false);
             (dx, dy) = (dx + sx, dy + sy);
         }
+        // canvas pixels of the canvas shown to mm of that canvas
+        let shown = g
+            .get_canvas_ids()
+            .row_data(g.get_canvas().max(0) as usize)
+            .map_or(0, |id| u16::try_from(id).unwrap_or(0));
+        let mut layout = in_layout(&setup_now.borrow(), &scene.layout);
+        let [w, h] = layout.canvas_size(shown);
+        let (across, down) = (
+            w / shimmer_canvas::WIDTH as f32,
+            h / shimmer_canvas::HEIGHT as f32,
+        );
+        // all stop where the first of them meets the canvas's edge: boxes whole, components by
+        // their middle
+        let mut held: Vec<[f32; 4]> = (rows.iter().filter(|b| b.picked))
+            .map(|b| [b.x, b.y, b.w, b.h])
+            .collect();
+        for item in &picked {
+            if let shimmer_scenes::Item::Component(n, j) = *item {
+                let place = layout.header_mut(n).component.get(j).and_then(|c| c.place);
+                held.extend(place.map(|p| [p.x / across, p.y / down, 0.0, 0.0]));
+            }
+        }
+        (dx, dy) = kept_together(&held, dx, dy);
         let parts: Vec<_> = picked
             .iter()
             .filter(|i| !matches!(i, shimmer_scenes::Item::Component(..)))
@@ -2333,18 +2356,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             })
             .collect();
         if !components.is_empty() {
-            // canvas pixels of the canvas shown to mm of that canvas
-            let shown = g
-                .get_canvas_ids()
-                .row_data(g.get_canvas().max(0) as usize)
-                .map_or(0, |id| u16::try_from(id).unwrap_or(0));
-            let [w, h] = in_layout(&setup_now.borrow(), &scene.layout).canvas_size(shown);
-            mc(
-                &scene.layout,
-                &components,
-                dx * w / shimmer_canvas::WIDTH as f32,
-                dy * h / shimmer_canvas::HEIGHT as f32,
-            );
+            mc(&scene.layout, &components, dx * across, dy * down);
         }
     });
     let (e, weak) = (edit_scenes.clone(), ui.as_weak());
@@ -2450,7 +2462,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     });
     let (e, weak) = (edit_scenes.clone(), ui.as_weak());
     g.on_move_part(move |i, j, bit, up| {
-        let (i, j, bit) = (i.max(0) as usize, j.max(0) as usize, bit.clamp(0, 7) as u8);
+        let (i, j, bit) = (i.max(0) as usize, j.max(0) as usize, bit.max(0) as u8);
         e(true, true, &|all| {
             if let Some(l) = all.get_mut(i).and_then(|s| s.layer.get_mut(j)) {
                 l.effect.move_part(bit, up);

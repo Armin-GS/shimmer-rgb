@@ -1387,6 +1387,18 @@ pub fn move_item(scene: &mut Scene, item: Item, to: impl Fn([f32; 4]) -> [f32; 4
     }
 }
 
+/// The move (`dx`, `dy`) cut short so that every box (x, y, width, height) stays on the canvas:
+/// things moved together keep their places to each other.
+pub fn kept_together(boxes: &[[f32; 4]], dx: f32, dy: f32) -> (f32, f32) {
+    let cut = |d: f32, axis: usize, size: usize| {
+        boxes.iter().fold(d, |d, b| {
+            let room = (size as f32 - b[axis] - b[axis + 2]).max(0.0);
+            d.clamp(-b[axis].max(0.0), room)
+        })
+    };
+    (cut(dx, 0, WIDTH), cut(dy, 1, HEIGHT))
+}
+
 /// How far to shift a box (x, y, width, height) so its nearest edge lands on a device edge
 /// within 4 pixels, across and down; a resize moves only the right and bottom edges.
 pub fn snap(b: [f32; 4], devices: &[[f32; 4]], resize: bool) -> (f32, f32) {
@@ -2123,6 +2135,11 @@ mod tests {
         assert_eq!(snap([97.0, 0.0, 20.0, 20.0], &device, false), (3.0, 0.0));
         assert_eq!(snap([94.0, 0.0, 20.0, 20.0], &device, false), (0.0, 0.0));
         assert_eq!(snap([0.0, 0.0, 158.0, 69.0], &device, true), (2.0, 1.0));
+        // two boxes moved together stop where the first meets an edge
+        let two = [[20.0, 30.0, 127.0, 80.0], [150.0, 50.0, 160.0, 100.0]];
+        assert_eq!(super::kept_together(&two, 20.0, 60.0), (10.0, 50.0));
+        assert_eq!(super::kept_together(&two, -50.0, -10.0), (-20.0, -10.0));
+        assert_eq!(super::kept_together(&[], 5.0, 5.0), (5.0, 5.0));
     }
 
     #[test]
