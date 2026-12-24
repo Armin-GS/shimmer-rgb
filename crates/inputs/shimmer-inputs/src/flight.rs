@@ -76,6 +76,10 @@ pub fn installed() -> bool {
 /// program.
 fn places() -> Vec<PathBuf> {
     #[cfg(feature = "sim")]
+    if shimmer_platform::sim::world()["sdk"].as_bool() == Some(false) {
+        return Vec::new();
+    }
+    #[cfg(feature = "sim")]
     return std::env::current_exe()
         .map(|e| e.with_file_name("SimConnect.dll"))
         .into_iter()

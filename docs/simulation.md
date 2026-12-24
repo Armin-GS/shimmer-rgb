@@ -52,7 +52,7 @@ A change is picked up within about 20 ms.
 | `taskbar` | `false` while the taskbar takes no icon (as just after sign-in); each try is a line of `tray.log` |
 | `events` | Things that happen, added at the end: `sleep`, `wake`, `display 0`, `display 1`, `shutdown`, `quit`, `menu`, `item <id>`, `hotkey <place>`, `key <across> <down>` |
 | `record` | `false` stops the report logs, for long runs |
-| `flight` | Flight Simulator running, as the values the app asks it for in their order: the navigation, beacon, strobe and landing lights, stall and overspeed warnings, on the ground, autopilot (0 or 1), gear down and throttle (0 to 1), airspeed in knots; read by the stand-in `SimConnect.dll` (`shimmer-simconnect`) beside the program. Steam lists the game when `Steam/steamapps/appmanifest_2537590.acf` is in the folder |
+| `flight` | Flight Simulator running, as the values the app asks it for in their order: the navigation, beacon, strobe and landing lights, stall and overspeed warnings, on the ground, autopilot (0 or 1), gear down and throttle (0 to 1), airspeed in knots; read by the stand-in `SimConnect.dll` (`shimmer-simconnect`) beside the program. Steam lists the game when `Steam/steamapps/appmanifest_2537590.acf` is in the folder; `flight_paused` `true` pauses it, `sdk` `false` takes the library away, `flight.log` lists each connection |
 
 What the app would do to the PC is written to files in the same folder: `sent/` (reports, one
 file per collection), `links.log`, `clipboard.log`, `alerts.log`, `elevated.log`, `menu.log`,

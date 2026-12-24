@@ -3,6 +3,7 @@
 
 mod app;
 mod devices;
+mod games;
 mod lights;
 
 use app::{Link, Outcome, Rgbd, Window, World, until};
@@ -13,7 +14,7 @@ use std::path::PathBuf;
 type Check = (&'static str, fn(&mut World) -> Outcome);
 
 /// The checks by name, in the order they run.
-const CHECKS: [Check; 7] = [
+const CHECKS: [Check; 9] = [
     ("devices", device_list),
     ("smoke", smoke),
     ("parts", parts),
@@ -21,6 +22,8 @@ const CHECKS: [Check; 7] = [
     ("update", update),
     ("damaged", damaged),
     ("mishaps", mishaps),
+    ("flight", games::flight),
+    ("games", games::games),
 ];
 
 fn main() {
