@@ -5,6 +5,7 @@
 //! - `tree`: every element on show with a label or a role, with its place and state
 //! - `move x y`, `press x y`, `release x y`, `scroll x y dx dy`: the mouse
 //! - `type text`, `key Name`: the keyboard (`Return`, `Escape`, `Tab`, `Backspace`, arrows...)
+//! - `ctrl down`, `ctrl up`: Ctrl held for the clicks between
 //! - `size w h`: the window's size
 //! - `shot path`: a PNG of the window
 //! - `close`: its close button
@@ -171,6 +172,15 @@ fn order<T: ComponentHandle>(ui: &T, line: &str) -> Value {
             Some(k) => key(k.into()),
             None => json!({"error": "no such key"}),
         },
+        // Ctrl held down for the clicks that follow, and let go
+        "ctrl" => send(match rest {
+            "down" => WindowEvent::KeyPressed {
+                text: Key::Control.into(),
+            },
+            _ => WindowEvent::KeyReleased {
+                text: Key::Control.into(),
+            },
+        }),
         "size" => {
             let (w, h) = (at(0).max(1.0) as u32, at(1).max(1.0) as u32);
             SIZE.set((w, h));
