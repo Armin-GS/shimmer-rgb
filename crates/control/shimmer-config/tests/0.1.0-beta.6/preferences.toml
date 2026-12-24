@@ -1,0 +1,8 @@
+brightness = 65
+off_with_display = true
+ram_lighting = false
+ene_memory = false
+frame_rate = 45
+hotkeys = ["Ctrl+Alt+L", ""]
+game_token = "abc"
+sensitivity = 150

@@ -1,0 +1,877 @@
+brightness = 65
+
+[setup]
+layout = "Desk"
+
+[[setup.header]]
+number = 1
+brightness = 70
+accepted = true
+
+[[setup.header.component]]
+name = "Front fans"
+kind = "Fan"
+leds = 8
+copies = 3
+balance = [100, 90, 80]
+order = "GRB"
+gamma = 2.2
+led_size = 4.0
+
+[setup.header.component.place]
+x = 100.0
+y = 60.0
+rotation = 30.0
+scale_x = 1.5
+scale_y = -0.75
+
+[[setup.header.component.extra]]
+led = 3
+at = [0.5, 0.25]
+
+[[setup.header.component]]
+name = "Strip"
+kind = "Strip"
+leds = 12
+copies = 1
+off_canvas = true
+
+[[setup.header]]
+number = 2
+off = true
+
+[[setup.header.component]]
+name = "Own"
+kind = "Other"
+leds = 2
+copies = 1
+spots = [[0.0, 0.0], [1.0, 0.5]]
+
+[setup.header.component.place]
+x = 100.0
+y = 60.0
+rotation = 30.0
+scale_x = 1.5
+scale_y = -0.75
+
+[[setup.header]]
+number = 4
+name = "Desk light"
+address = "192.0.2.7"
+
+[[setup.header.component]]
+name = "Desk"
+kind = "Strip"
+leds = 30
+copies = 1
+
+[[setup.layouts]]
+name = "Desk"
+main = "Main"
+
+[[setup.layouts.item]]
+header = 1
+name = "Front fans"
+
+[setup.layouts.item.place]
+x = 100.0
+y = 60.0
+rotation = 30.0
+scale_x = 1.5
+scale_y = -0.75
+
+[[setup.layouts.space]]
+id = 1
+name = "Second"
+rect = [700.0, 0.0, 320.0, 200.0]
+
+[setup.layouts.space.effect]
+kind = "Fire"
+speed = 40
+size = 50
+colour = [255, 255, 255]
+colour2 = [0, 0, 0]
+
+[setup.layouts.space.effect.extra]
+numbers = [100, 0, 0, 0, 0, 0, 0, 0]
+colours = [[255, 0, 0], [255, 160, 0], [255, 160, 40], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]]
+parts_off = 0
+places = [[0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]]
+order = [0, 0, 0, 0, 0, 0, 0, 0]
+
+[[setup.layouts]]
+name = "Shelf"
+main_rect = [0.0, 0.0, 0.0, 0.0]
+
+[[setup.layouts.item]]
+header = 1
+name = "Front fans"
+
+[setup.layouts.item.place]
+x = 100.0
+y = 60.0
+rotation = 30.0
+scale_x = 1.5
+scale_y = -0.75
+
+[[scenes.scene]]
+name = "Every effect"
+layout = "Shelf"
+group = [[{ Layer = 0 }, { Part = [1, 2] }, { Component = [1, 0] }]]
+
+[[scenes.scene.layer]]
+blend = "Lit"
+opacity = 80
+visible = true
+follows = "Bass"
+area = [10.0, 20.0, 100.0, 50.0]
+
+[scenes.scene.layer.effect]
+kind = "RainbowWave"
+speed = 40
+size = 50
+colour = [255, 255, 255]
+colour2 = [0, 0, 0]
+
+[scenes.scene.layer.effect.extra]
+numbers = [0, 100, 0, 0, 0, 0, 0, 0]
+colours = [[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]]
+parts_off = 0
+places = [[0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]]
+order = [0, 0, 0, 0, 0, 0, 0, 0]
+
+[scenes.scene.layer.target]
+Header = 1
+
+[[scenes.scene.layer]]
+blend = "Lit"
+opacity = 80
+visible = true
+follows = "Bass"
+area = [10.0, 20.0, 100.0, 50.0]
+
+[scenes.scene.layer.effect]
+kind = "Fire"
+speed = 40
+size = 50
+colour = [255, 255, 255]
+colour2 = [0, 0, 0]
+
+[scenes.scene.layer.effect.extra]
+numbers = [100, 0, 0, 0, 0, 0, 0, 0]
+colours = [[255, 0, 0], [255, 160, 0], [255, 160, 40], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]]
+parts_off = 0
+places = [[0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]]
+order = [0, 0, 0, 0, 0, 0, 0, 0]
+
+[scenes.scene.layer.target]
+Header = 1
+
+[[scenes.scene.layer]]
+blend = "Lit"
+opacity = 80
+visible = true
+follows = "Bass"
+area = [10.0, 20.0, 100.0, 50.0]
+
+[scenes.scene.layer.effect]
+kind = "Gradient"
+speed = 40
+size = 50
+colour = [59, 107, 255]
+colour2 = [168, 85, 247]
+
+[scenes.scene.layer.effect.extra]
+numbers = [0, 0, 0, 0, 0, 0, 0, 0]
+colours = [[255, 255, 255], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]]
+parts_off = 0
+places = [[0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]]
+order = [0, 0, 0, 0, 0, 0, 0, 0]
+
+[scenes.scene.layer.target]
+Header = 1
+
+[[scenes.scene.layer]]
+blend = "Lit"
+opacity = 80
+visible = true
+follows = "Bass"
+area = [10.0, 20.0, 100.0, 50.0]
+
+[scenes.scene.layer.effect]
+kind = "Ripple"
+speed = 40
+size = 50
+colour = [34, 211, 238]
+colour2 = [0, 0, 0]
+
+[scenes.scene.layer.effect.extra]
+numbers = [0, 0, 0, 0, 0, 0, 50, 50]
+colours = [[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]]
+parts_off = 0
+places = [[0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]]
+order = [0, 0, 0, 0, 0, 0, 0, 0]
+
+[scenes.scene.layer.target]
+Header = 1
+
+[[scenes.scene.layer]]
+blend = "Lit"
+opacity = 80
+visible = true
+follows = "Bass"
+area = [10.0, 20.0, 100.0, 50.0]
+
+[scenes.scene.layer.effect]
+kind = "Solid"
+speed = 40
+size = 50
+colour = [255, 176, 32]
+colour2 = [0, 0, 0]
+
+[scenes.scene.layer.effect.extra]
+numbers = [0, 0, 0, 0, 0, 0, 0, 0]
+colours = [[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]]
+parts_off = 0
+places = [[0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]]
+order = [0, 0, 0, 0, 0, 0, 0, 0]
+
+[scenes.scene.layer.target]
+Header = 1
+
+[[scenes.scene.layer]]
+blend = "Lit"
+opacity = 80
+visible = true
+follows = "Bass"
+area = [10.0, 20.0, 100.0, 50.0]
+
+[scenes.scene.layer.effect]
+kind = "Breathing"
+speed = 40
+size = 50
+colour = [168, 85, 247]
+colour2 = [0, 0, 0]
+
+[scenes.scene.layer.effect.extra]
+numbers = [0, 0, 0, 0, 0, 0, 0, 0]
+colours = [[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]]
+parts_off = 0
+places = [[0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]]
+order = [0, 0, 0, 0, 0, 0, 0, 0]
+
+[scenes.scene.layer.target]
+Header = 1
+
+[[scenes.scene.layer]]
+blend = "Lit"
+opacity = 80
+visible = true
+follows = "Bass"
+area = [10.0, 20.0, 100.0, 50.0]
+
+[scenes.scene.layer.effect]
+kind = "Twinkle"
+speed = 40
+size = 50
+colour = [255, 255, 255]
+colour2 = [18, 21, 48]
+
+[scenes.scene.layer.effect.extra]
+numbers = [34, 0, 0, 0, 0, 0, 0, 0]
+colours = [[255, 200, 80], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]]
+parts_off = 0
+places = [[0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]]
+order = [0, 0, 0, 0, 0, 0, 0, 0]
+
+[scenes.scene.layer.target]
+Header = 1
+
+[[scenes.scene.layer]]
+blend = "Lit"
+opacity = 80
+visible = true
+follows = "Bass"
+area = [10.0, 20.0, 100.0, 50.0]
+
+[scenes.scene.layer.effect]
+kind = "Spiral"
+speed = 40
+size = 50
+colour = [255, 255, 255]
+colour2 = [0, 0, 0]
+
+[scenes.scene.layer.effect.extra]
+numbers = [1, 0, 100, 0, 0, 0, 50, 50]
+colours = [[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]]
+parts_off = 0
+places = [[0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]]
+order = [0, 0, 0, 0, 0, 0, 0, 0]
+
+[scenes.scene.layer.target]
+Header = 1
+
+[[scenes.scene.layer]]
+blend = "Lit"
+opacity = 80
+visible = true
+follows = "Bass"
+area = [10.0, 20.0, 100.0, 50.0]
+
+[scenes.scene.layer.effect]
+kind = "ColourCycle"
+speed = 40
+size = 50
+colour = [255, 255, 255]
+colour2 = [0, 0, 0]
+
+[scenes.scene.layer.effect.extra]
+numbers = [100, 0, 0, 0, 0, 0, 0, 0]
+colours = [[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]]
+parts_off = 0
+places = [[0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]]
+order = [0, 0, 0, 0, 0, 0, 0, 0]
+
+[scenes.scene.layer.target]
+Header = 1
+
+[[scenes.scene.layer]]
+blend = "Lit"
+opacity = 80
+visible = true
+follows = "Bass"
+area = [10.0, 20.0, 100.0, 50.0]
+
+[scenes.scene.layer.effect]
+kind = "Comet"
+speed = 40
+size = 50
+colour = [120, 220, 255]
+colour2 = [0, 0, 0]
+
+[scenes.scene.layer.effect.extra]
+numbers = [1, 0, 0, 0, 0, 0, 0, 0]
+colours = [[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]]
+parts_off = 0
+places = [[0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]]
+order = [0, 0, 0, 0, 0, 0, 0, 0]
+
+[scenes.scene.layer.target]
+Header = 1
+
+[[scenes.scene.layer]]
+blend = "Lit"
+opacity = 80
+visible = true
+follows = "Bass"
+area = [10.0, 20.0, 100.0, 50.0]
+
+[scenes.scene.layer.effect]
+kind = "Plasma"
+speed = 40
+size = 50
+colour = [168, 85, 247]
+colour2 = [34, 211, 238]
+
+[scenes.scene.layer.effect.extra]
+numbers = [0, 0, 0, 0, 0, 0, 0, 0]
+colours = [[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]]
+parts_off = 0
+places = [[0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]]
+order = [0, 0, 0, 0, 0, 0, 0, 0]
+
+[scenes.scene.layer.target]
+Header = 1
+
+[[scenes.scene.layer]]
+blend = "Lit"
+opacity = 80
+visible = true
+follows = "Bass"
+area = [10.0, 20.0, 100.0, 50.0]
+
+[scenes.scene.layer.effect]
+kind = "Aurora"
+speed = 40
+size = 50
+colour = [40, 255, 140]
+colour2 = [150, 60, 255]
+
+[scenes.scene.layer.effect.extra]
+numbers = [50, 0, 0, 0, 0, 0, 0, 0]
+colours = [[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]]
+parts_off = 0
+places = [[0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]]
+order = [0, 0, 0, 0, 0, 0, 0, 0]
+
+[scenes.scene.layer.target]
+Header = 1
+
+[[scenes.scene.layer]]
+blend = "Lit"
+opacity = 80
+visible = true
+follows = "Bass"
+area = [10.0, 20.0, 100.0, 50.0]
+
+[scenes.scene.layer.effect]
+kind = "Rain"
+speed = 40
+size = 50
+colour = [120, 200, 255]
+colour2 = [4, 8, 20]
+
+[scenes.scene.layer.effect.extra]
+numbers = [30, 0, 0, 0, 0, 0, 0, 0]
+colours = [[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]]
+parts_off = 0
+places = [[0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]]
+order = [0, 0, 0, 0, 0, 0, 0, 0]
+
+[scenes.scene.layer.target]
+Header = 1
+
+[[scenes.scene.layer]]
+blend = "Lit"
+opacity = 80
+visible = true
+follows = "Bass"
+area = [10.0, 20.0, 100.0, 50.0]
+
+[scenes.scene.layer.effect]
+kind = "Lava"
+speed = 40
+size = 50
+colour = [255, 150, 0]
+colour2 = [200, 20, 60]
+
+[scenes.scene.layer.effect.extra]
+numbers = [5, 0, 0, 0, 0, 0, 0, 0]
+colours = [[30, 3, 9], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]]
+parts_off = 0
+places = [[0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]]
+order = [0, 0, 0, 0, 0, 0, 0, 0]
+
+[scenes.scene.layer.target]
+Header = 1
+
+[[scenes.scene.layer]]
+blend = "Lit"
+opacity = 80
+visible = true
+follows = "Bass"
+area = [10.0, 20.0, 100.0, 50.0]
+
+[scenes.scene.layer.effect]
+kind = "AudioPulse"
+speed = 40
+size = 50
+colour = [255, 40, 140]
+colour2 = [12, 0, 36]
+
+[scenes.scene.layer.effect.extra]
+numbers = [0, 0, 0, 0, 0, 0, 50, 50]
+colours = [[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]]
+parts_off = 0
+places = [[0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]]
+order = [0, 0, 0, 0, 0, 0, 0, 0]
+
+[scenes.scene.layer.target]
+Header = 1
+
+[[scenes.scene.layer]]
+blend = "Lit"
+opacity = 80
+visible = true
+follows = "Bass"
+area = [10.0, 20.0, 100.0, 50.0]
+
+[scenes.scene.layer.effect]
+kind = "AudioSpectrum"
+speed = 40
+size = 50
+colour = [40, 220, 120]
+colour2 = [255, 60, 40]
+
+[scenes.scene.layer.effect.extra]
+numbers = [0, 0, 0, 0, 0, 0, 0, 0]
+colours = [[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]]
+parts_off = 0
+places = [[0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]]
+order = [0, 0, 0, 0, 0, 0, 0, 0]
+
+[scenes.scene.layer.target]
+Header = 1
+
+[[scenes.scene.layer]]
+blend = "Lit"
+opacity = 80
+visible = true
+follows = "Bass"
+area = [10.0, 20.0, 100.0, 50.0]
+
+[scenes.scene.layer.effect]
+kind = "Screen"
+speed = 40
+size = 50
+colour = [255, 255, 255]
+colour2 = [0, 0, 0]
+
+[scenes.scene.layer.effect.extra]
+numbers = [100, 0, 0, 0, 0, 0, 0, 0]
+colours = [[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]]
+parts_off = 0
+places = [[0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]]
+order = [0, 0, 0, 0, 0, 0, 0, 0]
+
+[scenes.scene.layer.target]
+Header = 1
+
+[[scenes.scene.layer]]
+blend = "Lit"
+opacity = 80
+visible = true
+follows = "Bass"
+area = [10.0, 20.0, 100.0, 50.0]
+
+[scenes.scene.layer.effect]
+kind = "ProcessorLoad"
+speed = 40
+size = 50
+colour = [255, 60, 40]
+colour2 = [40, 220, 120]
+
+[scenes.scene.layer.effect.extra]
+numbers = [0, 0, 0, 0, 0, 0, 50, 50]
+colours = [[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]]
+parts_off = 0
+places = [[0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]]
+order = [0, 0, 0, 0, 0, 0, 0, 0]
+
+[scenes.scene.layer.target]
+Header = 1
+
+[[scenes.scene.layer]]
+blend = "Lit"
+opacity = 80
+visible = true
+follows = "Bass"
+area = [10.0, 20.0, 100.0, 50.0]
+
+[scenes.scene.layer.effect]
+kind = "GraphicsLoad"
+speed = 40
+size = 50
+colour = [255, 60, 40]
+colour2 = [40, 220, 120]
+
+[scenes.scene.layer.effect.extra]
+numbers = [0, 0, 0, 0, 0, 0, 50, 50]
+colours = [[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]]
+parts_off = 0
+places = [[0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]]
+order = [0, 0, 0, 0, 0, 0, 0, 0]
+
+[scenes.scene.layer.target]
+Header = 1
+
+[[scenes.scene.layer]]
+blend = "Lit"
+opacity = 80
+visible = true
+follows = "Bass"
+area = [10.0, 20.0, 100.0, 50.0]
+
+[scenes.scene.layer.effect]
+kind = "GraphicsTemperature"
+speed = 40
+size = 50
+colour = [255, 60, 40]
+colour2 = [40, 140, 255]
+
+[scenes.scene.layer.effect.extra]
+numbers = [0, 0, 0, 0, 0, 0, 50, 50]
+colours = [[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]]
+parts_off = 0
+places = [[0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]]
+order = [0, 0, 0, 0, 0, 0, 0, 0]
+
+[scenes.scene.layer.target]
+Header = 1
+
+[[scenes.scene.layer]]
+blend = "Lit"
+opacity = 80
+visible = true
+follows = "Bass"
+area = [10.0, 20.0, 100.0, 50.0]
+
+[scenes.scene.layer.effect]
+kind = "CounterStrike"
+speed = 40
+size = 50
+colour = [40, 220, 120]
+colour2 = [255, 40, 40]
+
+[scenes.scene.layer.effect.extra]
+numbers = [0, 0, 0, 0, 0, 0, 0, 0]
+colours = [[255, 255, 255], [255, 100, 0], [255, 0, 0], [80, 140, 255], [255, 190, 40], [90, 150, 255], [255, 170, 40], [120, 120, 135], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]]
+parts_off = 0
+places = [[0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]]
+order = [0, 0, 0, 0, 0, 0, 0, 0]
+
+[scenes.scene.layer.target]
+Header = 1
+
+[[scenes.scene.layer]]
+blend = "Lit"
+opacity = 80
+visible = true
+follows = "Bass"
+area = [10.0, 20.0, 100.0, 50.0]
+
+[scenes.scene.layer.effect]
+kind = "Dota2"
+speed = 40
+size = 50
+colour = [40, 220, 120]
+colour2 = [255, 40, 40]
+
+[scenes.scene.layer.effect.extra]
+numbers = [0, 0, 0, 0, 0, 0, 0, 0]
+colours = [[40, 220, 120], [255, 40, 40], [40, 110, 255], [6, 10, 30], [40, 200, 255], [255, 170, 0], [255, 200, 60], [60, 40, 10], [255, 210, 60], [170, 70, 255], [70, 50, 10], [10, 20, 90], [200, 20, 20], [255, 200, 0], [40, 220, 120], [255, 40, 40]]
+parts_off = 0
+places = [[0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]]
+order = [0, 0, 0, 0, 0, 0, 0, 0]
+
+[scenes.scene.layer.target]
+Header = 1
+
+[[scenes.scene.layer]]
+blend = "Lit"
+opacity = 80
+visible = true
+follows = "Bass"
+area = [10.0, 20.0, 100.0, 50.0]
+
+[scenes.scene.layer.effect]
+kind = "League"
+speed = 40
+size = 50
+colour = [40, 220, 120]
+colour2 = [255, 40, 40]
+
+[scenes.scene.layer.effect.extra]
+numbers = [0, 0, 0, 0, 0, 0, 0, 0]
+colours = [[40, 110, 255], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]]
+parts_off = 0
+places = [[0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]]
+order = [0, 0, 0, 0, 0, 0, 0, 0]
+
+[scenes.scene.layer.target]
+Header = 1
+
+[[scenes.scene.layer]]
+blend = "Lit"
+opacity = 80
+visible = true
+follows = "Bass"
+area = [10.0, 20.0, 100.0, 50.0]
+
+[scenes.scene.layer.effect]
+kind = "Forza"
+speed = 40
+size = 50
+colour = [40, 220, 120]
+colour2 = [255, 30, 30]
+
+[scenes.scene.layer.effect.extra]
+numbers = [90, 0, 0, 0, 0, 0, 0, 0]
+colours = [[255, 0, 0], [255, 140, 0], [40, 80, 160], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]]
+parts_off = 0
+places = [[0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]]
+order = [0, 0, 0, 0, 0, 0, 0, 0]
+
+[scenes.scene.layer.target]
+Header = 1
+
+[[scenes.scene.layer]]
+blend = "Lit"
+opacity = 80
+visible = true
+follows = "Bass"
+area = [10.0, 20.0, 100.0, 50.0]
+
+[scenes.scene.layer.effect]
+kind = "RocketLeague"
+speed = 40
+size = 50
+colour = [0, 90, 255]
+colour2 = [255, 110, 0]
+
+[scenes.scene.layer.effect.extra]
+numbers = [0, 0, 0, 0, 0, 0, 0, 0]
+colours = [[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]]
+parts_off = 0
+places = [[0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]]
+order = [0, 0, 0, 0, 0, 0, 0, 0]
+
+[scenes.scene.layer.target]
+Header = 1
+
+[[scenes.scene.layer]]
+blend = "Lit"
+opacity = 80
+visible = true
+follows = "Bass"
+area = [10.0, 20.0, 100.0, 50.0]
+
+[scenes.scene.layer.effect]
+kind = "Typing"
+speed = 40
+size = 50
+colour = [34, 211, 238]
+colour2 = [6, 8, 20]
+
+[scenes.scene.layer.effect.extra]
+numbers = [1500, 0, 0, 0, 0, 0, 0, 0]
+colours = [[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]]
+parts_off = 0
+places = [[0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]]
+order = [0, 0, 0, 0, 0, 0, 0, 0]
+
+[scenes.scene.layer.target]
+Header = 1
+
+[[scenes.scene.layer]]
+blend = "Lit"
+opacity = 80
+visible = true
+follows = "Bass"
+area = [10.0, 20.0, 100.0, 50.0]
+
+[scenes.scene.layer.effect]
+kind = "User"
+speed = 40
+size = 50
+colour = [255, 255, 255]
+colour2 = [0, 0, 0]
+
+[scenes.scene.layer.effect.extra]
+numbers = [0, 0, 0, 0, 0, 0, 0, 0]
+colours = [[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]]
+parts_off = 0
+places = [[0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]]
+order = [0, 0, 0, 0, 0, 0, 0, 0]
+
+[scenes.scene.layer.target]
+Header = 1
+
+[[scenes.scene]]
+name = "Quiet"
+
+[[scenes.scene.layer]]
+blend = "Lit"
+opacity = 80
+visible = true
+follows = "Bass"
+area = [10.0, 20.0, 100.0, 50.0]
+
+[scenes.scene.layer.effect]
+kind = "Solid"
+speed = 40
+size = 50
+colour = [255, 176, 32]
+colour2 = [0, 0, 0]
+
+[scenes.scene.layer.effect.extra]
+numbers = [0, 0, 0, 0, 0, 0, 0, 0]
+colours = [[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]]
+parts_off = 0
+places = [[0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]]
+order = [0, 0, 0, 0, 0, 0, 0, 0]
+
+[scenes.scene.layer.target]
+Header = 1
+
+[schedule]
+on = true
+hold_until_back = true
+
+[[schedule.period]]
+name = "Evening"
+days = [true, true, true, true, true, false, false]
+start = 1080
+end = 1140
+brightness = 40
+fade_seconds = 1
+
+[schedule.period.lighting]
+Scene = "Quiet"
+
+[[schedule.period]]
+name = "Night"
+days = [true, true, true, true, true, false, false]
+start = 1320
+end = 1380
+brightness = 40
+fade_seconds = 1
+lighting = "Off"
+
+[[schedule.period]]
+name = "Morning"
+days = [true, true, true, true, true, false, false]
+start = 420
+end = 480
+brightness = 40
+fade_seconds = 1
+
+[schedule.period.lighting.Effect]
+kind = "Aurora"
+speed = 40
+size = 50
+colour = [40, 255, 140]
+colour2 = [150, 60, 255]
+
+[schedule.period.lighting.Effect.extra]
+numbers = [50, 0, 0, 0, 0, 0, 0, 0]
+colours = [[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]]
+parts_off = 0
+places = [[0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]]
+order = [0, 0, 0, 0, 0, 0, 0, 0]
+
+[[schedule.period]]
+name = "Noon"
+days = [true, true, true, true, true, false, false]
+start = 720
+end = 780
+brightness = 40
+fade_seconds = 1
+lighting = "Own"
+
+[[schedule.rule]]
+on = true
+lighting = "Off"
+brightness = 50
+fade = 2
+
+[schedule.rule.when]
+App = "notepad.exe"
+
+[[schedule.rule]]
+on = true
+lighting = "Own"
+brightness = 50
+fade = 2
+
+[schedule.rule.when]
+Idle = 10
+
+[[schedule.rule]]
+on = true
+when = "Locked"
+brightness = 50
+fade = 2
+
+[schedule.rule.lighting]
+Scene = "Quiet"

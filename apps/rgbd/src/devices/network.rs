@@ -412,7 +412,10 @@ pub fn run(
         Through::Lamps => "lamps-lighting.toml",
         Through::Usb => "usb-lighting.toml",
     });
-    let mut saved = shimmer_config::load::<NetworkLighting>(&colours_file).unwrap_or_default();
+    let mut saved: NetworkLighting =
+        shimmer_config::load_or_default(&colours_file, "the colours set by hand", |p| {
+            on_event(Event::Problem(p))
+        });
     let mut save_due: Option<Instant> = None;
 
     let mut lights: Vec<Light> = Vec::new();

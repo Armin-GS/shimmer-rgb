@@ -1789,6 +1789,32 @@ pub fn load<T: DeserializeOwned + Default>(path: &Path) -> io::Result<T> {
     }
 }
 
+/// Reads one of the app's own settings files (`what`, as "the scenes"). One that cannot be read gives
+/// the defaults and a problem to show, and is copied to `<file>.damaged` first, since the next
+/// `save` writes over it.
+pub fn load_or_default<T: DeserializeOwned + Default>(
+    path: &Path,
+    what: &str,
+    problem: impl FnOnce(String),
+) -> T {
+    load(path).unwrap_or_else(|e| {
+        let mut copy = path.as_os_str().to_owned();
+        copy.push(".damaged");
+        let copy = Path::new(&copy);
+        let kept = match shimmer_platform::as_user(|| fs::copy(path, copy)) {
+            Ok(_) => format!(
+                " Your file is kept as {}.",
+                copy.file_name().unwrap_or_default().to_string_lossy()
+            ),
+            Err(_) => String::new(),
+        };
+        problem(format!(
+            "Could not read {what}: starting afresh.{kept}\n{e}"
+        ));
+        T::default()
+    })
+}
+
 /// Writes a settings file through a temporary file, so a crash mid-write never leaves a broken
 /// file, with the user's own file access.
 pub fn save<T: Serialize>(path: &Path, value: &T) -> io::Result<()> {
@@ -1806,6 +1832,76 @@ pub fn save<T: Serialize>(path: &Path, value: &T) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Whether `new` holds every value of `old` (a list may have grown); the path of the first
+    /// one it lost.
+    fn lost(old: &toml::Value, new: &toml::Value, at: String) -> Option<String> {
+        match (old, new) {
+            (toml::Value::Table(o), toml::Value::Table(n)) => o.iter().find_map(|(k, v)| {
+                let at = format!("{at}.{k}");
+                match n.get(k) {
+                    Some(w) => lost(v, w, at),
+                    None => Some(at),
+                }
+            }),
+            (toml::Value::Array(o), toml::Value::Array(n)) if n.len() >= o.len() => o
+                .iter()
+                .zip(n)
+                .enumerate()
+                .find_map(|(i, (v, w))| lost(v, w, format!("{at}[{i}]"))),
+            // a file has fewer digits than the f32 it is read into
+            (toml::Value::Float(o), toml::Value::Float(n)) => ((o - n).abs() > 1e-4).then_some(at),
+            _ => (old != new).then_some(at),
+        }
+    }
+
+    #[test]
+    fn files_of_older_versions_are_read_whole() {
+        fn whole<T: DeserializeOwned + Serialize>(name: &str, text: &str) {
+            let new: T = toml::from_str(text).unwrap_or_else(|e| panic!("{name}: {e}"));
+            let (old, new) = (
+                toml::from_str(text).unwrap(),
+                toml::Value::try_from(&new).unwrap(),
+            );
+            assert_eq!(lost(&old, &new, name.into()), None);
+        }
+        macro_rules! version {
+            ($v:literal) => {
+                whole::<Backup>($v, include_str!(concat!("../tests/", $v, "/backup.toml")));
+                whole::<Preferences>(
+                    $v,
+                    include_str!(concat!("../tests/", $v, "/preferences.toml")),
+                );
+                whole::<WindowState>($v, include_str!(concat!("../tests/", $v, "/window.toml")));
+                whole::<Running>($v, include_str!(concat!("../tests/", $v, "/lighting.toml")));
+                whole::<NetworkLighting>(
+                    $v,
+                    include_str!(concat!("../tests/", $v, "/network-lighting.toml")),
+                );
+            };
+        }
+        version!("0.1.0-beta.1");
+        version!("0.1.0-beta.6");
+    }
+
+    #[test]
+    fn a_damaged_file_is_kept_and_told() {
+        let dir = std::env::temp_dir().join(format!("shimmer-damaged-{}", std::process::id()));
+        let path = dir.join("scenes.toml");
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(&path, "scene = [[[").unwrap();
+        let mut told = String::new();
+        let scenes: Scenes = load_or_default(&path, "the scenes", |p| told = p);
+        save(&path, &scenes).unwrap();
+        assert!(told.contains("kept as scenes.toml.damaged."), "{told}");
+        assert_eq!(
+            fs::read_to_string(dir.join("scenes.toml.damaged")).unwrap(),
+            "scene = [[["
+        );
+        let _: Scenes = load_or_default(&path, "the scenes", |p| panic!("{p}"));
+        let _: Scenes = load_or_default(&dir.join("none.toml"), "nothing", |p| panic!("{p}"));
+        fs::remove_dir_all(dir).unwrap();
+    }
 
     #[test]
     fn known_parts_load_and_a_component_takes_one() {

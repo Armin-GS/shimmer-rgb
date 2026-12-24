@@ -12,11 +12,8 @@ use std::time::{Duration, Instant};
 const SAVE_AFTER: Duration = Duration::from_secs(2);
 
 pub fn run(rx: Receiver<super::Job>, on_event: impl Fn(Event), path: PathBuf) {
-    let saved = shimmer_config::load::<Running>(&path).unwrap_or_else(|e| {
-        on_event(Event::Problem(format!(
-            "Could not read the saved effect.\n{e}"
-        )));
-        Running::default()
+    let saved: Running = shimmer_config::load_or_default(&path, "the effect that ran", |p| {
+        on_event(Event::Problem(p))
     });
     let (mut effect, mut scene) = (saved.effect, saved.scene);
     on_event(Event::Effect(effect));

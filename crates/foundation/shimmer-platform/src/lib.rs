@@ -23,7 +23,7 @@ pub use tray::{Item as TrayItem, Tray, TrayAction};
 use std::fs::File;
 use std::io;
 use std::os::windows::io::{AsRawHandle, FromRawHandle};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 /// Lighting apps that stop Shimmer RGB: they would fight it over the same devices (lower-case
 /// image names).
@@ -428,11 +428,15 @@ pub fn config_dir() -> io::Result<PathBuf> {
     let base = PathBuf::from(
         std::env::var_os("APPDATA").ok_or_else(|| io::Error::other("APPDATA is not set"))?,
     );
+    Ok(settings_in(&base))
+}
+
+fn settings_in(base: &Path) -> PathBuf {
     let (dir, former) = (base.join("Shimmer RGB"), base.join("Glint RGB"));
     if !dir.exists() && former.is_dir() && as_user(|| std::fs::rename(&former, &dir)).is_err() {
-        return Ok(former);
+        return former;
     }
-    Ok(dir)
+    dir
 }
 
 /// Makes this process per-monitor DPI aware, as screen duplication needs and so display sizes
@@ -711,6 +715,25 @@ impl Drop for NamedMutex {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn settings_under_the_former_name_move_once() {
+        let base = std::env::temp_dir().join(format!("shimmer-names-{}", std::process::id()));
+        let (new, old) = (base.join("Shimmer RGB"), base.join("Glint RGB"));
+        std::fs::create_dir_all(old.join("effects")).unwrap();
+        std::fs::write(old.join("scenes.toml"), "kept").unwrap();
+        assert_eq!(super::settings_in(&base), new);
+        assert_eq!(
+            std::fs::read_to_string(new.join("scenes.toml")).unwrap(),
+            "kept"
+        );
+        assert!(new.join("effects").is_dir() && !old.exists());
+        // an old folder beside the new one is left alone
+        std::fs::create_dir(&old).unwrap();
+        assert_eq!(super::settings_in(&base), new);
+        assert!(old.is_dir());
+        std::fs::remove_dir_all(base).unwrap();
+    }
+
     #[test]
     fn a_named_mutex_is_taken_and_given_back() {
         let name = format!("Local\\shimmer-test-{}", std::process::id());

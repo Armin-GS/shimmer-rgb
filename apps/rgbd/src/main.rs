@@ -81,7 +81,9 @@ use shimmer_platform::LOG;
 
 /// Changes the preferences file, keeping what the change does not touch.
 fn change_prefs(path: &Path, outbox: &Mutex<Outbox<&File>>, change: impl FnOnce(&mut Preferences)) {
-    let mut p = shimmer_config::load::<Preferences>(path).unwrap_or_default();
+    let mut p: Preferences = shimmer_config::load_or_default(path, "the preferences", |p| {
+        outbox.lock().unwrap().send(Event::Problem(p))
+    });
     change(&mut p);
     if let Err(e) = shimmer_config::save(path, &p) {
         outbox.lock().unwrap().send(Event::Problem(format!(
@@ -168,11 +170,8 @@ fn run() -> std::io::Result<()> {
     }
     let net_state = running.clone();
     let prefs_path = dir.join("preferences.toml");
-    let prefs = shimmer_config::load::<Preferences>(&prefs_path).unwrap_or_else(|e| {
-        outbox.lock().unwrap().send(Event::Problem(format!(
-            "Could not read the preferences.\n{e}"
-        )));
-        Preferences::default()
+    let prefs: Preferences = shimmer_config::load_or_default(&prefs_path, "the preferences", |p| {
+        outbox.lock().unwrap().send(Event::Problem(p))
     });
     outbox
         .lock()
@@ -229,16 +228,14 @@ fn run() -> std::io::Result<()> {
         let welcomed =
             shimmer_config::load::<shimmer_config::WindowState>(&dir.join("window.toml"))
                 .is_ok_and(|w| w.welcomed);
-        match shimmer_config::load::<shimmer_config::Setup>(&dir.join("setup.toml")) {
-            Ok(setup) if welcomed => {
-                for c in shimmer_api::setup_commands(&setup) {
-                    q.send(c, None);
-                }
+        let setup: shimmer_config::Setup =
+            shimmer_config::load_or_default(&dir.join("setup.toml"), "the device setup", |p| {
+                outbox.lock().unwrap().send(Event::Problem(p))
+            });
+        if welcomed {
+            for c in shimmer_api::setup_commands(&setup) {
+                q.send(c, None);
             }
-            Ok(_) => {}
-            Err(e) => outbox.lock().unwrap().send(Event::Problem(format!(
-                "Could not read the device setup.\n{e}"
-            ))),
         }
     }
     outbox.lock().unwrap().send(Event::Owner(owner.clone()));
@@ -445,7 +442,10 @@ fn new_token() -> String {
 /// An effect picked by kind as the settings it last ran with by hand (its defaults the first
 /// time), and each effect run by hand kept as its kind's settings in `path`.
 fn remember<W: Write>(command: Command, path: &Path, outbox: &Mutex<Outbox<W>>) -> Command {
-    let mut kept = shimmer_config::load::<EffectSettings>(path).unwrap_or_default();
+    let mut kept: EffectSettings =
+        shimmer_config::load_or_default(path, "the effects' settings", |p| {
+            outbox.lock().unwrap().send(Event::Problem(p))
+        });
     let effect = match command {
         Command::Pick(kind) => kept
             .effect
@@ -936,14 +936,9 @@ fn run_schedule(
 ) {
     let send = |event| outbox.lock().unwrap().send(event);
     let (path, scenes_path) = (dir.join("schedule.toml"), dir.join("scenes.toml"));
-    let mut s = shimmer_config::load::<Schedule>(&path).unwrap_or_else(|e| {
-        send(Event::Problem(format!("Could not read the schedule.\n{e}")));
-        Schedule::default()
-    });
-    let mut scenes = shimmer_config::load::<Scenes>(&scenes_path).unwrap_or_else(|e| {
-        send(Event::Problem(format!("Could not read the scenes.\n{e}")));
-        Scenes::default()
-    });
+    let problem = |p| send(Event::Problem(p));
+    let mut s: Schedule = shimmer_config::load_or_default(&path, "the schedule", problem);
+    let mut scenes: Scenes = shimmer_config::load_or_default(&scenes_path, "the scenes", problem);
     send(Event::Scenes(scenes.scene.clone()));
     send(Event::Schedule(s.clone()));
     let (mut run, mut state) = (ScheduleRun::default(), None);
@@ -1305,6 +1300,9 @@ struct Outbox<W> {
     receiving: Vec<shimmer_api::Kind>,
     /// The outputs failing now, by address (`Event::Trouble`).
     trouble: Vec<(String, String)>,
+    /// The first problem met before any window, for the first one to show.
+    early: Option<String>,
+    greeted: bool,
     owner: Option<Option<String>>,
 }
 
@@ -1333,6 +1331,8 @@ impl<W: Write> Outbox<W> {
             usb: None,
             receiving: Vec::new(),
             trouble: Vec::new(),
+            early: None,
+            greeted: false,
             owner: None,
         }
     }
@@ -1340,6 +1340,9 @@ impl<W: Write> Outbox<W> {
     fn send(&mut self, event: Event) {
         if let Event::Problem(ref p) = event {
             shimmer_platform::note(LOG, &format!("problem: {}", p.replace('\n', " | ")));
+            if !self.greeted {
+                self.early.get_or_insert_with(|| p.clone());
+            }
         }
         match event {
             Event::Status(ref s) if s == "Ready" => self.ready = true,
@@ -1456,6 +1459,10 @@ impl<W: Write> Outbox<W> {
         }
         if let Some(memory) = self.memory.clone() {
             self.send(memory);
+        }
+        self.greeted = true;
+        if let Some(p) = self.early.take() {
+            self.send(Event::Problem(p));
         }
         for target in self.identifying.clone() {
             self.send(Event::Identifying { target, on: true });

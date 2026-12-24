@@ -1,0 +1,12 @@
+welcomed = true
+close_note_shown = false
+quit_on_close = false
+theme = "dark"
+inches = true
+gpu = false
+hide_resources = false
+quiet_growth = true
+no_update_check = false
+betas = false
+update_checked = 0
+favourites = ["Fire", "Comet"]

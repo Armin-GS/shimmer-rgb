@@ -96,9 +96,12 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     let effects_dir = shimmer_platform::config_dir()?.join("effects");
     let _ = shimmer_api::load_user_effects(&effects_dir);
     let window_path = shimmer_platform::config_dir()?.join("window.toml");
-    let window = Rc::new(RefCell::new(shimmer_config::load::<WindowState>(
-        &window_path,
-    )?));
+    let mut unread = None;
+    let window: WindowState =
+        shimmer_config::load_or_default(&window_path, "the window's settings", |p| {
+            unread = Some(p)
+        });
+    let window = Rc::new(RefCell::new(window));
     // the processor draws by default (lowest memory); without a usable graphics card it still does
     #[cfg(feature = "sim")]
     let headless = sim::headless()?;
@@ -121,7 +124,12 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     ui.global::<EffectState>()
         .set_thumbs(slint::ModelRc::new(VecModel::from(effect_thumbs())));
     let path = shimmer_platform::config_dir()?.join("setup.toml");
-    let setup = Rc::new(RefCell::new(shimmer_config::load::<Setup>(&path)?));
+    let setup: Setup =
+        shimmer_config::load_or_default(&path, "the device setup", |p| unread = Some(p));
+    if let Some(p) = unread {
+        show_problem(&ui, p.into());
+    }
+    let setup = Rc::new(RefCell::new(setup));
     setup.borrow_mut().place_lit();
     let blinking = Blinking::default();
     let headers = Rc::new(VecModel::from(header_views(&mut setup.borrow_mut(), &[])));
