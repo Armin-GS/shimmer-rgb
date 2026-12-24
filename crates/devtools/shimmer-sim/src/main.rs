@@ -13,11 +13,14 @@ use std::path::PathBuf;
 type Check = (&'static str, fn(&mut World) -> Outcome);
 
 /// The checks by name, in the order they run.
-const CHECKS: [Check; 4] = [
+const CHECKS: [Check; 7] = [
     ("devices", device_list),
     ("smoke", smoke),
     ("parts", parts),
     ("signin", sign_in),
+    ("update", update),
+    ("damaged", damaged),
+    ("mishaps", mishaps),
 ];
 
 fn main() {
@@ -493,4 +496,229 @@ fn sign_in(w: &mut World) -> Outcome {
     daemon.quit(w)?;
     let crash = w.file("settings/crash.txt");
     must(crash.is_empty(), &format!("crashes: {crash}"))
+}
+
+/// The crash record is empty.
+fn no_crash(w: &World) -> Outcome {
+    let crash = w.file("settings/crash.txt");
+    must(crash.is_empty(), &format!("crashes: {crash}"))
+}
+
+/// Started on the settings files of 0.1.0-beta.1: the device lights by itself, and the scenes,
+/// the schedule and the preferences are all there.
+fn update(w: &mut World) -> Outcome {
+    const OLD: &str = "../../../crates/control/shimmer-config/tests/0.1.0-beta.1";
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    let old = |name: &str| {
+        std::fs::read_to_string(exe.with_file_name(OLD).join(name)).map_err(|e| e.to_string())
+    };
+    let wled = lights::Wled::start(30)?;
+    let backup: shimmer_config::Backup =
+        toml::from_str(&old("backup.toml")?).map_err(|e| e.to_string())?;
+    let mut setup = backup.setup.clone();
+    setup.header[2].address = wled.address.clone();
+    let write = |w: &World, name: &str, text: String| {
+        std::fs::write(w.dir.join("settings").join(name), text).map_err(|e| e.to_string())
+    };
+    let text = |v: Result<String, toml::ser::Error>| v.map_err(|e| e.to_string());
+    write(w, "setup.toml", text(toml::to_string(&setup))?)?;
+    write(w, "scenes.toml", text(toml::to_string(&backup.scenes))?)?;
+    let mut schedule = backup.schedule.clone();
+    schedule.on = false; // the effect that ran, whatever the hour
+    schedule.rule.clear();
+    write(w, "schedule.toml", text(toml::to_string(&schedule))?)?;
+    // under the name this version gave it
+    write(w, "board-lighting.toml", old("lighting.toml")?)?;
+    write(w, "preferences.toml", old("preferences.toml")?)?;
+    let mut daemon = Rgbd::start(w)?;
+    until("light on its own", 10.0, || {
+        wled.shown().iter().any(|c| *c != [0; 3]).then_some(())
+    })?;
+    let link = Link::open();
+    link.wait("the scenes", |e| match e {
+        Event::Scenes(s) => (*s == backup.scenes.scene).then_some(()),
+        _ => None,
+    })?;
+    link.wait("the schedule", |e| match e {
+        Event::Schedule(s) => (*s == schedule).then_some(()),
+        _ => None,
+    })?;
+    link.wait("the brightness", |e| match e {
+        Event::Brightness(v) => (*v == 65).then_some(()),
+        _ => None,
+    })?;
+    drop(link);
+    let mut window = Window::open(w)?;
+    window.click("Scenes")?;
+    // the list in the bar, beside its label
+    std::thread::sleep(std::time::Duration::from_millis(500));
+    for order in [
+        "press 355 28",
+        "release 355 28",
+        "press 305 67",
+        "release 305 67",
+    ] {
+        window.order(order)?;
+        std::thread::sleep(std::time::Duration::from_millis(300));
+    }
+    std::thread::sleep(std::time::Duration::from_secs(1));
+    window.shot(&w.dir.join("scenes.png"))?;
+    must(
+        window
+            .tree()?
+            .iter()
+            .all(|e| e["label"] != "Choose a scene in the bar."),
+        "no scene was picked",
+    )?;
+    must(daemon.runs(), "the background program stopped")?;
+    drop(window);
+    daemon.quit(w)?;
+    no_crash(w)
+}
+
+/// Every settings file damaged: both programs start, say so, and keep a copy of each file they
+/// write over.
+fn damaged(w: &mut World) -> Outcome {
+    const BROKEN: &str = "not [ a = settings file";
+    let files = [
+        "preferences",
+        "schedule",
+        "scenes",
+        "lighting",
+        "network-lighting",
+        "effect-settings",
+        "setup",
+        "window",
+    ];
+    for f in files {
+        w.settings(&format!("{f}.toml"), BROKEN)?;
+    }
+    let mut daemon = Rgbd::start(w)?;
+    let link = Link::open();
+    link.wait("the problem told", |e| match e {
+        Event::Problem(p) => p.contains(".damaged").then_some(()),
+        _ => None,
+    })?;
+    link.send(Command::Effect(Some(Kind::Fire.defaults())));
+    link.send(Command::Brightness(50));
+    link.send(Command::SetScenes(Vec::new()));
+    drop(link);
+    let mut window = Window::open(w)?;
+    until("the problem in the window", 10.0, || {
+        let all = window.tree().ok()?;
+        all.iter()
+            .any(|e| e["label"].as_str().is_some_and(|l| l.contains(".damaged")))
+            .then_some(())
+    })?;
+    window.shot(&w.dir.join("damaged.png"))?;
+    must(daemon.runs(), "the background program stopped")?;
+    drop(window);
+    daemon.quit(w)?;
+    for f in files {
+        must(
+            w.file(&format!("settings/{f}.toml.damaged")) == BROKEN,
+            &format!("{f}.toml was not kept"),
+        )?;
+    }
+    must(
+        w.file("settings/preferences.toml")
+            .contains("brightness = 50"),
+        "the new brightness was not saved",
+    )?;
+    no_crash(w)
+}
+
+/// A device unplugged while an effect runs and while the PC sleeps is lit again once back, the
+/// others light on meanwhile, and the window outlives the background program.
+fn mishaps(w: &mut World) -> Outcome {
+    let files = devices::from_protocols();
+    let device = files
+        .iter()
+        .find(|d| d.name.contains("BlackWidow"))
+        .ok_or("no BlackWidow in the list")?;
+    w.plug(&[device])?;
+    let wled = lights::Wled::start(30)?;
+    let daemon = Rgbd::start(w)?;
+    let link = Link::open();
+    let leds = link.wait("the keyboard listed", |e| match e {
+        Event::Usb { devices, .. } => devices.iter().find(|d| d.0 == device.key()).map(|d| d.2),
+        _ => None,
+    })?;
+    let usb = shimmer_config::FIRST_USB;
+    // in the setup file as well, for the start after the crash
+    let output = |number, address: String, leds| shimmer_config::HeaderSetup {
+        number,
+        address,
+        component: vec![shimmer_config::Component {
+            name: "Lights".into(),
+            kind: "Strip".into(),
+            leds,
+            copies: 1,
+            place: Some(shimmer_config::Place::CENTRE),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let setup = shimmer_config::Setup {
+        header: vec![
+            output(4, wled.address.clone(), 30),
+            output(usb, format!("usb:{}", device.key()), leds),
+        ],
+        ..Default::default()
+    };
+    w.settings(
+        "setup.toml",
+        &toml::to_string(&setup).map_err(|e| e.to_string())?,
+    )?;
+    shimmer_api::setup_commands(&setup)
+        .into_iter()
+        .for_each(|c| link.send(c));
+    link.send(Command::Effect(Some(Kind::RainbowWave.defaults())));
+    let count = |w: &World| w.sent(device.vid, device.pid).len();
+    let more = |w: &World, what: &str| {
+        let before = count(w);
+        until(what, 20.0, || (count(w) > before + 20).then_some(()))
+    };
+    more(w, "a lit keyboard")?;
+    w.plug(&[])?;
+    let frames = wled.frames.lock().unwrap().len();
+    until("the other light going on", 5.0, || {
+        (wled.frames.lock().unwrap().len() > frames + 30).then_some(())
+    })?;
+    w.plug(&[device])?;
+    more(w, "the keyboard lit again once back")?;
+    w.event("sleep")?;
+    std::thread::sleep(std::time::Duration::from_millis(500));
+    w.plug(&[])?;
+    w.event("wake")?;
+    std::thread::sleep(std::time::Duration::from_secs(1));
+    w.plug(&[device])?;
+    more(w, "the keyboard lit again after sleep")?;
+    drop(link);
+    let mut window = Window::open(w)?;
+    std::thread::sleep(std::time::Duration::from_secs(1));
+    drop(daemon); // killed, as a crash would
+    until("the window saying so", 10.0, || {
+        let all = window.tree().ok()?;
+        all.iter()
+            .any(|e| {
+                e["label"]
+                    .as_str()
+                    .is_some_and(|l| l.contains("background program stopped"))
+            })
+            .then_some(())
+    })?;
+    drop(window);
+    // opened again, the window starts it and the lights resume
+    let (frames, sent) = (wled.frames.lock().unwrap().len(), count(w));
+    let window = Window::open(w)?;
+    let lit = until("lights after a crash", 15.0, || {
+        (wled.frames.lock().unwrap().len() > frames + 10 && count(w) > sent + 20).then_some(())
+    });
+    drop(window);
+    // the window started it, so it is not stopped with this check
+    w.event("quit")?;
+    until("quitting", 10.0, || (!app::serving()).then_some(()))?;
+    lit?;
+    no_crash(w)
 }

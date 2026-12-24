@@ -21,3 +21,4 @@ shimmer-config = { path = "../../control/shimmer-config" }
 shimmer-devices = { path = "../../hardware/shimmer-devices" }
 shimmer-platform = { path = "../../foundation/shimmer-platform" }
 serde_json = "1"
+toml = "0.9"

@@ -150,7 +150,7 @@ pub fn start(w: &World, name: &str, headless: bool) -> Outcome<Child> {
 }
 
 /// Whether a simulated background program serves its pipe.
-fn serving() -> bool {
+pub fn serving() -> bool {
     std::fs::read_dir(r"\\.\pipe\")
         .into_iter()
         .flatten()
