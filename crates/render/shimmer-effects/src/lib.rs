@@ -2568,8 +2568,12 @@ fn value_noise(x: f32, y: f32) -> f32 {
 mod tests {
     use super::*;
 
+    /// Held by each test that sets the games' state, which is one for the whole process.
+    static GAMES: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
     #[test]
     fn rocket_league_shows_a_clubs_own_colour_unless_the_effects_are_chosen() {
+        let _turn = GAMES.lock();
         let mut e = Kind::RocketLeague.defaults();
         let mut c = Canvas::default();
         let red = 0xFF_0000 as f32 + 1.0;
@@ -2680,6 +2684,7 @@ mod tests {
 
     #[test]
     fn every_effect_draws_without_allocating_and_moves_with_time() {
+        let _turn = GAMES.lock();
         let mut c = Canvas::default();
         // user effects come from files: their own test in `user` draws them
         for (n, &kind) in Kind::ALL[..Kind::ALL.len() - 1].iter().enumerate() {

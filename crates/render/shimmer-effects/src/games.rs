@@ -752,6 +752,10 @@ pub(crate) fn league(e: &Effect, t: f32, c: &mut Canvas) {
 
 // ─── Forza ──────────────────────────────────────────────────────────
 
+/// The shortest a flash is lit (s): the output's flash limit takes a sixth of a second from dark to
+/// full, so a shorter one never gets bright.
+const FLASH: f32 = 0.2;
+
 /// Forza's parts, lowest first: speed streaks, the rev lights (segments from the low colour to
 /// the redline colour, all flashing past the shift point), the brake light, sliding and a
 /// sweep at each gear change. Dim out of a race.
@@ -762,7 +766,7 @@ pub(crate) fn forza(e: &Effect, t: f32, c: &mut Canvas) {
     }
     let ar = aspects(e);
     let shift = f32::from(e.number(0).min(100)) / 100.0;
-    let flash = g.revs > shift && (t * 8.0).fract() < 0.5;
+    let flash = g.revs > shift && t % (2.0 * FLASH) < FLASH;
     // streaks pass faster with speed, up to about 250 km/h
     let pace = (g.speed / 70.0).min(1.0);
     let gear = since(g.shifted_at, 0.3);
@@ -816,11 +820,10 @@ pub(crate) fn flight_sim(e: &Effect, t: f32, c: &mut Canvas) {
         return idle(e, e.colour, c);
     }
     let on = |bit: u8| g.status & bit != 0;
-    // the beacon flashes once a second; the strobes twice every 1.2 s
-    let beacon = soft(t.fract() - 0.1, 0.1);
-    let strobe = t % 1.2;
-    let strobe = strobe < 0.05 || (0.15..0.2).contains(&strobe);
-    let warn = (t * 6.0).fract() < 0.5;
+    // the beacon flashes once a second, the strobes every 1.2 s
+    let beacon = soft(t.fract() - 0.2, 0.2);
+    let strobe = t % 1.2 < FLASH;
+    let warn = t % (2.0 * FLASH) < FLASH;
     draw_parts(e, c, [0; 3], |bit, u, v| match bit {
         2 if on(Game::NAV) && u < 0.5 => Some(([255, 20, 20], (1.0 - u / 0.35).clamp(0.0, 1.0))),
         2 if on(Game::NAV) => Some(([20, 255, 60], ((u - 0.65) / 0.35).clamp(0.0, 1.0))),
