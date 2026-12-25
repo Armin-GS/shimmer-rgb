@@ -14,7 +14,7 @@ use std::path::PathBuf;
 type Check = (&'static str, fn(&mut World) -> Outcome);
 
 /// The checks by name, in the order they run.
-const CHECKS: [Check; 15] = [
+const CHECKS: [Check; 16] = [
     ("devices", device_list),
     ("smoke", smoke),
     ("parts", parts),
@@ -28,6 +28,7 @@ const CHECKS: [Check; 15] = [
     ("crash", crash),
     ("picture", picture),
     ("editing", editing),
+    ("find", find),
     ("flight", games::flight),
     ("games", games::games),
 ];
@@ -1183,6 +1184,45 @@ fn editing(w: &mut World) -> Outcome {
     window.order("key Up")?;
     pause();
     must(value(&mut window)?.0 == held, "the keys did not come back")?;
+    drop(window);
+    daemon.quit(w)?;
+    no_crash(w)
+}
+
+/// A WLED light found on the network from the Devices page: nothing typed, its own name and LED
+/// count taken, and lit at once.
+fn find(w: &mut World) -> Outcome {
+    let wled = lights::Wled::start(48)?;
+    let daemon = Rgbd::start(w)?;
+    Link::open().send(Command::Effect(Some(Kind::Solid.defaults())));
+    let mut window = Window::open(w)?;
+    let shows = |window: &mut Window, text: &str| {
+        until(&format!("\"{text}\" on show"), 6.0, || {
+            let all = window.tree().ok()?;
+            (all.iter().any(|e| e.to_string().contains(text))).then_some(())
+        })
+    };
+    window.click("Devices")?;
+    window.click("Add network device")?;
+    shows(&mut window, "No new light answered")?;
+    window.shot(&w.dir.join("none.png"))?;
+    w.set("wled", json!(lights::Wled::findable("Desk lamp", 48)?))?;
+    window.click("Look again")?;
+    shows(&mut window, "48 LEDs")?;
+    window.order("size 1230 640")?;
+    std::thread::sleep(std::time::Duration::from_millis(500));
+    window.shot(&w.dir.join("found.png"))?;
+    window.click("Desk lamp")?;
+    until("the light lit", 6.0, || {
+        all(&wled, Kind::Solid.defaults().colour)
+    })?;
+    std::thread::sleep(std::time::Duration::from_millis(500));
+    window.shot(&w.dir.join("used.png"))?;
+    let setup = w.file("settings/setup.toml");
+    must(
+        setup.contains("Desk lamp") && setup.contains("localhost") && setup.contains("leds = 48"),
+        &format!("the setup holds something else: {setup}"),
+    )?;
     drop(window);
     daemon.quit(w)?;
     no_crash(w)

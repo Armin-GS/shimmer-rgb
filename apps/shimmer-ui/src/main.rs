@@ -22,6 +22,7 @@ mod sim;
 mod themes;
 mod update;
 mod views;
+mod wled;
 use views::*;
 
 /// Identify blinks running now, as `[header, first LED, count]`; each one's button shows Stop.
@@ -61,6 +62,8 @@ thread_local! {
     static HISTORY: RefCell<History<Setup>> = RefCell::default();
     /// The same for the Scenes page.
     static SCENE_HISTORY: RefCell<History<Vec<Scene>>> = RefCell::default();
+    /// The WLED lights found on the network, as the Devices page lists them.
+    static WLED: RefCell<Vec<wled::Found>> = const { RefCell::new(Vec::new()) };
     /// Set while Undo or Redo puts a setup back, so that change is not recorded itself.
     static RESTORING: Cell<bool> = const { Cell::new(false) };
     /// The devices of the last Detect, for the device report.
@@ -1921,6 +1924,60 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             let h = s.header_mut(header_number(n));
             (h.name, h.address) = (name.clone(), address.clone());
         });
+    });
+    // lights found on the network, those set up already left out
+    let g = ui.global::<WledState>();
+    let weak = ui.as_weak();
+    g.on_find(move || {
+        let Some(ui) = weak.upgrade() else { return };
+        let g = ui.global::<WledState>();
+        if g.get_searching() {
+            return;
+        }
+        g.set_searching(true);
+        let weak = weak.clone();
+        std::thread::spawn(move || {
+            let lights = wled::find();
+            let _ = weak.upgrade_in_event_loop(move |ui| {
+                WLED.set(lights);
+                ui.global::<WledState>().set_searching(false);
+                ui.global::<WledState>().set_searched(true);
+                ui.global::<WledState>().invoke_show();
+            });
+        });
+    });
+    let (s, weak) = (setup.clone(), ui.as_weak());
+    g.on_show(move || {
+        let Some(ui) = weak.upgrade() else { return };
+        let s = s.borrow();
+        WLED.with_borrow_mut(|f| f.retain(|f| s.header.iter().all(|h| h.address != f.address)));
+        let rows = WLED.with_borrow(|f| {
+            f.iter()
+                .map(|f| WledLight {
+                    name: f.name.as_str().into(),
+                    leds: format!("{} LEDs", f.leds).into(),
+                })
+                .collect::<Vec<_>>()
+        });
+        ui.global::<WledState>()
+            .set_found(slint::ModelRc::new(VecModel::from(rows)));
+    });
+    let (c, weak) = (change_network.clone(), ui.as_weak());
+    g.on_use(move |n, i| {
+        let Some(light) = WLED.with_borrow(|f| f.get(i.max(0) as usize).cloned()) else {
+            return;
+        };
+        c(&|s| {
+            let h = s.header_mut(header_number(n));
+            (h.name, h.address) = (light.name.clone(), light.address.clone());
+            // the one strip a new device comes with takes the light's own count
+            if let [strip] = &mut h.component[..] {
+                strip.leds = light.leds;
+            }
+        });
+        if let Some(ui) = weak.upgrade() {
+            ui.global::<WledState>().invoke_show();
+        }
     });
     let (c, esc) = (change_network.clone(), edit_scenes.clone());
     ui.on_remove_network(move |n| {

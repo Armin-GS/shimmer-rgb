@@ -47,6 +47,45 @@ impl Wled {
         Ok(Self { address, frames })
     }
 
+    /// Answers whoever looks for WLED lights at the address returned, and says on its own page
+    /// that it is `name` with `leds` LEDs.
+    pub fn findable(name: &str, leds: u32) -> Outcome<String> {
+        let text = |e: std::io::Error| e.to_string();
+        let ask = UdpSocket::bind(("127.0.0.1", 0)).map_err(text)?;
+        let page = TcpListener::bind(("127.0.0.1", 0)).map_err(text)?;
+        let port = page.local_addr().map_err(text)?.port();
+        let address = ask.local_addr().map_err(text)?.to_string();
+        std::thread::spawn(move || {
+            let mut q = [0; 512];
+            while let Ok((n, from)) = ask.recv_from(&mut q) {
+                // the question again, answered with "Lamp" of its name on this PC at `port`
+                let mut a = q[..n].to_vec();
+                (a[2], a[7], a[11]) = (0x84, 1, 1);
+                a.extend([0xC0, 12, 0, 12, 0, 1, 0, 0, 0, 10, 0, 7, 4]);
+                let instance = a.len() as u8 - 1;
+                a.extend(b"Lamp\xC0\x0C");
+                a.extend([0xC0, instance, 0, 33, 0, 1, 0, 0, 0, 10, 0, 17, 0, 0, 0, 0]);
+                a.extend(port.to_be_bytes());
+                a.extend(b"\x09localhost\0");
+                let _ = ask.send_to(&a, from);
+            }
+        });
+        let info = serde_json::json!({"name": name, "leds": {"count": leds}}).to_string();
+        std::thread::spawn(move || {
+            for mut s in page.incoming().flatten() {
+                let mut request = [0; 512];
+                let n = s.read(&mut request).unwrap_or(0);
+                let known = request[..n].starts_with(b"GET /json/info ");
+                let body = if known { info.as_str() } else { "" };
+                let _ = write!(
+                    s,
+                    "HTTP/1.0 200 OK\r\nContent-Type: application/json\r\n\r\n{body}"
+                );
+            }
+        });
+        Ok(address)
+    }
+
     /// What it shows now.
     pub fn shown(&self) -> Vec<[u8; 3]> {
         let f = self.frames.lock().unwrap();

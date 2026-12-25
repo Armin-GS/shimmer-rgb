@@ -466,6 +466,26 @@ component TestColours inherits HorizontalLayout {
     Caption { text: round(root.brightness) + "%"; width: 36px; vertical-alignment: center; }
 }
 
+// A WLED light found on the network.
+export struct WledLight {
+    name: string,
+    // "60 LEDs"
+    leds: string,
+}
+
+// Looking for WLED lights on the network, for a network device without an address yet.
+export global WledState {
+    in-out property <bool> searching;
+    // a search has ended: an empty list says none answered
+    in-out property <bool> searched;
+    in property <[WledLight]> found;
+    callback find();
+    // list what was found again, without those set up since
+    callback show();
+    // output number, index in `found`: the output becomes that light
+    callback use(int, int);
+}
+
 export component DevicesPage inherits Rectangle {
     in property <[HeaderView]> headers;
     // output k is selected as 10 + k, Other devices as 4
@@ -625,6 +645,7 @@ export component DevicesPage inherits Rectangle {
                             clicked => {
                                 root.add-network();
                                 root.selected = 10 + root.network-count - 1;
+                                WledState.find();
                             }
                         }
                         if root.openrgb-state > 0 || root.openrgb-count > 0: HorizontalLayout {
@@ -770,7 +791,7 @@ export component DevicesPage inherits Rectangle {
                             Emphasis { text: root.header.problem; color: Theme.attention; overflow: elide; }
                         }
                         BodyText {
- text: root.header.usb ? root.leds(root.header.total) + " set up · " + (root.header.memory ? "memory over SMBus" : "USB " + root.header.address) + (root.owner == "" ? "" : " while Shimmer RGB drives the devices") : root.header.lamps ? root.leds(root.header.total) + " set up · Windows Dynamic Lighting" + (root.lamps-state == 2 ? "" : root.lamps-state == 1 ? ", waiting for Windows" : " while Shimmer RGB drives the devices") : root.header.openrgb ? root.leds(root.header.total) + " set up · through OpenRGB" + (root.openrgb-state == 2 ? "" : root.openrgb-state == 1 ? ", waiting for its SDK server" : " while it runs") : root.header.network ? (root.header.address == "" ? "Enter its address below" : root.leds(root.header.total) + " set up · WLED at " + root.header.address) : "";
+ text: root.header.usb ? root.leds(root.header.total) + " set up · " + (root.header.memory ? "memory over SMBus" : "USB " + root.header.address) + (root.owner == "" ? "" : " while Shimmer RGB drives the devices") : root.header.lamps ? root.leds(root.header.total) + " set up · Windows Dynamic Lighting" + (root.lamps-state == 2 ? "" : root.lamps-state == 1 ? ", waiting for Windows" : " while Shimmer RGB drives the devices") : root.header.openrgb ? root.leds(root.header.total) + " set up · through OpenRGB" + (root.openrgb-state == 2 ? "" : root.openrgb-state == 1 ? ", waiting for its SDK server" : " while it runs") : root.header.network ? (root.header.address == "" ? "No address yet" : root.leds(root.header.total) + " set up · WLED at " + root.header.address) : "";
  
  }
                         // where its packets come from, as a colour and what it means
@@ -1108,6 +1129,29 @@ export component DevicesPage inherits Rectangle {
                         spacing: 8px;
                         SectionTitle { text: "Network device"; }
                         Caption { wrap: word-wrap; text: "A WLED device on your network. Shimmer RGB streams to it while it runs; WLED goes back to its own lighting 2 s after the stream stops."; }
+                        if root.header.address == "": HorizontalLayout {
+                            spacing: 8px;
+                            alignment: start;
+                            Button {
+                                text: WledState.searching ? "Looking..." : WledState.searched ? "Look again" : "Find it for me";
+                                primary: !WledState.searching && WledState.found.length == 0;
+                                enabled: !WledState.searching;
+                                clicked => { WledState.find(); }
+                            }
+                            if WledState.searched && !WledState.searching && WledState.found.length == 0: Hint {
+                                vertical-alignment: center;
+                                text: "No new light answered. Is it on, and on the same network as this PC?";
+                            }
+                        }
+                        if root.header.address == "": VerticalLayout {
+                            spacing: 6px;
+                            for light[i] in WledState.found: ListItem {
+                                text: light.name;
+                                detail: light.leds;
+                                active: true;
+                                clicked => { WledState.use(root.number, i); }
+                            }
+                        }
                         HorizontalLayout {
                             spacing: 8px;
                             BodyText { text: "Name"; width: 64px; vertical-alignment: center; }
@@ -1134,7 +1178,7 @@ export component DevicesPage inherits Rectangle {
                                 }
                             }
                         }
-                        Caption { wrap: word-wrap; text: "Press Enter to keep a change. If it does not light, check WLED's Sync settings for realtime UDP on port 21324."; }
+                        Caption { wrap: word-wrap; text: "Press Enter to keep a change. If it does not light, turn on realtime UDP in WLED's Sync settings."; }
                     }
                 }
 

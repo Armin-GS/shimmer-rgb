@@ -51,6 +51,7 @@ A change is picked up within about 20 ms.
 | `clock` | Seconds since Monday 0:00, in place of the PC's clock |
 | `date`, `zone` | The day of the year and the minutes local time is ahead of UTC, and the time zone's key, for the sun's times |
 | `file` | What a file dialog answers |
+| `wled` | Where the search for WLED lights asks (`lights::Wled::findable`) |
 | `taskbar` | `false` while the taskbar takes no icon (as just after sign-in); each try is a line of `tray.log` |
 | `events` | Things that happen, added at the end: `sleep`, `wake`, `display 0`, `display 1`, `shutdown`, `quit`, `menu`, `item <id>`, `hotkey <place>`, `key <across> <down>` |
 | `record` | `false` stops the report logs, for long runs |
