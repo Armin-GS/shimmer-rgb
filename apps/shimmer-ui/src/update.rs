@@ -10,6 +10,8 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 const RELEASES: &str = "https://api.github.com/repos/Armin-GS/shimmer-rgb/releases?per_page=30";
+/// Where a release's files are fetched from; a list naming any other place offers nothing.
+const FILES: &str = "https://github.com/Armin-GS/";
 const NO_WINDOW: u32 = 0x0800_0000;
 
 /// A release newer than this version.
@@ -70,6 +72,7 @@ pub fn pick(list: &str, current: &str, betas: bool, installed: bool) -> Option<R
                     .iter()
                     .find(|a| a["name"].as_str().is_some_and(|n| n.ends_with(end)))
                     .and_then(|a| a["browser_download_url"].as_str())
+                    .filter(|u| u.starts_with(FILES))
                     .map(str::to_string)
             };
             Some(Release {
@@ -88,7 +91,8 @@ fn fetch(url: &str, to: Option<&Path>) -> Result<Vec<u8>, String> {
     let curl = PathBuf::from(std::env::var_os("SystemRoot").unwrap_or("C:\\Windows".into()))
         .join("System32\\curl.exe");
     let mut c = Command::new(curl);
-    c.args(["-sSfL", "--max-time", "900", "-A", "Shimmer-RGB", url]);
+    c.args(["-sSfL", "--proto", "=https", "--proto-redir", "=https"]);
+    c.args(["--max-time", "900", "-A", "Shimmer-RGB", url]);
     if let Some(to) = to {
         c.arg("-o").arg(to);
     }
@@ -195,10 +199,10 @@ mod tests {
         let rel = |tag: &str, pre: bool| {
             format!(
                 r#"{{"tag_name":"{tag}","draft":false,"prerelease":{pre},"html_url":"https://x/{tag}","assets":[
-                {{"name":"Shimmer-RGB-{tag}-portable.zip","browser_download_url":"https://x/{tag}.zip"}},
-                {{"name":"Shimmer-RGB-{tag}-portable.zip.sha256","browser_download_url":"https://x/{tag}.zip.sha256"}},
-                {{"name":"Shimmer-RGB-{tag}-setup.msi","browser_download_url":"https://x/{tag}.msi"}},
-                {{"name":"Shimmer-RGB-{tag}-setup.msi.sha256","browser_download_url":"https://x/{tag}.msi.sha256"}}]}}"#
+                {{"name":"Shimmer-RGB-{tag}-portable.zip","browser_download_url":"https://github.com/Armin-GS/x/{tag}.zip"}},
+                {{"name":"Shimmer-RGB-{tag}-portable.zip.sha256","browser_download_url":"https://github.com/Armin-GS/x/{tag}.zip.sha256"}},
+                {{"name":"Shimmer-RGB-{tag}-setup.msi","browser_download_url":"https://github.com/Armin-GS/x/{tag}.msi"}},
+                {{"name":"Shimmer-RGB-{tag}-setup.msi.sha256","browser_download_url":"https://github.com/Armin-GS/x/{tag}.msi.sha256"}}]}}"#
             )
         };
         let list = format!(
@@ -211,12 +215,18 @@ mod tests {
         let r = pick(&list, "0.1.0-beta.4", false, false).unwrap();
         assert_eq!(
             (r.version.as_str(), r.package.as_str()),
-            ("0.1.0", "https://x/v0.1.0.zip")
+            ("0.1.0", "https://github.com/Armin-GS/x/v0.1.0.zip")
         );
         // betas on, installed: the newest beta's installer and its checksum
         let r = pick(&list, "0.1.0-beta.4", true, true).unwrap();
         assert_eq!(r.version, "0.2.0-beta.1");
-        assert_eq!(r.checksum, "https://x/v0.2.0-beta.1.msi.sha256");
+        assert_eq!(
+            r.checksum,
+            "https://github.com/Armin-GS/x/v0.2.0-beta.1.msi.sha256"
+        );
+        // a file kept anywhere else is not fetched
+        let other = list.replace("https://github.com/Armin-GS/", "https://example.com/");
+        assert_eq!(pick(&other, "0.1.0-beta.4", true, true), None);
         // already the newest
         assert_eq!(pick(&list, "0.2.0-beta.1", true, false), None);
         assert_eq!(pick("not json", "0.1.0", true, false), None);
