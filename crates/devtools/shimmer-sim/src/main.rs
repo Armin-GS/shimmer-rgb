@@ -14,7 +14,7 @@ use std::path::PathBuf;
 type Check = (&'static str, fn(&mut World) -> Outcome);
 
 /// The checks by name, in the order they run.
-const CHECKS: [Check; 9] = [
+const CHECKS: [Check; 10] = [
     ("devices", device_list),
     ("smoke", smoke),
     ("parts", parts),
@@ -22,6 +22,7 @@ const CHECKS: [Check; 9] = [
     ("update", update),
     ("damaged", damaged),
     ("mishaps", mishaps),
+    ("rules", rules),
     ("flight", games::flight),
     ("games", games::games),
 ];
@@ -723,5 +724,65 @@ fn mishaps(w: &mut World) -> Outcome {
     w.event("quit")?;
     until("quitting", 10.0, || (!app::serving()).then_some(()))?;
     lit?;
+    no_crash(w)
+}
+
+/// Whether the light shows `rgb` on every LED.
+fn all(wled: &lights::Wled, rgb: [u8; 3]) -> Option<()> {
+    let c = wled.shown();
+    (!c.is_empty() && c.iter().all(|&l| l == rgb)).then_some(())
+}
+
+/// Each kind of rule shows its lighting while its condition holds, and the light goes back after.
+fn rules(w: &mut World) -> Outcome {
+    use shimmer_api::{Lighting, Rule, Schedule, When};
+    let wled = lights::Wled::start(30)?;
+    let daemon = Rgbd::start(w)?;
+    let link = Link::open();
+    link.send(Command::Network(vec![(4, wled.address.clone())]));
+    link.send(across(4, 30));
+    let solid = |rgb| {
+        let mut e = Kind::Solid.defaults();
+        e.colour = rgb;
+        e
+    };
+    let own = [0, 0, 200];
+    link.send(Command::Effect(Some(solid(own))));
+    until("the own lighting", 5.0, || all(&wled, own))?;
+    let kinds = [
+        (When::App("Game.exe".into()), "front", json!("game.exe")),
+        (
+            When::Running("OBS64.exe".into()),
+            "apps",
+            json!(["obs64.exe"]),
+        ),
+        (When::FullScreen, "full_screen", json!(true)),
+        (When::Idle(1), "idle", json!(60)),
+        (When::Locked, "locked", json!(true)),
+        (When::Battery, "battery", json!(true)),
+        (When::Call, "call", json!(true)),
+    ];
+    let colour = |i: usize| [200, 20 * i as u8, 0];
+    let rule = (kinds.iter().enumerate())
+        .map(|(i, (when, ..))| Rule {
+            on: true,
+            when: when.clone(),
+            lighting: Lighting::Effect(solid(colour(i))),
+            brightness: 100,
+            fade: 0,
+        })
+        .collect();
+    link.send(Command::SetSchedule(Schedule {
+        rule,
+        ..Default::default()
+    }));
+    for (i, (when, key, value)) in kinds.iter().enumerate() {
+        w.set(key, value.clone())?;
+        until(&format!("{when:?}"), 5.0, || all(&wled, colour(i)))?;
+        w.set(key, json!(null))?;
+        until(&format!("back after {when:?}"), 5.0, || all(&wled, own))?;
+    }
+    drop(link);
+    daemon.quit(w)?;
     no_crash(w)
 }

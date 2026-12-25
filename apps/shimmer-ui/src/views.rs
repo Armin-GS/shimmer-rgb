@@ -948,6 +948,24 @@ fn when_text(when: &When) -> String {
         When::App(app) => format!("{app} in front"),
         When::Idle(minutes) => format!("no input for {minutes} min"),
         When::Locked => "PC locked".to_string(),
+        When::Running(app) if app.is_empty() => "an app running".to_string(),
+        When::Running(app) => format!("{app} running"),
+        When::FullScreen => "a full-screen app".to_string(),
+        When::Battery => "on battery".to_string(),
+        When::Call => "microphone or camera in use".to_string(),
+    }
+}
+
+/// The place of a rule's condition in the page's list.
+pub fn rule_kind(when: &When) -> i32 {
+    match when {
+        When::App(_) => 0,
+        When::Running(_) => 1,
+        When::FullScreen => 2,
+        When::Idle(_) => 3,
+        When::Locked => 4,
+        When::Battery => 5,
+        When::Call => 6,
     }
 }
 
@@ -966,7 +984,7 @@ pub fn show_rules(
     let mut apps: Vec<String> =
         running.unwrap_or_else(|| g.get_apps().iter().map(|a| a.to_string()).collect());
     for r in &s.rule {
-        if let When::App(a) = &r.when {
+        if let When::App(a) | When::Running(a) = &r.when {
             if !a.is_empty() && !apps.iter().any(|b| b.eq_ignore_ascii_case(a)) {
                 apps.push(a.clone());
             }
@@ -977,10 +995,11 @@ pub fn show_rules(
         .iter()
         .enumerate()
         .map(|(i, r)| {
-            let (kind, app, idle) = match &r.when {
-                When::App(a) => (0, a.clone(), 10),
-                When::Idle(m) => (1, String::new(), *m),
-                When::Locked => (2, String::new(), 10),
+            let kind = rule_kind(&r.when);
+            let (app, idle) = match &r.when {
+                When::App(a) | When::Running(a) => (a.clone(), 10),
+                When::Idle(m) => (String::new(), *m),
+                _ => (String::new(), 10),
             };
             let mut title = when_text(&r.when);
             title[..1].make_ascii_uppercase();

@@ -792,7 +792,7 @@ impl ScheduleRun {
         let on = s
             .rule
             .iter()
-            .position(|r| !s.rules_paused && r.on && r.when.holds(&a.app, a.idle, a.locked));
+            .position(|r| !s.rules_paused && r.on && r.when.holds(a));
         if on != self.rule.map(|(i, _)| i) {
             self.rule = on.map(|i| (i, now));
             if !s.hold_until_back {
@@ -945,7 +945,11 @@ fn run_schedule(
     loop {
         let ((day, minute, second), now) = (shimmer_platform::local_time(), Instant::now());
         let activity = if s.rules_on() {
-            shimmer_platform::activity()
+            shimmer_platform::activity(
+                s.rule
+                    .iter()
+                    .any(|r| r.on && matches!(r.when, shimmer_api::When::Running(_))),
+            )
         } else {
             shimmer_platform::Activity::default()
         };
@@ -1694,7 +1698,7 @@ mod tests {
         let at = |app: &str, idle| Activity {
             app: app.into(),
             idle,
-            locked: false,
+            ..Activity::default()
         };
         let step = |run: &mut ScheduleRun, a: Activity, after: u64| {
             let now = t + Duration::from_secs(after);

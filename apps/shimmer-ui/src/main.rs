@@ -884,29 +884,39 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     auto.on_set_kind(move |i, kind| {
         e(&|s| {
             rule(s, i).into_iter().for_each(|r| {
-                let now = match r.when {
-                    When::App(_) => 0,
-                    When::Idle(_) => 1,
-                    When::Locked => 2,
-                };
+                let now = views::rule_kind(&r.when);
                 if now != kind {
                     r.when = match kind {
-                        0 => When::App(String::new()),
-                        1 => When::Idle(10),
-                        _ => When::Locked,
+                        // the app picked stays between the two that name one
+                        0 | 1 => {
+                            let app = match &r.when {
+                                When::App(a) | When::Running(a) => a.clone(),
+                                _ => String::new(),
+                            };
+                            if kind == 0 {
+                                When::App(app)
+                            } else {
+                                When::Running(app)
+                            }
+                        }
+                        2 => When::FullScreen,
+                        3 => When::Idle(10),
+                        4 => When::Locked,
+                        5 => When::Battery,
+                        _ => When::Call,
                     };
                 }
             })
         })
     });
+    fn name_app(r: &mut Rule, app: &str) {
+        r.when = match r.when {
+            When::Running(_) => When::Running(app.into()),
+            _ => When::App(app.into()),
+        };
+    }
     let e = edit_schedule.clone();
-    auto.on_set_app(move |i, app| {
-        e(&|s| {
-            rule(s, i)
-                .into_iter()
-                .for_each(|r| r.when = When::App(app.to_string()))
-        })
-    });
+    auto.on_set_app(move |i, app| e(&|s| rule(s, i).into_iter().for_each(|r| name_app(r, &app))));
     let (e, weak) = (edit_schedule.clone(), ui.as_weak());
     auto.on_set_idle(move |i, text| match text.trim().parse::<u16>() {
         Ok(m) if (1..=1440).contains(&m) => {
@@ -929,11 +939,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         let Some(app) = path.file_name().map(|n| n.to_string_lossy().into_owned()) else {
             return;
         };
-        e(&|s| {
-            rule(s, i)
-                .into_iter()
-                .for_each(|r| r.when = When::App(app.clone()))
-        });
+        e(&|s| rule(s, i).into_iter().for_each(|r| name_app(r, &app)));
     });
     let weak = ui.as_weak();
     auto.on_refresh_apps(move || {

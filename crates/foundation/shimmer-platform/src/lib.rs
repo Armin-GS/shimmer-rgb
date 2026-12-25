@@ -59,17 +59,18 @@ pub const CONFLICTING_APPS: [&str; 12] = [
     BLOCKING_APPS[10],
 ];
 
-/// The first of `apps` (lower-case parts of image names) with a running process, from a snapshot
-/// of the process list.
+/// The first of `apps` (lower-case parts of image names) with a running process.
 pub fn running(apps: &[&str]) -> io::Result<Option<String>> {
+    let on = images()?;
+    let first = apps.iter().find(|a| on.iter().any(|o| o.contains(*a)));
+    Ok(first.map(|a| a.trim_end_matches(".exe").to_string()))
+}
+
+/// The program file name of every running process in lower case, from a snapshot of the process
+/// list.
+pub fn images() -> io::Result<Vec<String>> {
     #[cfg(feature = "sim")]
-    {
-        let on = sim::list("apps");
-        let first = apps
-            .iter()
-            .find(|a| on.iter().any(|o| o.to_lowercase().contains(*a)));
-        return Ok(first.map(|a| a.trim_end_matches(".exe").to_string()));
-    }
+    return Ok(sim::list("apps").iter().map(|a| a.to_lowercase()).collect());
     use windows_sys::Win32::Foundation::{CloseHandle, INVALID_HANDLE_VALUE};
     use windows_sys::Win32::System::Diagnostics::ToolHelp::{
         CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW,
@@ -82,22 +83,15 @@ pub fn running(apps: &[&str]) -> io::Result<Option<String>> {
     }
     let mut e: PROCESSENTRY32W = unsafe { std::mem::zeroed() };
     e.dwSize = std::mem::size_of::<PROCESSENTRY32W>() as u32;
-    let mut first = None::<usize>;
+    let mut all = Vec::new();
     let mut more = unsafe { Process32FirstW(snap, &mut e) } != 0;
     while more {
-        let len = e
-            .szExeFile
-            .iter()
-            .position(|&c| c == 0)
-            .unwrap_or(e.szExeFile.len());
-        let image = String::from_utf16_lossy(&e.szExeFile[..len]).to_lowercase();
-        if let Some(i) = apps.iter().position(|a| image.contains(a)) {
-            first = Some(first.map_or(i, |f| f.min(i)));
-        }
+        let len = (e.szExeFile.iter().position(|&c| c == 0)).unwrap_or(e.szExeFile.len());
+        all.push(String::from_utf16_lossy(&e.szExeFile[..len]).to_lowercase());
         more = unsafe { Process32NextW(snap, &mut e) } != 0;
     }
     unsafe { CloseHandle(snap) };
-    Ok(first.map(|i| apps[i].trim_end_matches(".exe").to_string()))
+    Ok(all)
 }
 
 /// The name a person knows a lighting app by, from what `running` returns.
@@ -213,6 +207,64 @@ fn reg_string(
             _ => return None,
         }
     }
+}
+
+/// The names of the keys directly under `key`.
+fn reg_keys(root: windows_sys::Win32::System::Registry::HKEY, key: &str) -> Vec<String> {
+    use windows_sys::Win32::System::Registry::{
+        HKEY, KEY_READ, RegCloseKey, RegEnumKeyExW, RegOpenKeyExW,
+    };
+    let key: Vec<u16> = key.encode_utf16().chain([0]).collect();
+    let (mut h, mut names): (HKEY, _) = (std::ptr::null_mut(), Vec::new());
+    // SAFETY: the opened key is closed below; each name is read only up to the length written
+    unsafe {
+        if RegOpenKeyExW(root, key.as_ptr(), 0, KEY_READ, &mut h) != 0 {
+            return names;
+        }
+        for i in 0.. {
+            let (mut name, mut len) = ([0u16; 256], 256u32);
+            let read = RegEnumKeyExW(
+                h,
+                i,
+                name.as_mut_ptr(),
+                &mut len,
+                std::ptr::null(),
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+            );
+            if read != 0 {
+                break;
+            }
+            names.push(String::from_utf16_lossy(&name[..len as usize]));
+        }
+        RegCloseKey(h);
+    }
+    names
+}
+
+/// A 64-bit number of the registry; none where there is none.
+fn reg_number(
+    root: windows_sys::Win32::System::Registry::HKEY,
+    key: &str,
+    name: &str,
+) -> Option<u64> {
+    use windows_sys::Win32::System::Registry::{RRF_RT_REG_QWORD, RegGetValueW};
+    let wide = |s: &str| s.encode_utf16().chain([0]).collect::<Vec<u16>>();
+    let (mut v, mut size) = (0u64, 8u32);
+    // SAFETY: the number and its size are ours and as large as passed
+    let read = unsafe {
+        RegGetValueW(
+            root,
+            wide(key).as_ptr(),
+            wide(name).as_ptr(),
+            RRF_RT_REG_QWORD,
+            std::ptr::null_mut(),
+            (&raw mut v).cast(),
+            &mut size,
+        )
+    };
+    (read == 0).then_some(v)
 }
 
 /// Windows' build number (22000 and up is Windows 11); none if the registry does not say.

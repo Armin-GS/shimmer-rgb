@@ -1667,16 +1667,27 @@ pub enum When {
     Idle(u16),
     /// The session is locked.
     Locked,
+    /// This program file runs, in front or not.
+    Running(String),
+    /// A game or another program fills the screen.
+    FullScreen,
+    /// The PC runs on its battery.
+    Battery,
+    /// The microphone or the camera is in use.
+    Call,
 }
 
 impl When {
-    /// Whether it holds with `app` in front (its program file name), `idle` seconds without
-    /// input, and the session `locked` or not. No app is in front while locked.
-    pub fn holds(&self, app: &str, idle: u64, locked: bool) -> bool {
+    /// Whether it holds while the user does `a`. No app is in front while the PC is locked.
+    pub fn holds(&self, a: &shimmer_platform::Activity) -> bool {
         match self {
-            When::App(a) => !locked && !a.is_empty() && a.eq_ignore_ascii_case(app),
-            When::Idle(minutes) => idle >= u64::from(*minutes) * 60,
-            When::Locked => locked,
+            When::App(app) => !a.locked && !app.is_empty() && app.eq_ignore_ascii_case(&a.app),
+            When::Idle(minutes) => a.idle >= u64::from(*minutes) * 60,
+            When::Locked => a.locked,
+            When::Running(app) => a.running.iter().any(|r| r.eq_ignore_ascii_case(app)),
+            When::FullScreen => !a.locked && a.full_screen,
+            When::Battery => a.battery,
+            When::Call => a.call,
         }
     }
 }
@@ -2381,21 +2392,47 @@ mod tests {
 
     #[test]
     fn rules_hold_on_their_condition_and_keep_in_the_schedule_file() {
+        use shimmer_platform::Activity;
+        let doing = |app: &str, idle, locked| Activity {
+            app: app.into(),
+            idle,
+            locked,
+            ..Activity::default()
+        };
         let app = When::App("RocketLeague.exe".into());
-        assert!(app.holds("rocketleague.exe", 0, false), "any case");
+        assert!(app.holds(&doing("rocketleague.exe", 0, false)), "any case");
         assert!(
-            !app.holds("rocketleague.exe", 0, true),
+            !app.holds(&doing("rocketleague.exe", 0, true)),
             "nothing is in front while locked"
         );
         assert!(
-            !When::App(String::new()).holds("", 0, false),
-            "no app chosen holds nothing"
+            !When::App(String::new()).holds(&doing("", 0, false)),
+            "a rule without an app never holds"
         );
         assert_eq!(
-            [599, 600].map(|s| When::Idle(10).holds("", s, false)),
+            [599, 600].map(|s| When::Idle(10).holds(&doing("", s, false))),
             [false, true]
         );
-        assert!(When::Locked.holds("", 0, true) && !When::Locked.holds("", 9999, false));
+        assert!(When::Locked.holds(&doing("", 0, true)));
+        assert!(!When::Locked.holds(&doing("", 9999, false)));
+        let busy = Activity {
+            full_screen: true,
+            battery: true,
+            call: true,
+            running: vec!["obs64.exe".into()],
+            ..Activity::default()
+        };
+        for when in [
+            When::Running("OBS64.exe".into()),
+            When::FullScreen,
+            When::Battery,
+            When::Call,
+        ] {
+            assert!(when.holds(&busy), "{when:?}");
+            assert!(!when.holds(&Activity::default()), "{when:?}");
+        }
+        assert!(!When::Running(String::new()).holds(&busy));
+        assert!(!When::Running("obs".into()).holds(&busy), "a whole name");
         let rule = |when, lighting| Rule {
             on: true,
             when,

@@ -43,6 +43,7 @@ A change is picked up within about 20 ms.
 |---|---|
 | `devices` | HID collections: `vid`, `pid`, `interface`, `usage_page`, `usage`, `maker`, `product`, `reports`, `answers`, `fault`, `slow_ms` (`shimmer-transport/src/sim.rs`) |
 | `apps`, `windows`, `front`, `idle`, `locked` | Programs running, those with a window, the one in front, seconds without input, whether the PC is locked |
+| `full_screen`, `battery`, `call` | Whether a program fills the screen, the PC runs on its battery, the microphone or camera is in use |
 | `board`, `product` | Motherboard and system names |
 | `dynamic_lighting` | Devices Windows lights itself, as `VID_xxxx&PID_xxxx` |
 | `sound` | Loudness, bass, middle and treble, 0 to 1 |

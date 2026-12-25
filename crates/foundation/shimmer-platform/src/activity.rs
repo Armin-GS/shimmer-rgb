@@ -1,6 +1,7 @@
 //! What the user is doing, for the automatic rules: the program in front, how long since the last
-//! mouse or keyboard input, and whether the session is locked. Only names and times are read;
-//! no other process is opened beyond asking its program file name.
+//! mouse or keyboard input, whether the session is locked, a program fills the screen, the PC
+//! runs on its battery, and the microphone or camera is in use. Only names, times and yes or no
+//! are read; no other process is opened beyond asking its program file name.
 
 use windows_sys::Win32::Foundation::{CloseHandle, HWND, LPARAM};
 use windows_sys::Win32::System::RemoteDesktop::{
@@ -25,24 +26,89 @@ pub struct Activity {
     /// Seconds since the last mouse or keyboard input.
     pub idle: u64,
     pub locked: bool,
+    /// A game or another program fills the screen (Windows holds notifications back).
+    pub full_screen: bool,
+    /// On battery power, unplugged.
+    pub battery: bool,
+    /// A program uses the microphone or the camera, by Windows' own privacy record.
+    pub call: bool,
+    /// The program file names of every running program, in lower case; read only when asked for.
+    pub running: Vec<String>,
 }
 
-/// What the user is doing now.
-pub fn activity() -> Activity {
+/// What the user is doing now; the running programs only `with_running`.
+pub fn activity(with_running: bool) -> Activity {
+    let running = if with_running {
+        crate::images().unwrap_or_default()
+    } else {
+        Vec::new()
+    };
     #[cfg(feature = "sim")]
     {
         let w = crate::sim::world();
         return Activity {
             app: crate::sim::text("front"),
             idle: w["idle"].as_u64().unwrap_or(0),
-            locked: w["locked"].as_bool().unwrap_or(false),
+            locked: w["locked"] == true,
+            full_screen: w["full_screen"] == true,
+            battery: w["battery"] == true,
+            call: w["call"] == true,
+            running,
         };
     }
     Activity {
         app: front_app(),
         idle: idle_seconds(),
         locked: locked(),
+        full_screen: full_screen(),
+        battery: on_battery(),
+        call: in_use("microphone") || in_use("webcam"),
+        running,
     }
+}
+
+fn full_screen() -> bool {
+    use windows_sys::Win32::UI::Shell::{
+        QUNS_BUSY, QUNS_PRESENTATION_MODE, QUNS_RUNNING_D3D_FULL_SCREEN,
+        SHQueryUserNotificationState,
+    };
+    let mut state = 0;
+    // SAFETY: writes only the state it is given
+    let ok = unsafe { SHQueryUserNotificationState(&mut state) } == 0;
+    ok && [
+        QUNS_BUSY,
+        QUNS_RUNNING_D3D_FULL_SCREEN,
+        QUNS_PRESENTATION_MODE,
+    ]
+    .contains(&state)
+}
+
+fn on_battery() -> bool {
+    use windows_sys::Win32::System::Power::{GetSystemPowerStatus, SYSTEM_POWER_STATUS};
+    // SAFETY: fills the plain struct it is given
+    unsafe {
+        let mut s: SYSTEM_POWER_STATUS = std::mem::zeroed();
+        GetSystemPowerStatus(&mut s) != 0 && s.ACLineStatus == 0
+    }
+}
+
+/// Whether a program uses `device` ("microphone", "webcam") now: Windows notes for each program
+/// when it last stopped, 0 while it has not.
+fn in_use(device: &str) -> bool {
+    use windows_sys::Win32::System::Registry::HKEY_CURRENT_USER;
+    let root = format!(
+        r"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\{device}"
+    );
+    // packaged programs sit at the top, all others under NonPackaged
+    [root.clone(), root + r"\NonPackaged"].iter().any(|key| {
+        crate::reg_keys(HKEY_CURRENT_USER, key).iter().any(|k| {
+            crate::reg_number(
+                HKEY_CURRENT_USER,
+                &format!(r"{key}\{k}"),
+                "LastUsedTimeStop",
+            ) == Some(0)
+        })
+    })
 }
 
 fn front_app() -> String {
@@ -154,7 +220,8 @@ mod tests {
     #[test]
     fn reads_without_failing() {
         // the values depend on this PC and whether its session is locked; the calls must answer
-        let a = super::activity();
+        let a = super::activity(true);
+        assert!(a.running.iter().any(|r| r.ends_with(".exe")), "{a:?}");
         assert!(!a.app.contains('\\'), "{a:?}");
         let apps = super::apps_with_windows();
         assert!(

@@ -14,12 +14,13 @@ export struct RuleView {
     title: string,
     // what it shows: "Scene: Gaming, 100%"
     detail: string,
-    // 0 an app in front, 1 no input, 2 the PC locked
+    // 0 an app in front, 1 an app running, 2 an app over the whole screen, 3 no input, 4 the PC
+    // locked, 5 on battery, 6 the microphone or camera in use
     kind: int,
-    // its program file ("RocketLeague.exe"), for kind 0, and where it is in AutomaticState.apps
+    // its program file ("RocketLeague.exe"), for kinds 0 and 1, and where it is in AutomaticState.apps
     app: string,
     app-index: int,
-    // minutes without input, for kind 1
+    // minutes without input, for kind 3
     idle: int,
     // an index into ScheduleState.lightings
     lighting: int,
@@ -54,7 +55,8 @@ export global AutomaticState {
     callback set-fade(int, string, bool);
 }
 
-// The icon of a rule's kind, drawn on a 16 x 16 grid: a screen, a clock, a padlock.
+// The icon of a rule's kind, drawn on a 16 x 16 grid: a screen, a play mark, full-screen corners,
+// a clock, a padlock, a battery, a microphone.
 component KindIcon inherits Rectangle {
     in property <int> kind;
     width: 28px;
@@ -69,8 +71,12 @@ component KindIcon inherits Rectangle {
         stroke: Theme.text-high;
         stroke-width: 1.5px;
         commands: root.kind == 0 ? "M 2 3 L 14 3 L 14 12 L 2 12 Z M 6 14 L 10 14"
-            : root.kind == 1 ? "M 8 2 A 6 6 0 1 1 7.99 2 Z M 8 4.5 L 8 8 L 10.5 9.5"
-            : "M 3 7 L 13 7 L 13 14 L 3 14 Z M 5.5 7 L 5.5 5 A 2.5 2.5 0 0 1 10.5 5 L 10.5 7";
+            : root.kind == 1 ? "M 5 3 L 13 8 L 5 13 Z"
+            : root.kind == 2 ? "M 6 2 L 2 2 L 2 6 M 10 2 L 14 2 L 14 6 M 14 10 L 14 14 L 10 14 M 6 14 L 2 14 L 2 10"
+            : root.kind == 3 ? "M 8 2 A 6 6 0 1 1 7.99 2 Z M 8 4.5 L 8 8 L 10.5 9.5"
+            : root.kind == 4 ? "M 3 7 L 13 7 L 13 14 L 3 14 Z M 5.5 7 L 5.5 5 A 2.5 2.5 0 0 1 10.5 5 L 10.5 7"
+            : root.kind == 5 ? "M 2 5 L 12 5 L 12 11 L 2 11 Z M 14 7 L 14 9 M 4.5 7 L 4.5 9 M 7 7 L 7 9"
+            : "M 8 2 A 2 2 0 0 1 10 4 L 10 7 A 2 2 0 0 1 6 7 L 6 4 A 2 2 0 0 1 8 2 Z M 4 7 A 4 4 0 0 0 12 7 M 8 11 L 8 14 M 5.5 14 L 10.5 14";
     }
 }
 
@@ -179,7 +185,7 @@ export component AutomaticPage inherits Rectangle {
                         last: i == AutomaticState.rules.length - 1;
                     }
                     if AutomaticState.rules.length == 0: Hint {
- text: "No rules yet. Add one to switch the lighting when a game is in front, when you step away, or when the PC is locked.";
+ text: "No rules yet. Add one to switch the lighting when a game is in front, during a call, when you step away, or when the PC is locked.";
  
  wrap: word-wrap;
  }
@@ -217,12 +223,12 @@ export component AutomaticPage inherits Rectangle {
                     spacing: 6px;
                     Caption { text: "When"; }
                     ComboBox {
-                        model: ["An app is in front", "No mouse or keyboard input for", "The PC is locked"];
+                        model: ["An app is in front", "An app is running", "An app fills the screen", "No mouse or keyboard input for", "The PC is locked", "The PC runs on battery", "The microphone or camera is in use"];
                         index: root.current.kind;
                         selected => { AutomaticState.set-kind(AutomaticState.selected, self.current-index); }
                     }
                 }
-                if root.current.kind == 0: VerticalLayout {
+                if root.current.kind <= 1: VerticalLayout {
                     spacing: 6px;
                     Caption { text: "App (those with a window open now, or Browse)"; }
                     HorizontalLayout {
@@ -238,7 +244,9 @@ export component AutomaticPage inherits Rectangle {
                     }
                     Hint { text: "Matched by its program file; the app itself is never read or touched."; wrap: word-wrap; }
                 }
-                if root.current.kind == 1: HorizontalLayout {
+                if root.current.kind == 2: Hint { text: "Games, videos and slide shows that cover the whole screen, as Windows sees them."; wrap: word-wrap; }
+                if root.current.kind == 6: Hint { text: "A light for calls, from Windows' own privacy record of whether any app uses them. Nothing is heard or seen."; wrap: word-wrap; }
+                if root.current.kind == 3: HorizontalLayout {
                     spacing: 8px;
                     idle-edit := LineEdit {
                         width: 80px;
