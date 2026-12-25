@@ -47,10 +47,11 @@ fight each other over the same controller. Shimmer RGB keeps four promises inste
 |---|---|
 | **One canvas** | Place, turn and stretch every device on a canvas, so an effect flows across the whole desk instead of playing on each device separately. |
 | **Known parts** | Pick a fan, pump head or strip from about 300 known models and it takes that part's LED layout. Fans and pumps can read each LED's slice of the circle for smoother rings. |
-| **26 effects** | Twelve react to something: sound, the screen, processor or graphics load, typing, or a game. Each comes back with the settings you last ran it with; a scene keeps its own. |
+| **33 effects** | Twelve react to something: sound, the screen, processor or graphics load, typing, or a game. Each comes back with the settings you last ran it with; a scene keeps its own. |
 | **Games** | Counter-Strike 2, Dota 2, League of Legends, Forza, Rocket League and Microsoft Flight Simulator, from the data each game publishes for this purpose. Health, cooldowns, stuns, bombs and goals each get their own look, so a keyboard shows more than one colour wave. Game memory is never read. |
-| **Scenes** | Stack effects as layers; a layer's opacity can follow the music or a load. |
-| **Schedule and rules** | A weekly schedule, plus rules that switch the lighting when an app is in front, when you step away or when the PC is locked. |
+| **Pictures and GIFs** | Add your own; they play across the desk as on a screen. |
+| **Scenes** | Stack effects as layers; a layer's opacity can follow the music or a load. Every change can be undone. |
+| **Schedule and rules** | A weekly schedule that can follow sunrise and sunset, a timer that turns the lights off, and rules that switch the lighting when an app runs or fills the screen, when you are in a call, step away or lock the PC, or when it runs on battery. |
 | **Your own effects** | Write effects in Rust (or anything that compiles to WebAssembly). They run in a sandbox with a memory cap and are reloaded as you rebuild them. |
 | **Control from anywhere** | A tray menu, global shortcuts and `shimmerctl` for scripts and stream decks. |
 
@@ -69,7 +70,7 @@ Shimmer RGB drives more than 1,400 models and recognizes about 5,900, by brand i
   strip), the Slash bar, the AniMe Matrix, the rear light, the XG Mobile light and TUF keyboards.
 - Keyboards, mice, headsets and mats from Razer, SteelSeries, HyperX, Logitech, Corsair, ASUS and
   many more, plus QMK keyboards with an RGB matrix.
-- WLED devices on your network, Windows Dynamic Lighting devices, and anything a running
+- WLED devices on your network (found for you), Windows Dynamic Lighting devices, and anything a running
   OpenRGB can light. Network and OpenRGB devices have a tinted background wherever devices are
   shown, and a device that cannot be reached carries the problem mark until it answers again.
 
@@ -103,6 +104,8 @@ file, opens that folder, and copies a problem report for the bug form.
 shimmerctl scene Evening
 shimmerctl effect "Rainbow wave"
 shimmerctl brightness 40
+shimmerctl off-in 30
+shimmerctl status
 shimmerctl toggle
 ```
 
