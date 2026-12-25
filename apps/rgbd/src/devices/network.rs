@@ -23,6 +23,8 @@ use std::time::{Duration, Instant};
 
 /// How long after a change the colours set by hand are written to their file.
 const SAVE_AFTER: Duration = Duration::from_secs(2);
+/// The gap between the dark frames of a paused WLED device, within the 2 s it waits for one.
+const DARK: Duration = Duration::from_secs(1);
 /// How long the worker waits with nothing to send.
 const IDLE: Duration = Duration::from_secs(3600);
 /// Once no light changed for `STILL`, frames are drawn every `STILL_GAP` (10 a second, the
@@ -431,7 +433,9 @@ pub fn run(
                 // a wake for upkeep or saving before the frame is due draws nothing
                 let early = now < frame;
                 if !early {
-                    let gap = if paused || lights.is_empty() {
+                    let gap = if paused && serves == Through::Wled {
+                        DARK
+                    } else if paused || lights.is_empty() {
                         IDLE
                     } else if still_since.is_some_and(|t| now - t >= STILL) {
                         frame_gap().max(STILL_GAP)
@@ -449,7 +453,19 @@ pub fn run(
                 if let Some(k) = &mut link {
                     due = due.min(k.upkeep(now, &on_event));
                 }
-                if paused || early {
+                if early {
+                    continue;
+                }
+                if paused {
+                    // a WLED device left without frames goes back to its own lighting
+                    for l in lights.iter_mut().filter(|_| serves == Through::Wled) {
+                        l.out.fill([0; 3]);
+                        if let (Some(Ok(socket)), Some(Some(to))) = (&socket, l.to.get()) {
+                            let _ = wled::send_frame(&l.out, &mut buf, |p| {
+                                socket.send_to(p, *to).map(drop)
+                            });
+                        }
+                    }
                     continue;
                 }
                 if lights.iter().any(|l| l.follows.is_some() && !l.fixed) {
