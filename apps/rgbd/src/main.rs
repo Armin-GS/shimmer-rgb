@@ -130,11 +130,12 @@ struct Queues {
 }
 
 /// What each network worker serves.
-const NETWORKS: [Through; 4] = [
+const NETWORKS: [Through; 5] = [
     Through::Wled,
     Through::OpenRgb,
     Through::Lamps,
     Through::Usb,
+    Through::Smart,
 ];
 
 impl Queues {

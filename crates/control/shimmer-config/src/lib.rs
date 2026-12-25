@@ -625,6 +625,33 @@ pub const FIRST_USB: u8 = FIRST_LAMPS + MAX_LAMPS;
 /// Most USB devices in the setup.
 pub const MAX_USB: u8 = 32;
 
+/// The file with the keys smart lights gave at pairing, beside the setup and apart from it, so no
+/// backup or report carries them.
+pub const KEYS: &str = "network-keys.toml";
+
+/// `KEYS`: each light's address (without what follows its slash) and its key.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct NetworkKeys {
+    #[serde(default)]
+    key: Vec<(String, String)>,
+}
+
+impl NetworkKeys {
+    /// The key of `light`; empty when it was not paired.
+    pub fn of(&self, light: &str) -> String {
+        let found = self.key.iter().find(|k| k.0 == light);
+        found.map(|k| k.1.clone()).unwrap_or_default()
+    }
+
+    /// Keeps `key` for `light`; an empty one forgets it.
+    pub fn set(&mut self, light: &str, key: &str) {
+        self.key.retain(|k| k.0 != light);
+        if !key.is_empty() {
+            self.key.push((light.into(), key.into()));
+        }
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Setup {
     #[serde(default)]
@@ -1214,13 +1241,13 @@ impl Setup {
             .collect()
     }
 
-    /// Adds a network device named "WLED <n>" and returns its number; none when all
+    /// Adds a network device named "New light" and returns its number; none when all
     /// `MAX_NETWORK` are in use.
     pub fn add_network(&mut self) -> Option<u8> {
         let n = (FIRST_NETWORK..FIRST_NETWORK + MAX_NETWORK)
             .find(|&n| self.header.iter().all(|h| h.number != n))?;
         let h = self.header_mut(n);
-        h.name = format!("WLED {}", n - FIRST_NETWORK + 1);
+        h.name = "New light".into();
         h.component = vec![Component {
             name: "Strip".into(),
             kind: "Strip".into(),
@@ -2156,7 +2183,7 @@ mod tests {
         s.header.retain(|h| h.number != 4);
         assert_eq!(s.add_network(), Some(4));
         assert_eq!(s.numbers(), vec![4, 5]);
-        assert_eq!(s.header_mut(5).name, "WLED 2");
+        assert_eq!(s.header_mut(5).name, "New light");
         s.header_mut(5).component[0].leds = 1;
         s.header_mut(5).component[0].balance = Some([100, 50, 0]);
         s.header_mut(5).brightness = Some(50);

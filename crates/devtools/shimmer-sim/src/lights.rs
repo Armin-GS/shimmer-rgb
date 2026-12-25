@@ -58,15 +58,7 @@ impl Wled {
         std::thread::spawn(move || {
             let mut q = [0; 512];
             while let Ok((n, from)) = ask.recv_from(&mut q) {
-                // the question again, answered with "Lamp" of its name on this PC at `port`
-                let mut a = q[..n].to_vec();
-                (a[2], a[7], a[11]) = (0x84, 1, 1);
-                a.extend([0xC0, 12, 0, 12, 0, 1, 0, 0, 0, 10, 0, 7, 4]);
-                let instance = a.len() as u8 - 1;
-                a.extend(b"Lamp\xC0\x0C");
-                a.extend([0xC0, instance, 0, 33, 0, 1, 0, 0, 0, 10, 0, 17, 0, 0, 0, 0]);
-                a.extend(port.to_be_bytes());
-                a.extend(b"\x09localhost\0");
+                let a = offer(&q[..n], "Lamp", port);
                 let _ = ask.send_to(&a, from);
             }
         });
@@ -101,6 +93,21 @@ pub struct OpenRgb {
     pub closed: Arc<AtomicBool>,
     /// Every colour packet: its device and colours.
     pub sent: Arc<Mutex<Vec<(u32, Vec<[u8; 3]>)>>>,
+}
+
+/// The answer to the service question `q`: `name` offers it on this PC at `port`.
+pub fn offer(q: &[u8], name: &str, port: u16) -> Vec<u8> {
+    let mut a = q.to_vec();
+    (a[2], a[7], a[11]) = (0x84, 1, 1);
+    let long = name.len() as u8;
+    a.extend([0xC0, 12, 0, 12, 0, 1, 0, 0, 0, 10, 0, long + 3, long]);
+    let instance = a.len() as u8 - 1;
+    a.extend(name.as_bytes());
+    a.extend([0xC0, 12]);
+    a.extend([0xC0, instance, 0, 33, 0, 1, 0, 0, 0, 10, 0, 17, 0, 0, 0, 0]);
+    a.extend(port.to_be_bytes());
+    a.extend(b"\x09localhost\0");
+    a
 }
 
 fn packet(id: u32, payload: &[u8]) -> Vec<u8> {

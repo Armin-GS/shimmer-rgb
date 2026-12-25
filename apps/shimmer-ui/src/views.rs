@@ -4,16 +4,16 @@
 use crate::{
     AutomaticState, ColourText, ComponentRow, DiagRow, DiagSecond, DiagState, EffectState,
     FoundGroup, FoundState, FoundView, HeaderView, HomeState, InputsState, LayerView, LayoutDot,
-    LayoutItem, LayoutState, LayoutZone, MainWindow, ModelDot, ModelView, ParamView, PartView,
-    Performance, PeriodView, RuleView, SceneBox, SceneCell, SceneState, SceneView, ScheduleState,
-    SpaceView,
+    LayoutItem, LayoutState, LayoutZone, MainWindow, ModelDot, ModelView, NetworkLight, ParamView,
+    PartView, Performance, PeriodView, RuleView, SceneBox, SceneCell, SceneState, SceneView,
+    ScheduleState, SpaceView,
 };
 use shimmer_api::{
     Blend, Effect, Follows, Found, FoundStatus, Kind, Layer, Lighting, Param, Scene, Schedule,
     Target, When,
 };
 use shimmer_canvas::{Canvas, HEIGHT, Shape, WIDTH};
-use shimmer_config::{Place, Scenes, Setup};
+use shimmer_config::{Component, Place, Scenes, Setup};
 use shimmer_scenes::Item;
 use slint::{ComponentHandle, Model, ModelRc, VecModel};
 use std::fmt::Write as _;
@@ -58,6 +58,7 @@ pub fn header_view(setup: &mut Setup, number: u8, blinking: &[[u16; 3]]) -> Head
         h.copies().iter().map(|&n| u32::from(n)).sum::<u32>() * shimmer_safety::LED_MA
     };
     let (title, device) = titled(&h.name, &h.address);
+    let maker = shimmer_devices::smart::Maker::of(&h.address);
     let mut view = HeaderView {
         number: number.into(),
         total: h.total().into(),
@@ -80,10 +81,14 @@ pub fn header_view(setup: &mut Setup, number: u8, blinking: &[[u16; 3]]) -> Head
             .strip_prefix(shimmer_config::USB)
             .unwrap_or(&h.address)
             .into(),
+        host: maker
+            .map_or(h.address.as_str(), |_| host(&h.address))
+            .into(),
         brightness: h.brightness.unwrap_or(100).into(),
         on: !h.off,
         openrgb: h.address.starts_with(shimmer_config::OPENRGB),
         lamps: h.address.starts_with(shimmer_config::LAMPS),
+        maker: maker.map_or("", |m| m.name()).into(),
         usb: h.address.starts_with(shimmer_config::USB),
         memory: h.address.starts_with("usb:0000:0001:"),
         untested: h.untested,
@@ -129,6 +134,71 @@ pub fn header_view(setup: &mut Setup, number: u8, blinking: &[[u16; 3]]) -> Head
     };
     mark_blinking(&mut view, blinking);
     view
+}
+
+/// The host in a smart light's address.
+fn host(address: &str) -> &str {
+    let a = shimmer_devices::smart::key_name(address);
+    a.split_once(':').map_or(a, |a| a.1)
+}
+
+/// A light found on the network, as the Devices page lists it.
+pub fn network_light(f: &shimmer_devices::smart::find::Found) -> NetworkLight {
+    let maker = f.maker.map_or("WLED", |m| m.name());
+    let leds: u16 = f.parts.iter().map(|p| p.leds).sum();
+    NetworkLight {
+        name: f.name.as_str().into(),
+        detail: match leds {
+            0 => maker.into(),
+            1 => format!("{maker} · one colour").into(),
+            n => format!("{maker} · {n} LEDs").into(),
+        },
+    }
+}
+
+/// A part of a light found on the network as the setup keeps it.
+pub fn component_of(p: &shimmer_devices::smart::find::Part) -> Component {
+    let kind = if p.leds == 1 || !p.spots.is_empty() {
+        "Other"
+    } else {
+        "Strip"
+    };
+    Component {
+        name: p.name.clone(),
+        kind: kind.into(),
+        leds: p.leds.min(shimmer_config::MAX_NETWORK_LEDS),
+        copies: 1,
+        spots: p.spots.clone(),
+        ..Default::default()
+    }
+}
+
+/// Keeps `key` for the light at `address` in the file at `path`; an empty one forgets it.
+pub fn keep_key(path: &std::path::Path, address: &str, key: &str) -> std::io::Result<()> {
+    let mut keys: shimmer_config::NetworkKeys = shimmer_config::load(path).unwrap_or_default();
+    keys.set(shimmer_devices::smart::key_name(address), key);
+    shimmer_config::save(path, &keys)
+}
+
+/// `light` with its panels or lamps, once the button on it was pressed; its key is kept at `keys`.
+pub fn pair(
+    light: &shimmer_devices::smart::find::Found,
+    keys: &std::path::Path,
+) -> Option<shimmer_devices::smart::find::Found> {
+    use shimmer_devices::smart::{Maker, at, find, pair_hue, pair_nanoleaf};
+    let to = at(&light.address)?;
+    let key = match to.maker {
+        Maker::Hue => pair_hue(&to),
+        _ => pair_nanoleaf(&to),
+    }
+    .ok()?;
+    let (address, parts) = find::parts(&light.address, &key).ok()?;
+    keep_key(keys, &address, &key).ok()?;
+    Some(find::Found {
+        address,
+        parts,
+        ..light.clone()
+    })
 }
 
 /// The battery levels a Slash bar dims below, in percent (100: always), as KeptRow lists them.
@@ -2518,6 +2588,19 @@ const RESULTS: [&str; 5] = [
 
 /// A device report's fields, in the order the Devices page shows them: device, USB ID, the model
 /// it is driven as (when several share its ID), its marks, the result, and the versions.
+/// The device and address a report names. A light on the network goes by its maker: its name and
+/// address are the user's own.
+fn reported(h: &HeaderView) -> (String, String) {
+    match (
+        h.network && !(h.usb || h.lamps || h.openrgb),
+        h.maker.as_str(),
+    ) {
+        (false, _) => (h.name.to_string(), h.address.to_string()),
+        (true, "") => ("WLED light".into(), "network".into()),
+        (true, maker) => (format!("{maker} light"), "network".into()),
+    }
+}
+
 fn report_fields(
     h: &HeaderView,
     kind: i32,
@@ -2537,12 +2620,10 @@ fn report_fields(
     if marks.is_empty() {
         marks.push("No mark");
     }
+    let (device, address) = reported(h);
     let mut fields = vec![
-        ("Device", h.name.to_string()),
-        (
-            if h.usb { "USB ID" } else { "Address" },
-            h.address.to_string(),
-        ),
+        ("Device", device),
+        (if h.usb { "USB ID" } else { "Address" }, address),
     ];
     if h.models.row_count() > 1 {
         let model = h.models.row_data(h.model as usize).unwrap_or_default();
@@ -2580,23 +2661,24 @@ pub fn report_link(h: &HeaderView, kind: i32, version: &str, windows: &str) -> S
         m => format!("Driven as: {m}\n"),
     };
     let windows = format!("Windows: {}\n", get("Windows"));
+    let (device, ids) = reported(h);
     let mut query = if kind == 3 {
         vec![
             ("template", "3-device-stopped-working.yml".to_string()),
-            ("title", format!("Device problem: {}", h.name)),
+            ("title", format!("Device problem: {device}")),
             ("what", format!("{model}{windows}")),
         ]
     } else {
         vec![
             ("template", "1-device-report.yml".to_string()),
-            ("title", format!("Device report: {}", h.name)),
+            ("title", format!("Device report: {device}")),
             ("mark", get("Marked").into()),
             ("result", get("Result").into()),
             ("details", format!("{model}{windows}")),
         ]
     };
-    query.push(("device", h.name.to_string()));
-    query.push(("ids", h.address.to_string()));
+    query.push(("device", device.clone()));
+    query.push(("ids", ids));
     query.push(("version", version.into()));
     let query: Vec<String> = query
         .iter()
@@ -2893,6 +2975,19 @@ mod report_tests {
             works.ends_with("&ids=04F2%3A1830&version=0.1.0-beta.1"),
             "{works}"
         );
+        // a light on the network is named by its maker only
+        let mut lamp = HeaderView {
+            network: true,
+            name: "My bedroom".into(),
+            address: "hue:192.168.1.9/3".into(),
+            maker: "Philips Hue".into(),
+            ..Default::default()
+        };
+        for _ in 0..2 {
+            let link = report_link(&lamp, 0, "v", "w");
+            assert!(!link.contains("bedroom") && !link.contains("192"), "{link}");
+            lamp.maker = "".into();
+        }
         let stopped = report_link(&h, 3, "0.1.0-beta.1", "11");
         assert!(
             stopped.contains("template=3-device-stopped-working.yml&title=Device%20problem"),

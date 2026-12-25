@@ -11,6 +11,7 @@ publish.workspace = true
 sim = [
     "shimmer-api/sim",
     "shimmer-platform/sim",
+    "shimmer-devices/sim",
     "dep:i-slint-backend-testing",
     "dep:png",
 ]
@@ -25,6 +26,7 @@ shimmer-canvas = { path = "../../crates/render/shimmer-canvas" }
 shimmer-config = { path = "../../crates/control/shimmer-config" }
 shimmer-scenes = { path = "../../crates/control/shimmer-scenes" }
 shimmer-platform = { path = "../../crates/foundation/shimmer-platform" }
+shimmer-devices = { path = "../../crates/hardware/shimmer-devices" }
 shimmer-safety = { path = "../../crates/hardware/shimmer-safety" }
 serde_json = "1"
 

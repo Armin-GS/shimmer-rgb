@@ -4285,6 +4285,7 @@ name = "shimmer-devices"
 version = "0.2.0-beta.1"
 dependencies = [
  "serde",
+ "serde_json",
  "shimmer-diag",
  "shimmer-platform",
  "shimmer-transport",
@@ -4395,6 +4396,7 @@ dependencies = [
  "shimmer-api",
  "shimmer-canvas",
  "shimmer-config",
+ "shimmer-devices",
  "shimmer-platform",
  "shimmer-safety",
  "shimmer-scenes",

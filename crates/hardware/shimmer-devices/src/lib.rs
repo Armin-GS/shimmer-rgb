@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 
 pub mod protocols;
 pub mod providers;
+pub mod smart;
 pub mod vendors;
 
 /// Marker values: supported, not applicable, automatic and cannot be turned off, partial, not

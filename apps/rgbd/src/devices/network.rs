@@ -8,7 +8,7 @@
 
 use super::Follow;
 use super::{BLINK, BLINK_STEPS, FRAMES, TEST, frame_gap, identify};
-use super::{lamps, openrgb, usb};
+use super::{lamps, openrgb, smart, usb};
 use shimmer_api::{Command, Event};
 use shimmer_canvas::{Canvas, Samples, Slice};
 use shimmer_config::{LAMPS, NetworkColours, NetworkLighting, OPENRGB, Running, USB};
@@ -371,6 +371,8 @@ pub enum Through {
     Lamps,
     /// USB devices driven from protocol files, while Shimmer RGB drives the devices itself.
     Usb,
+    /// The makers' own ways to their lights on the network (`shimmer_devices::smart`).
+    Smart,
 }
 
 /// How the device at `address` is reached.
@@ -381,6 +383,8 @@ fn through(address: &str) -> Through {
         Through::Lamps
     } else if address.starts_with(USB) {
         Through::Usb
+    } else if shimmer_devices::smart::Maker::of(address).is_some() {
+        Through::Smart
     } else {
         Through::Wled
     }
@@ -391,6 +395,7 @@ enum Link {
     OpenRgb(openrgb::Link),
     Lamps(lamps::Link),
     Usb(usb::Link),
+    Smart(smart::Link),
 }
 
 impl Link {
@@ -399,6 +404,7 @@ impl Link {
             Self::OpenRgb(k) => k.upkeep(now, on_event),
             Self::Lamps(k) => k.upkeep(now, on_event),
             Self::Usb(k) => k.upkeep(now, on_event),
+            Self::Smart(_) => now + IDLE, // each light's thread sees to it
         }
     }
 
@@ -412,6 +418,15 @@ impl Link {
             Self::OpenRgb(k) => k.send(address, colours, on_event),
             Self::Lamps(k) => k.send(address, colours, on_event),
             Self::Usb(k) => k.send(address, colours, on_event),
+            Self::Smart(k) => k.send(address, colours),
+        }
+    }
+
+    /// Why the last send to `address` failed, for the Devices page.
+    fn why(&self, address: &str) -> &'static str {
+        match self {
+            Self::Smart(k) => k.why(address),
+            _ => "Not answering",
         }
     }
 }
@@ -425,7 +440,12 @@ pub fn run(
     mut master: u8,
     serves: Through,
 ) {
-    let mut link: Option<Link> = None; // while its owner has the devices (`Command::Owner`)
+    // while its owner has the devices (`Command::Owner`); smart lights have none
+    let mut link = (serves == Through::Smart).then(|| {
+        Link::Smart(smart::Link::new(
+            &running.with_file_name(shimmer_config::KEYS),
+        ))
+    });
     let mut writes = Vec::new(); // `Command::Writes`, kept while the link is closed
     let mut models = Vec::new(); // `Command::Models`, likewise
     let socket = (serves == Through::Wled)
@@ -451,6 +471,7 @@ pub fn run(
         Through::OpenRgb => "openrgb-lighting.toml",
         Through::Lamps => "lamps-lighting.toml",
         Through::Usb => "usb-lighting.toml",
+        Through::Smart => "smart-lighting.toml",
     });
     let mut saved: NetworkLighting =
         shimmer_config::load_or_default(&colours_file, "the colours set by hand", |p| {
@@ -525,7 +546,7 @@ pub fn run(
                     }
                     if let Some(k) = &mut link {
                         let sent = k.send(&l.address, &l.out, &on_event);
-                        trouble(l, sent == Some(false), "Not answering", &on_event);
+                        trouble(l, sent == Some(false), k.why(&l.address), &on_event);
                         l.meter.count(sent);
                         continue;
                     }
@@ -586,6 +607,10 @@ pub fn run(
                         .iter()
                         .filter(|l| !list.iter().any(|(n, _)| *n == l.number))
                     {
+                        if let Link::Smart(k) = k {
+                            k.release(&l.address); // back to what it showed before
+                            continue;
+                        }
                         k.send(&l.address, &[], &on_event);
                         if let Link::Usb(k) = k {
                             k.release(&l.address);
@@ -610,6 +635,9 @@ pub fn run(
                         }
                         Some(i) if lights[i].address != *address => {
                             trouble(&mut lights[i], false, "", &on_event);
+                            if let Some(Link::Smart(k)) = &mut link {
+                                k.release(&lights[i].address);
+                            }
                             let fresh = Light::new(*n, address);
                             (
                                 lights[i].to,
@@ -753,6 +781,7 @@ pub fn run(
                     Through::OpenRgb => owner.as_deref() == Some("openrgb"),
                     Through::Lamps | Through::Usb => owner.is_none(),
                     Through::Wled => false,
+                    Through::Smart => continue,
                 };
                 if ours && link.is_none() {
                     link = Some(match serves {
@@ -794,7 +823,10 @@ pub fn run(
     if save_due.is_some() {
         save(&colours_file, &mut saved, &lights, &on_event);
     }
-    dark(&mut link, &lights, &on_event); // quitting
+    // quitting: a smart light goes back to what it showed, any other device dark
+    if serves != Through::Smart {
+        dark(&mut link, &lights, &on_event);
+    }
 }
 
 /// When the frame after one due at `frame` is due, drawn at `now`: a gap after it, so a wait

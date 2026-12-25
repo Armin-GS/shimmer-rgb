@@ -5,6 +5,7 @@ mod app;
 mod devices;
 mod games;
 mod lights;
+mod smart;
 
 use app::{Link, Outcome, Rgbd, Window, World, until};
 use serde_json::json;
@@ -14,7 +15,7 @@ use std::path::PathBuf;
 type Check = (&'static str, fn(&mut World) -> Outcome);
 
 /// The checks by name, in the order they run.
-const CHECKS: [Check; 18] = [
+const CHECKS: [Check; 19] = [
     ("devices", device_list),
     ("smoke", smoke),
     ("parts", parts),
@@ -31,6 +32,7 @@ const CHECKS: [Check; 18] = [
     ("find", find),
     ("tray", tray),
     ("release", release),
+    ("network", network),
     ("flight", games::flight),
     ("games", games::games),
 ];
@@ -1208,7 +1210,8 @@ fn find(w: &mut World) -> Outcome {
     window.click("Add network device")?;
     shows(&mut window, "No new light answered")?;
     window.shot(&w.dir.join("none.png"))?;
-    w.set("wled", json!(lights::Wled::findable("Desk lamp", 48)?))?;
+    let at = lights::Wled::findable("Desk lamp", 48)?;
+    w.set("network", json!({"mdns": at}))?;
     window.click("Look again")?;
     shows(&mut window, "48 LEDs")?;
     window.order("size 1230 640")?;
@@ -1294,5 +1297,108 @@ fn release(w: &mut World) -> Outcome {
     std::thread::sleep(std::time::Duration::from_secs(3));
     must(told(w) == 1, "told again after a restart")?;
     daemon.quit(w)?;
+    no_crash(w)
+}
+
+/// Every maker's light found, paired where it has to be, lit in the effect's colour through its
+/// own commands, and given back as it was at Quit; its key stays out of the setup.
+fn network(w: &mut World) -> Outcome {
+    let lights = smart::Lights::start()?;
+    w.set("network", lights.network.clone())?;
+    let daemon = Rgbd::start(w)?;
+    let solid = |colour| {
+        Command::Effect(Some(shimmer_api::Effect {
+            colour,
+            ..Kind::Solid.defaults()
+        }))
+    };
+    Link::open().send(solid([255, 0, 0]));
+    let mut window = Window::open(w)?;
+    let shows = |window: &mut Window, text: &str| {
+        until(&format!("\"{text}\" on show"), 8.0, || {
+            let all = window.tree().ok()?;
+            (all.iter().any(|e| e.to_string().contains(text))).then_some(())
+        })
+    };
+    window.click("Devices")?;
+    let names = [
+        ("Shapes 53AA", "3 LEDs"),
+        ("Hue Bridge - 1A2B3C", "2 LEDs"),
+        ("Govee H619A 724E", "20 LEDs"),
+        ("Reading lamp", "1 LED"),
+        ("WiZ F94D", "1 LED"),
+        ("Elgato Light Strip", "1 LED"),
+        ("Window bulb", "1 LED"),
+    ];
+    for (i, (name, leds)) in names.into_iter().enumerate() {
+        window.click("Add network device")?;
+        shows(&mut window, "Look again")?;
+        if i == 0 {
+            for (name, _) in names {
+                shows(&mut window, name)?;
+            }
+            window.shot(&w.dir.join("found.png"))?;
+        }
+        window.click(name)?;
+        if i == 0 {
+            shows(&mut window, "Hold the power button")?;
+            std::thread::sleep(std::time::Duration::from_millis(1500));
+            window.shot(&w.dir.join("pairing.png"))?;
+            lights
+                .pressed
+                .store(true, std::sync::atomic::Ordering::Relaxed);
+        }
+        shows(&mut window, &format!("{leds} set up"))?;
+    }
+    window.order("size 1230 640")?;
+    std::thread::sleep(std::time::Duration::from_millis(500));
+    window.shot(&w.dir.join("all.png"))?;
+    let near = |a: [u8; 3], b: [u8; 3]| (0..3).all(|i| a[i].abs_diff(b[i]) <= 3);
+    let show = |colour: [u8; 3]| {
+        for (maker, light) in lights.all() {
+            until(&format!("{maker} in {colour:?}"), 8.0, || {
+                let l = light.lock().unwrap();
+                (!l.colours.is_empty() && l.colours.iter().all(|c| near(*c, colour))).then_some(())
+            })
+            .map_err(|e| format!("{e}: {:?}", light.lock().unwrap().colours))?;
+        }
+        Ok::<(), String>(())
+    };
+    show([255, 0, 0])?;
+    window.click("Effects")?;
+    std::thread::sleep(std::time::Duration::from_millis(300));
+    drop(window);
+    std::thread::sleep(std::time::Duration::from_millis(500));
+    Link::open().send(solid([0, 0, 255]));
+    show([0, 0, 255])?;
+    let (setup, keys) = (
+        w.file("settings/setup.toml"),
+        w.file("settings/network-keys.toml"),
+    );
+    must(
+        keys.contains("leafkey") && keys.contains("huekey") && !setup.contains("key"),
+        "a key is not where it belongs",
+    )?;
+    daemon.quit(w)?;
+    // as each was before
+    let last = |l: &std::sync::Mutex<smart::Told>| l.lock().unwrap().last.clone();
+    for (maker, light, back) in [
+        ("Govee", &lights.govee, "uwABsQAL"),
+        ("Nanoleaf", &lights.nanoleaf, "Northern Lights"),
+        ("Hue", &lights.hue, "\"ct\":366"),
+        (
+            "LIFX",
+            &lights.lifx,
+            "colour [34, 12, 78, 56, BC, 9A, A0, 0F] power [00, 00]",
+        ),
+        ("WiZ", &lights.wiz, "\"temp\":2700"),
+        ("Elgato", &lights.elgato, "\"hue\":30.0"),
+        ("Kasa", &lights.kasa, "\"on_off\":0"),
+    ] {
+        must(
+            last(light).contains(back),
+            &format!("{maker} ended with {}", last(light)),
+        )?;
+    }
     no_crash(w)
 }

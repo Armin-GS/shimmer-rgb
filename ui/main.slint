@@ -1,7 +1,7 @@
 // Main window: navigation, a notice line for problems, and the pages.
 import { Theme } from "theme/steel.slint";
 import { NavItem, Performance, IconButton } from "components/basics.slint";
-import { DevicesPage, HeaderView, ComponentRow, FoundState, WledState, WledLight, FoundView, FoundGroup, ModelPicker, ModelView, ModelDot } from "screens/devices.slint";
+import { DevicesPage, HeaderView, ComponentRow, FoundState, NetworkState, NetworkLight, FoundView, FoundGroup, ModelPicker, ModelView, ModelDot } from "screens/devices.slint";
 import { SettingsPage, Shortcuts, PawnState, UpdateState } from "screens/settings.slint";
 import { EffectsPage, EffectState, EffectList } from "screens/effects.slint";
 import { LayoutPage, LayoutState, LayoutItem, LayoutDot } from "screens/layout.slint";
@@ -19,7 +19,7 @@ import { Units, Tips } from "components/basics.slint";
 import { ColourText } from "components/colours.slint";
 import { Marks, Floating, Scrim, SectionTitle, ItemText, Emphasis, Caption } from "components/classes.slint";
 
-export { SetupState, CheckLine, Theme, Units, ColourText, Tips, Performance, Shortcuts, PawnState, FoundState, WledState, WledLight, FoundView, FoundGroup, ModelPicker, ModelView, ModelDot, HeaderView, ComponentRow, EffectState, EffectList, LayoutState, LayoutItem, LayoutDot, ScheduleState, PeriodView, SceneState, SceneView, LayerView, HomeState, InputsState, AutomaticState, RuleView, DiagState, DiagRow, DiagSecond , UpdateState }
+export { SetupState, CheckLine, Theme, Units, ColourText, Tips, Performance, Shortcuts, PawnState, FoundState, NetworkState, NetworkLight, FoundView, FoundGroup, ModelPicker, ModelView, ModelDot, HeaderView, ComponentRow, EffectState, EffectList, LayoutState, LayoutItem, LayoutDot, ScheduleState, PeriodView, SceneState, SceneView, LayerView, HomeState, InputsState, AutomaticState, RuleView, DiagState, DiagRow, DiagSecond , UpdateState }
 
 // The soft light behind every page: three colours of what the lights show, set by the glue while
 // Home or Layout draws the effect, and kept on the other pages.

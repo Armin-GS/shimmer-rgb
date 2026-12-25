@@ -52,7 +52,7 @@ A change is picked up within about 20 ms.
 | `date`, `zone` | The day of the year and the minutes local time is ahead of UTC, and the time zone's key, for the sun's times |
 | `file` | What a file dialog answers |
 | `releases` | The releases on GitHub, as its API lists them |
-| `wled` | Where the search for WLED lights asks (`lights::Wled::findable`) |
+| `network` | Where the search for lights on the network asks, by way: `mdns`, `govee`, `lifx`, `wiz`, `kasa` (`lights::Wled::findable`, `smart::Lights`) |
 | `taskbar` | `false` while the taskbar takes no icon (as just after sign-in); each try is a line of `tray.log` |
 | `events` | Things that happen, added at the end: `sleep`, `wake`, `display 0`, `display 1`, `shutdown`, `quit`, `menu`, `click` (on the tray icon), `notice` (a click on the last notification), `item <id>`, `hotkey <place>`, `key <across> <down>` |
 | `record` | `false` stops the report logs, for long runs |

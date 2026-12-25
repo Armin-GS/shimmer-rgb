@@ -70,8 +70,9 @@ Shimmer RGB drives more than 1,400 models and recognizes about 5,900, by brand i
   strip), the Slash bar, the AniMe Matrix, the rear light, the XG Mobile light and TUF keyboards.
 - Keyboards, mice, headsets and mats from Razer, SteelSeries, HyperX, Logitech, Corsair, ASUS and
   many more, plus QMK keyboards with an RGB matrix.
-- WLED devices on your network (found for you), Windows Dynamic Lighting devices, and anything a running
-  OpenRGB can light. Network and OpenRGB devices have a tinted background wherever devices are
+- Lights on your network, found for you: WLED, Govee, Nanoleaf, Philips Hue, LIFX, WiZ, Elgato and
+  TP-Link Kasa. All but WLED still need testing on real lights.
+- Windows Dynamic Lighting devices, and anything a running OpenRGB can light. Network and OpenRGB devices have a tinted background wherever devices are
   shown, and a device that cannot be reached carries the problem mark until it answers again.
 
 Most devices are driven from documented protocols that have not been confirmed on the device

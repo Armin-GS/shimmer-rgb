@@ -8,9 +8,11 @@ publish.workspace = true
 
 [features]
 # the simulated PC and devices (docs/simulation.md)
-sim = ["shimmer-transport/sim"]
+sim = ["shimmer-transport/sim", "shimmer-platform/sim"]
 
 [dependencies]
+shimmer-platform = { path = "../../foundation/shimmer-platform" }
+serde_json = "1"
 shimmer-transport = { path = "../shimmer-transport" }
 serde = { version = "1", features = ["derive"] }
 windows = { version = "0.62", features = ["Devices_Enumeration", "Devices_Lights", "Foundation_Collections", "UI", "Win32_Foundation", "Win32_Security", "Win32_Storage_FileSystem", "Win32_System_IO"] }
@@ -18,7 +20,6 @@ windows = { version = "0.62", features = ["Devices_Enumeration", "Devices_Lights
 [dev-dependencies]
 toml = "0.9"
 shimmer-diag = { path = "../../foundation/shimmer-diag" }
-shimmer-platform = { path = "../../foundation/shimmer-platform" }
 
 [build-dependencies]
 toml = "0.9"

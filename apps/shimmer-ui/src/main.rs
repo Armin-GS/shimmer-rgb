@@ -8,7 +8,10 @@ use shimmer_api::{
 };
 use shimmer_config::{Backup, Component, Place, Scenes, Setup, WindowState};
 use slint::{Model, VecModel};
-use std::sync::{Arc, Mutex};
+use std::sync::{
+    Arc, Mutex,
+    atomic::{AtomicBool, Ordering::Relaxed},
+};
 use std::{
     cell::{Cell, RefCell},
     rc::Rc,
@@ -22,10 +25,10 @@ mod sim;
 mod themes;
 mod update;
 mod views;
-mod wled;
 use views::*;
 
 /// Identify blinks running now, as `[header, first LED, count]`; each one's button shows Stop.
+type Paired = Rc<dyn Fn(i32, &shimmer_devices::smart::find::Found)>;
 type Blinking = Arc<Mutex<Vec<[u16; 3]>>>;
 
 thread_local! {
@@ -62,8 +65,10 @@ thread_local! {
     static HISTORY: RefCell<History<Setup>> = RefCell::default();
     /// The same for the Scenes page.
     static SCENE_HISTORY: RefCell<History<Vec<Scene>>> = RefCell::default();
-    /// The WLED lights found on the network, as the Devices page lists them.
-    static WLED: RefCell<Vec<wled::Found>> = const { RefCell::new(Vec::new()) };
+    /// The lights found on the network, as the Devices page lists them.
+    static NEAR: RefCell<Vec<shimmer_devices::smart::find::Found>> = const { RefCell::new(Vec::new()) };
+    /// Makes an output the light that was just paired.
+    static PAIRED: RefCell<Option<Paired>> = const { RefCell::new(None) };
     /// Set while Undo or Redo puts a setup back, so that change is not recorded itself.
     static RESTORING: Cell<bool> = const { Cell::new(false) };
     /// The devices of the last Detect, for the device report.
@@ -1933,23 +1938,25 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         });
     });
     // lights found on the network, those set up already left out
-    let g = ui.global::<WledState>();
+    use shimmer_devices::smart::{self, Maker, find};
+    let g = ui.global::<NetworkState>();
     let weak = ui.as_weak();
     g.on_find(move || {
         let Some(ui) = weak.upgrade() else { return };
-        let g = ui.global::<WledState>();
+        let g = ui.global::<NetworkState>();
         if g.get_searching() {
             return;
         }
         g.set_searching(true);
+        g.set_unpaired(false);
         let weak = weak.clone();
         std::thread::spawn(move || {
-            let lights = wled::find();
+            let lights = find::find();
             let _ = weak.upgrade_in_event_loop(move |ui| {
-                WLED.set(lights);
-                ui.global::<WledState>().set_searching(false);
-                ui.global::<WledState>().set_searched(true);
-                ui.global::<WledState>().invoke_show();
+                NEAR.set(lights);
+                ui.global::<NetworkState>().set_searching(false);
+                ui.global::<NetworkState>().set_searched(true);
+                ui.global::<NetworkState>().invoke_show();
             });
         });
     });
@@ -1957,38 +1964,86 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     g.on_show(move || {
         let Some(ui) = weak.upgrade() else { return };
         let s = s.borrow();
-        WLED.with_borrow_mut(|f| f.retain(|f| s.header.iter().all(|h| h.address != f.address)));
-        let rows = WLED.with_borrow(|f| {
-            f.iter()
-                .map(|f| WledLight {
-                    name: f.name.as_str().into(),
-                    leds: format!("{} LEDs", f.leds).into(),
-                })
-                .collect::<Vec<_>>()
-        });
-        ui.global::<WledState>()
+        let known = |f: &find::Found| {
+            let same = |h: &shimmer_config::HeaderSetup| {
+                smart::key_name(&h.address) == smart::key_name(&f.address)
+            };
+            s.header.iter().any(same)
+        };
+        NEAR.with_borrow_mut(|f| f.retain(|f| !known(f)));
+        let rows = NEAR.with_borrow(|f| f.iter().map(views::network_light).collect::<Vec<_>>());
+        ui.global::<NetworkState>()
             .set_found(slint::ModelRc::new(VecModel::from(rows)));
     });
+    // the output becomes the light, each of its parts a component
     let (c, weak) = (change_network.clone(), ui.as_weak());
-    g.on_use(move |n, i| {
-        let Some(light) = WLED.with_borrow(|f| f.get(i.max(0) as usize).cloned()) else {
-            return;
-        };
+    let become_light: Rc<dyn Fn(i32, &find::Found)> = Rc::new(move |n, light| {
         c(&|s| {
             let h = s.header_mut(header_number(n));
             (h.name, h.address) = (light.name.clone(), light.address.clone());
-            // the one strip a new device comes with takes the light's own count
-            if let [strip] = &mut h.component[..] {
-                strip.leds = light.leds;
-            }
+            // WLED was tried on the real thing
+            h.untested = light.maker.is_some();
+            h.component = light.parts.iter().map(views::component_of).collect();
         });
         if let Some(ui) = weak.upgrade() {
-            ui.global::<WledState>().invoke_show();
+            ui.global::<NetworkState>().invoke_show();
         }
     });
+    let keys_path = shimmer_platform::config_dir()?.join(shimmer_config::KEYS);
+    // pairing: asked every second for a minute, until the button on the light was pressed
+    let stopped = Arc::new(AtomicBool::new(false));
+    let (b, weak, stop, keys) = (
+        become_light.clone(),
+        ui.as_weak(),
+        stopped.clone(),
+        keys_path.clone(),
+    );
+    PAIRED.set(Some(b.clone()));
+    g.on_use(move |n, i| {
+        let (Some(light), Some(ui)) = (
+            NEAR.with_borrow(|f| f.get(i.max(0) as usize).cloned()),
+            weak.upgrade(),
+        ) else {
+            return;
+        };
+        let Some(maker) = light.maker.filter(|m| m.pairs()) else {
+            return b(n, &light);
+        };
+        let g = ui.global::<NetworkState>();
+        g.set_unpaired(false);
+        g.set_pairing(match maker {
+            Maker::Nanoleaf => "Hold the power button on the controller for 5 to 7 seconds, until its lights flash.",
+            _ => "Press the round button on top of the bridge.",
+        }.into());
+        stop.store(false, Relaxed);
+        let (weak, stop, keys) = (weak.clone(), stop.clone(), keys.clone());
+        std::thread::spawn(move || {
+            let until = std::time::Instant::now() + std::time::Duration::from_secs(60);
+            let mut paired = None;
+            while paired.is_none() && !stop.load(Relaxed) && std::time::Instant::now() < until {
+                paired = views::pair(&light, &keys);
+                std::thread::sleep(std::time::Duration::from_millis(1000));
+            }
+            let _ = weak.upgrade_in_event_loop(move |ui| {
+                let g = ui.global::<NetworkState>();
+                g.set_pairing("".into());
+                g.set_unpaired(paired.is_none() && !stop.load(Relaxed));
+                if let Some(light) = paired {
+                    PAIRED.with_borrow(|p| p.iter().for_each(|p| p(n, &light)));
+                }
+            });
+        });
+    });
+    g.on_stop_pairing(move || stopped.store(true, Relaxed));
     let (c, esc) = (change_network.clone(), edit_scenes.clone());
+    let s = setup.clone();
     ui.on_remove_network(move |n| {
         let n = header_number(n);
+        // its key goes with it
+        let address = s.borrow_mut().header_mut(n).address.clone();
+        if Maker::of(&address).is_some_and(Maker::pairs) {
+            let _ = views::keep_key(&keys_path, &address, "");
+        }
         // scene layers aimed at it light every output instead (a later device may reuse its number)
         let aimed = SCENES.with_borrow(|s| {
             s.iter()

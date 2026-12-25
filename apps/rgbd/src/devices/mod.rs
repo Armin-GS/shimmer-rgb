@@ -7,6 +7,7 @@ pub mod lamps;
 pub mod lighting;
 pub mod network;
 pub mod openrgb;
+pub mod smart;
 pub mod smbus;
 pub mod starting;
 pub mod usb;
@@ -55,7 +56,7 @@ pub fn frame_gap() -> Duration {
 }
 
 /// Effect frames each network worker drew since the resource watcher last read them.
-static FRAMES: [AtomicU32; 4] = [const { AtomicU32::new(0) }; 4];
+static FRAMES: [AtomicU32; 5] = [const { AtomicU32::new(0) }; 5];
 
 /// Effect frames drawn since the last call, by the worker that drew the most.
 pub fn take_frames() -> u32 {
