@@ -1,6 +1,6 @@
 // Settings page: General, Safety (the limits this build always applies), Backup (one file out and
 // in), Performance (the background program's resources and the frame rate), Updates and About.
-import { Button, CheckBox, ComboBox, Slider, ScrollView } from "../components/glass.slint";
+import { Switch, Button, CheckBox, ComboBox, Slider, ScrollView } from "../components/glass.slint";
 import { SetupPage, SetupState } from "setup.slint";
 import { AboutSlint } from "std-widgets.slint";
 import { Theme } from "../theme/steel.slint";
@@ -165,6 +165,7 @@ export component SettingsPage inherits Rectangle {
     in property <[string]> themes;
     in property <int> theme;
     callback set-theme(int);
+    callback set-light(bool);
     callback export-backup;
     // copies a problem report and opens the bug form; opens the settings folder
     callback report-problem;
@@ -334,12 +335,17 @@ export component SettingsPage inherits Rectangle {
                     Line { }
                     SettingRow {
                         name: "Theme";
-                        detail: "Colours of this window. The lighting is not affected.";
+                        detail: "Colours of this window, each palette in a dark and a light variant. The lighting is not affected.";
                         ComboBox {
                             width: 240px;
                             model: root.themes;
                             index: root.theme;
                             selected => { root.set-theme(self.current-index); }
+                        }
+                        Switch {
+                            text: "Light";
+                            on: Theme.light;
+                            toggled => { root.set-light(self.checked); }
                         }
                     }
                     Line { }
@@ -415,7 +421,7 @@ export component SettingsPage inherits Rectangle {
                                 { n: "Flashing", d: "no LED flashes more than 3 times a second, whatever an effect draws." },
                                 { n: "ARGB header current", d: "a header whose LEDs would draw more than 2.4 A is dimmed evenly." },
                                 { n: "Device memory", d: "temporary commands only; a device that can store its lighting has its own switch on the Devices page." },
-                                { n: "Quitting and sleep", d: "the lights go off while Shimmer RGB is not running." },
+                                { n: "Quitting and sleep", d: "the lights go off while Shimmer RGB is not running; lights on the network go back to what they showed." },
                                 { n: "Other RGB apps", d: "Shimmer RGB does not start beside another lighting app, and leaves a device to Windows Dynamic Lighting while Windows uses it." },
                             ]: BodyText {
  text: l.n + ": " + l.d;

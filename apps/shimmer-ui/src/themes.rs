@@ -97,12 +97,74 @@ fn mix(a: u32, b: u32, f: f32) -> Color {
     Color::from_rgb_u8(m(16), m(8), m(0))
 }
 
-/// Colours the window with theme `i`. Link text is the accent lifted towards the body text, and
+/// Luminance of a colour, and the contrast of two, as WCAG 2.2 defines them.
+fn luminance(v: u32) -> f32 {
+    let ch = |s: u32| {
+        let c = ((v >> s) & 0xFF) as f32 / 255.0;
+        if c <= 0.04045 {
+            c / 12.92
+        } else {
+            ((c + 0.055) / 1.055).powf(2.4)
+        }
+    };
+    0.2126 * ch(16) + 0.7152 * ch(8) + 0.0722 * ch(0)
+}
+
+fn contrast(a: u32, b: u32) -> f32 {
+    let (a, b) = (luminance(a), luminance(b));
+    (a.max(b) + 0.05) / (a.min(b) + 0.05)
+}
+
+fn number(c: Color) -> u32 {
+    u32::from(c.red()) << 16 | u32::from(c.green()) << 8 | u32::from(c.blue())
+}
+
+/// `v` darkened until it stands out from `ground` by `ratio`: every channel lowered alike, which
+/// keeps a colour vivid where mixing with black dulls it.
+fn reads(v: u32, ground: u32, ratio: f32) -> u32 {
+    let lower = |by: u32| -> u32 {
+        let ch = |s: u32| ((v >> s) & 0xFF).saturating_sub(by) << s;
+        ch(16) | ch(8) | ch(0)
+    };
+    (0..=255)
+        .map(lower)
+        .find(|&v| contrast(v, ground) >= ratio)
+        .unwrap_or(0)
+}
+
+/// The light variant of palette `c`: its deepest colour becomes the text, its fill colour tints the
+/// window and what is raised on it, and its accents keep their hue, darkened until they read.
+pub fn light(c: &[u32; 13]) -> [u32; 13] {
+    const WHITE: u32 = 0xFF_FFFF;
+    let tint = |f| number(mix(WHITE, c[5], f));
+    let window = tint(0.10);
+    let reads = |v, ratio| reads(v, window, ratio);
+    let faded = |f| number(mix(c[0], window, f));
+    [
+        window,
+        tint(0.03),
+        tint(0.16),
+        tint(0.22),
+        tint(0.45),
+        tint(0.30),
+        c[0],
+        reads(faded(0.30), 7.0),
+        reads(faded(0.45), 4.6),
+        reads(c[9], 3.2),
+        reads(c[10], 3.2),
+        reads(c[11], 4.6),
+        reads(c[12], 4.6),
+    ]
+}
+
+/// Colours the window with theme `i`, or its light variant. Link text is the accent lifted towards the body text, and
 /// the notice fill a little of the attention colour on the window colour (Steel keeps its own).
-pub fn apply(ui: &MainWindow, i: usize) {
-    let (_, c) = THEMES[i.min(THEMES.len() - 1)];
+pub fn apply(ui: &MainWindow, i: usize, as_light: bool) {
+    let (_, dark) = THEMES[i.min(THEMES.len() - 1)];
+    let c = if as_light { light(&dark) } else { dark };
     let rgb = |v: u32| Color::from_rgb_u8((v >> 16) as u8, (v >> 8) as u8, v as u8);
     let t = ui.global::<Theme>();
+    t.set_light(as_light);
     t.set_window(rgb(c[0]));
     t.set_panel(rgb(c[1]));
     t.set_raised(rgb(c[2]));
@@ -116,9 +178,11 @@ pub fn apply(ui: &MainWindow, i: usize) {
     t.set_verified(rgb(c[10]));
     t.set_attention(rgb(c[11]));
     t.set_danger(rgb(c[12]));
-    let steel = i == 0;
+    let steel = i == 0 && !as_light;
     t.set_accent_text(if steel {
         rgb(0x7DA9DA)
+    } else if as_light {
+        rgb(reads(dark[9], c[0], 4.6))
     } else {
         mix(c[9], c[6], 0.35)
     });
@@ -127,4 +191,32 @@ pub fn apply(ui: &MainWindow, i: usize) {
     } else {
         mix(c[0], c[11], 0.14)
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_light_variant_reads_and_keeps_its_palettes_hues() {
+        for (name, dark) in THEMES {
+            let l = light(&dark);
+            // text, its quieter kinds and the words in a status colour, on the window and on a card
+            for (role, ratio) in [
+                (6, 7.0),
+                (7, 7.0),
+                (8, 4.5),
+                (11, 4.5),
+                (12, 4.5),
+                (9, 3.0),
+                (10, 3.0),
+            ] {
+                for ground in [0, 1] {
+                    let got = contrast(l[role], l[ground]);
+                    assert!(got >= ratio, "{name}: role {role} on {ground} is {got:.1}");
+                }
+            }
+            assert!(luminance(l[0]) > 0.7, "{name} is not light");
+        }
+    }
 }

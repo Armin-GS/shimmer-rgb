@@ -231,7 +231,7 @@ export component LedDots inherits Rectangle {
             x: (root.hw + self.lx * root.c - self.ly * root.s) * root.mm - self.width / 2;
             y: (root.hh + self.lx * root.s + self.ly * root.c) * root.mm - self.height / 2;
             text: k + 1;
-            color: k == 0 ? Theme.accent-text : Theme.text-high;
+            color: k == 0 ? Theme.accent-on-picture : Theme.on-picture;
             font-size: 10px;
         }
     }
@@ -274,7 +274,7 @@ export component LedDots inherits Rectangle {
             x: parent.size / 2 + self.ox * 14px - self.width / 2;
             y: parent.size / 2 + self.oy * 14px - self.height / 2;
             text: k + 1;
-            color: k == 0 ? Theme.accent-text : Theme.text-high;
+            color: k == 0 ? Theme.accent-on-picture : Theme.on-picture;
             font-size: 10px;
         }
     }

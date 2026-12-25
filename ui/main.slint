@@ -125,6 +125,7 @@ export component MainWindow inherits Window {
     callback set-notify <=> settings.set-notify;
     callback set-on-close <=> settings.set-on-close;
     callback set-theme <=> settings.set-theme;
+    callback set-light <=> settings.set-light;
     in property <[string]> themes;
     in property <int> theme;
     callback export-backup <=> settings.export-backup;

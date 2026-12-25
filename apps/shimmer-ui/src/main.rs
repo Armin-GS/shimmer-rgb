@@ -1607,15 +1607,23 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         .into(),
     );
     let theme = themes::index(&window.borrow().theme);
-    themes::apply(&ui, theme);
+    themes::apply(&ui, theme, window.borrow().light);
     ui.set_theme(theme as i32);
     let (weak, w, wp) = (ui.as_weak(), window.clone(), window_path.clone());
     ui.on_set_theme(move |i| {
         let i = (i.max(0) as usize).min(themes::THEMES.len() - 1);
         if let Some(ui) = weak.upgrade() {
-            themes::apply(&ui, i);
+            themes::apply(&ui, i, w.borrow().light);
         }
         w.borrow_mut().theme = themes::THEMES[i].0.into();
+        let _ = shimmer_config::save(&wp, &*w.borrow());
+    });
+    let (w, wp, weak) = (window.clone(), window_path.clone(), ui.as_weak());
+    ui.on_set_light(move |light| {
+        w.borrow_mut().light = light;
+        if let Some(ui) = weak.upgrade() {
+            themes::apply(&ui, themes::index(&w.borrow().theme), light);
+        }
         let _ = shimmer_config::save(&wp, &*w.borrow());
     });
     ui.global::<Units>().set_inches(window.borrow().inches);

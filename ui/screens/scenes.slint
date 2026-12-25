@@ -334,9 +334,10 @@ component SceneCanvas inherits Rectangle {
             width: cell.w * root.k;
             height: cell.h * root.ky;
             border-width: 1px;
-            border-color: Theme.text-high.with-alpha(0.55);
+            border-color: Theme.on-picture.with-alpha(0.55);
             Tiny {
  text: cell.label;
+ color: Theme.on-picture;
  
  horizontal-alignment: center;
  vertical-alignment: center;
@@ -363,8 +364,8 @@ component SceneCanvas inherits Rectangle {
             width: name.preferred-width + 8px;
             height: name.preferred-height + 2px;
             border-radius: 3px;
-            background: Theme.window.with-alpha(0.75);
-            name := Text { text: b.label; color: b.picked ? Theme.text-high : b.colour; font-size: 10px; font-weight: 600; }
+            background: Theme.under-picture-text;
+            name := Text { text: b.label; color: b.picked ? Theme.on-picture : b.colour; font-size: 10px; font-weight: 600; }
         }
         // the corner that resizes a lone picked box
         if b.picked && !root.components && SceneState.picked-count == 1: Rectangle {

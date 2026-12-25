@@ -1,6 +1,7 @@
 //! Renders the built pages to PNG files with demo data, without the daemon or any device, to
 //! check layouts by eye: `cargo run -p shimmer-ui --example screens`. Each page is drawn at the
-//! design size (1280 x 800) and at about the smallest window (1230 x 640), into `target/screens/`.
+//! design size (1280 x 800) and at about the smallest window (1230 x 640), into `target/screens/`
+//! (`-- light 3`: in the light variant of palette 3, into `target/screens-light-3/`).
 
 slint::include_modules!();
 
@@ -582,7 +583,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         ))
         .into(),
     );
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/screens");
+    // `-- light [n]`: every page in the light variant of palette n, in a folder of its own
+    let light = std::env::args().nth(1).is_some_and(|a| a == "light");
+    let theme: usize = std::env::args().nth(2).map_or(0, |n| n.parse().unwrap());
+    let folder = if light {
+        format!("screens-light-{theme}")
+    } else {
+        "screens".into()
+    };
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../target")
+        .join(folder);
     std::fs::create_dir_all(&dir)?;
     // the small size is about the window's minimum (set by the widest page, Devices)
     let mut showing_small = false;
@@ -915,7 +926,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             themes::apply(
                 &ui,
                 name.strip_prefix("theme-")
-                    .map_or(0, |i| i.parse().unwrap()),
+                    .map_or(theme, |i| i.parse().unwrap()),
+                light,
             );
             let mut buf = vec![PremultipliedRgbaColor::default(); (w * h) as usize];
             // runs the changed handlers (a combo box shows its new pick after them)

@@ -594,6 +594,7 @@ fn update(w: &mut World) -> Outcome {
     }
     std::thread::sleep(std::time::Duration::from_secs(1));
     window.shot(&w.dir.join("scenes.png"))?;
+    window.order("size 1280 800")?;
     window.click("Settings")?;
     window.click("General")?;
     std::thread::sleep(std::time::Duration::from_millis(500));
@@ -1156,6 +1157,19 @@ fn editing(w: &mut World) -> Outcome {
         window.order(order)?;
     }
     scenes(w, "Ctrl+Z", &["Scene 1"])?;
+
+    // the light variant, at once and kept
+    window.order("size 1280 800")?;
+    window.click("Settings")?;
+    window.click("General")?;
+    window.click("Light")?;
+    until("the light variant kept", 5.0, || {
+        w.file("settings/window.toml")
+            .contains("light = true")
+            .then_some(())
+    })?;
+    pause();
+    window.shot(&w.dir.join("light.png"))?;
 
     window.click("Schedule")?;
     pause();

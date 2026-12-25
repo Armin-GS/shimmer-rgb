@@ -236,7 +236,7 @@ export component Switch inherits Rectangle {
                     width: 16px;
                     height: 16px;
                     border-radius: 8px;
-                    background: root.checked ? Theme.text-high : Theme.text-low;
+                    background: root.checked ? Theme.knob : Theme.text-low;
                     drop-shadow-color: Theme.shadow;
                     drop-shadow-blur: 4px;
                     drop-shadow-offset-y: 1px;
@@ -314,6 +314,7 @@ export component Slider inherits Rectangle {
         height: 4px;
         border-radius: 2px;
         border-width: 0;
+        background: Theme.track;
         opacity: root.enabled ? 1 : 0.5;
         Rectangle {
             x: 0;
@@ -329,7 +330,7 @@ export component Slider inherits Rectangle {
         width: root.knob-size;
         height: root.knob-size;
         border-radius: self.width / 2;
-        background: root.enabled ? Theme.text-high : Theme.text-low;
+        background: root.enabled ? Theme.knob : Theme.text-low;
         drop-shadow-color: Theme.shadow;
         drop-shadow-blur: 6px;
         drop-shadow-offset-y: 2px;

@@ -1603,6 +1603,9 @@ pub struct WindowState {
     /// The colour theme by name (Settings, General); empty for the default.
     #[serde(default)]
     pub theme: String,
+    /// The light variant of that theme.
+    #[serde(default)]
+    pub light: bool,
     /// Lengths shown in inches instead of millimetres (Settings, General).
     #[serde(default)]
     pub inches: bool,

@@ -87,7 +87,7 @@ component Block inherits Rectangle {
     width: Math.max(6px, root.row-width * (root.to - root.from) / 1440 - root.dl + root.dr);
     border-radius: 5px;
     clip: true;
-    background: root.p.lighting == 0 ? #0E0F11 : root.paused ? Theme.attention-fill : Theme.glass;
+    background: root.p.lighting == 0 ? Theme.dark-period : root.paused ? Theme.attention-fill : Theme.glass;
     border-width: ScheduleState.selected == root.index ? 2px : 0px;
     border-color: Theme.accent;
     accessible-role: button;
