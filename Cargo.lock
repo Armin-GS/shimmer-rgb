@@ -4014,6 +4014,7 @@ dependencies = [
 name = "rgbd"
 version = "0.2.0-beta.1"
 dependencies = [
+ "serde_json",
  "shimmer-api",
  "shimmer-canvas",
  "shimmer-config",
@@ -4402,6 +4403,7 @@ dependencies = [
 name = "shimmerctl"
 version = "0.2.0-beta.1"
 dependencies = [
+ "serde_json",
  "shimmer-api",
  "shimmer-config",
  "shimmer-platform",

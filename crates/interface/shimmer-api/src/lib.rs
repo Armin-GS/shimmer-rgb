@@ -40,7 +40,7 @@ pub const CONTROL_PIPE: &str = if cfg!(feature = "sim") {
     "shimmer-rgb-control"
 };
 /// Raised whenever a message changes shape.
-pub const API_VERSION: u32 = 58;
+pub const API_VERSION: u32 = 59;
 
 /// The Task Scheduler task that starts `rgbd` at logon with administrator rights; the UI starts
 /// it through the task too when it exists.
@@ -62,6 +62,28 @@ pub fn build_id() -> u64 {
 pub const HOTKEY_ACTIONS: usize = 5;
 /// How long "Preview now" shows a period.
 pub const PREVIEW: std::time::Duration = std::time::Duration::from_secs(10);
+
+/// The colour `name` stands for: a hex code ("#FF8000", the # optional) or one of the picker's
+/// names, whatever their case.
+pub fn colour_named(name: &str) -> Option<[u8; 3]> {
+    const NAMED: [(&str, [u8; 3]); 8] = [
+        ("red", [255, 0, 0]),
+        ("green", [0, 255, 0]),
+        ("blue", [0, 0, 255]),
+        ("cyan", [34, 211, 238]),
+        ("amber", [255, 176, 32]),
+        ("violet", [168, 85, 247]),
+        ("white", [255; 3]),
+        ("black", [0; 3]),
+    ];
+    if let Some((_, rgb)) = NAMED.iter().find(|(n, _)| n.eq_ignore_ascii_case(name)) {
+        return Some(*rgb);
+    }
+    let hex = name.strip_prefix('#').unwrap_or(name);
+    let v = (hex.len() == 6 && hex.bytes().all(|b| b.is_ascii_hexdigit()))
+        .then(|| u32::from_str_radix(hex, 16).ok())??;
+    Some([(v >> 16) as u8, (v >> 8) as u8, v as u8])
+}
 
 /// Every device has its own chain of commands: a command takes over
 /// at once on the LEDs it touches, and never ends or waits on what another device is doing. Of a
@@ -89,6 +111,9 @@ pub enum Command {
     },
     /// Every output off and the effect or scene ended.
     AllOff,
+    /// Every device dark in so many minutes, keeping what it showed, until something is picked by
+    /// hand, the PC wakes or this program starts again; 0 ends the wait or the dark.
+    OffIn(u16),
     /// Every device dark, keeping what it showed: used for sleep.
     Pause,
     /// Every device back to what it showed before `Pause`.
@@ -270,6 +295,13 @@ pub enum Event {
     },
     /// The brightness over every device, 0 to 100, on connect and after each change.
     Brightness(u8),
+    /// The wait of `Command::OffIn`: seconds left and in all (both 0: none), and whether the lights
+    /// went dark at its end. On connect, on each change and every 30 s.
+    OffIn {
+        left: u32,
+        of: u32,
+        dark: bool,
+    },
     /// Whether the lights go off with the display, on connect and after each change.
     OffWithDisplay(bool),
     /// Whether RAM lighting is on, on connect and after each change.

@@ -11,6 +11,7 @@ publish.workspace = true
 sim = ["shimmer-api/sim", "shimmer-platform/sim", "shimmer-transport/sim", "shimmer-devices/sim", "shimmer-inputs/sim"]
 
 [dependencies]
+serde_json = "1"
 shimmer-api = { path = "../../crates/interface/shimmer-api" }
 shimmer-scenes = { path = "../../crates/control/shimmer-scenes" }
 shimmer-config = { path = "../../crates/control/shimmer-config" }

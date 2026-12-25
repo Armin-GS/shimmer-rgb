@@ -286,6 +286,12 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                     handles,
                 } => show_resources(&ui, mb, growth, cpu, fps, handles),
                 Event::Brightness(v) => ui.global::<HomeState>().set_brightness(v.into()),
+                Event::OffIn { left, of, dark } => {
+                    let home = ui.global::<HomeState>();
+                    home.set_off_left(left as i32);
+                    home.set_off_of(of as i32);
+                    home.set_off_dark(dark);
+                }
                 Event::Inputs { inputs, running } => {
                     shimmer_api::set_inputs(&inputs); // the previews draw with what the inputs give
                     show_inputs(&ui, &inputs, running);
@@ -604,6 +610,8 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     home.on_set_brightness(move |v| a.send(Command::Brightness(v.round().clamp(0.0, 100.0) as u8)));
     let a = api.clone();
     home.on_lights_off(move || a.send(Command::AllOff));
+    let a = api.clone();
+    home.on_off_in(move |m| a.send(Command::OffIn(m.clamp(0, 1440) as u16)));
 
     // Effects page: a tile runs its effect with the default settings; a changed setting runs the
     // effect again with the settings shown.

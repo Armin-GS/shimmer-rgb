@@ -1,9 +1,9 @@
 // Home page: what is showing now with a live preview beside the scenes to switch to, what
 // lights the devices and holds it there, and a tile for each device with its state. Problems show in
 // the window's notice line.
-import { Slider, Button, ScrollView, Switch } from "../components/glass.slint";
+import { Slider, Button, ScrollView, Switch, ComboBox } from "../components/glass.slint";
 import { Theme } from "../theme/steel.slint";
-import { Card, Chip, Performance, Playing, Tips } from "../components/basics.slint";
+import { Card, Chip, Performance, Playing, TimedButton, Tips } from "../components/basics.slint";
 import { InputsState } from "inputs.slint";
 import { HeaderView } from "devices.slint";
 import { LayoutState } from "layout.slint";
@@ -26,6 +26,12 @@ export global HomeState {
     in property <string> fps;
     callback set-brightness(float);
     callback lights-off();
+    // the wait of "Off in": seconds left and in all (0: none), and whether the lights went dark at
+    // its end; `off-in` starts one of so many minutes, 0 ends it or the dark
+    in property <int> off-left;
+    in property <int> off-of;
+    in property <bool> off-dark;
+    callback off-in(int);
 }
 
 component Link inherits Text {
@@ -290,7 +296,23 @@ export component HomePage inherits Rectangle {
                         changed(v) => { HomeState.set-brightness(v); }
                     }
                     HorizontalLayout {
-                        alignment: end;
+                        spacing: 8px;
+                        if HomeState.off-dark: Button { text: "Lights back on"; horizontal-stretch: 1; clicked => { HomeState.off-in(0); } }
+                        if !HomeState.off-dark && HomeState.off-left > 0: TimedButton {
+                            horizontal-stretch: 1;
+                            text: "Off timer";
+                            running: true;
+                            part: HomeState.off-left / Math.max(1, HomeState.off-of);
+                            stop-text: "Off in " + Math.ceil(HomeState.off-left / 60) + " min";
+                            stop => { HomeState.off-in(0); }
+                        }
+                        if !HomeState.off-dark && HomeState.off-left == 0: ComboBox {
+                            horizontal-stretch: 1;
+                            accessible-label: "Lights off after a while";
+                            model: ["Stay on", "Off in 15 min", "Off in 30 min", "Off in 1 hour", "Off in 2 hours"];
+                            index: 0;
+                            selected => { HomeState.off-in([0, 15, 30, 60, 120][self.current-index]); }
+                        }
                         Button { text: "Lights off"; clicked => { HomeState.lights-off(); } }
                     }
                 }

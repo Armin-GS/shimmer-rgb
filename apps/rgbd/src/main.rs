@@ -17,7 +17,7 @@ use shimmer_api::{
 };
 use shimmer_config::{EffectSettings, Preferences, Scenes};
 use shimmer_platform::{
-    Tray, TrayAction, TrayItem, disconnect_client, pipe_server, wait_for_client,
+    Tray, TrayAction, TrayItem, Way, disconnect_client, pipe_server, wait_for_client,
 };
 use std::collections::VecDeque;
 use std::fs::File;
@@ -40,13 +40,37 @@ static DIAGNOSTICS: AtomicBool = AtomicBool::new(false);
 /// Whether this daemon opens devices itself (OpenRGB was not running at its start).
 static DIRECT: AtomicBool = AtomicBool::new(true);
 
+/// When the lights go dark by `Command::OffIn`, and how long that was when it was set.
+static OFF_AT: Mutex<Option<(Instant, Duration)>> = Mutex::new(None);
+/// Dark since `OFF_AT` came.
+static TIMED_OFF: AtomicBool = AtomicBool::new(false);
+
+/// Where the wait of `Command::OffIn` stands.
+fn off_in() -> Event {
+    let secs = |d: Duration| d.as_secs_f32().round() as u32;
+    let (left, of) = OFF_AT.lock().unwrap().map_or((0, 0), |(at, of)| {
+        (
+            secs(at.saturating_duration_since(Instant::now())).max(1),
+            secs(of),
+        )
+    });
+    Event::OffIn {
+        left,
+        of,
+        dark: TIMED_OFF.load(Relaxed),
+    }
+}
+
 /// Sends Pause or Resume when the reasons to be dark changed (with `done`, dropped once done).
 fn follow_power(queues: &Mutex<Option<Queues>>, done: Option<&Sender<()>>) {
-    let dark =
-        ASLEEP.load(Relaxed) || (DISPLAY_OFF.load(Relaxed) && OFF_WITH_DISPLAY.load(Relaxed));
+    let dark = ASLEEP.load(Relaxed)
+        || TIMED_OFF.load(Relaxed)
+        || (DISPLAY_OFF.load(Relaxed) && OFF_WITH_DISPLAY.load(Relaxed));
     if DARK.swap(dark, Relaxed) != dark {
         let why = if ASLEEP.load(Relaxed) {
             "the PC sleeps"
+        } else if TIMED_OFF.load(Relaxed) {
+            "the off timer ended"
         } else if dark {
             "the display is off"
         } else {
@@ -141,9 +165,9 @@ fn run() -> std::io::Result<()> {
     let direct = owner.is_none();
     DIRECT.store(direct, Relaxed);
     // event pipe first: a client that finds the command pipe also finds this one
-    let events: &'static File = Box::leak(Box::new(pipe_server(EVENT_PIPE, false)?));
-    let commands = pipe_server(COMMAND_PIPE, true)?; // fails when another daemon is serving
-    let control = pipe_server(CONTROL_PIPE, true); // without it the daemon runs on, without shimmerctl
+    let events: &'static File = Box::leak(Box::new(pipe_server(EVENT_PIPE, Way::Out)?));
+    let commands = pipe_server(COMMAND_PIPE, Way::In)?; // fails when another daemon is serving
+    let control = pipe_server(CONTROL_PIPE, Way::Both); // without it the daemon runs on, without shimmerctl
     let tray = Tray::new("Shimmer RGB", "Open Shimmer RGB", "Quit")?;
 
     let outbox = Arc::new(Mutex::new(Outbox::new(events)));
@@ -265,7 +289,8 @@ fn run() -> std::io::Result<()> {
     let o = outbox.clone();
     thread::spawn(move || watch_memory(&o));
     let o = outbox.clone();
-    thread::spawn(move || watch_inputs(&o, &effects));
+    let q = queues.clone();
+    thread::spawn(move || watch_inputs(&o, &q, &effects));
 
     let ui = std::env::current_exe()?.with_file_name("shimmer-ui.exe");
     let o = outbox.clone();
@@ -302,6 +327,12 @@ fn run() -> std::io::Result<()> {
             TrayAction::Sleep | TrayAction::Wake => {
                 let sleep = action == TrayAction::Sleep;
                 ASLEEP.store(sleep, Relaxed);
+                if !sleep {
+                    // a new day: neither a wait nor its dark outlasts sleep
+                    OFF_AT.lock().unwrap().take();
+                    TIMED_OFF.store(false, Relaxed);
+                    outbox.lock().unwrap().send(off_in());
+                }
                 let (done, all_done) = mpsc::channel();
                 follow_power(&queues, Some(&done));
                 drop(done);
@@ -377,7 +408,8 @@ fn serve(
 }
 
 /// Serves `shimmerctl`, one client at a time: each line it sends becomes the commands
-/// `control_commands` gives, handled as the tray's are (at most 4 KiB a client).
+/// `control_commands` gives, handled as the tray's are (at most 4 KiB a client); `status` is
+/// answered with one line of JSON.
 fn serve_control(
     pipe: &File,
     outbox: &Mutex<Outbox<&File>>,
@@ -389,6 +421,12 @@ fn serve_control(
     while shimmer_platform::wait_for_client(pipe).is_ok() {
         for line in std::io::BufReader::new(pipe.take(4096)).lines() {
             let Ok(line) = line else { break };
+            if line.trim() == "status" {
+                use std::io::Write;
+                let answer = status(&outbox.lock().unwrap());
+                let _ = (&mut &*pipe).write_all(format!("{answer}\n").as_bytes());
+                continue;
+            }
             let commands = control_commands(&line, &outbox.lock().unwrap());
             for command in commands {
                 handle(command, outbox, queues, schedule, prefs);
@@ -396,6 +434,29 @@ fn serve_control(
         }
         let _ = shimmer_platform::disconnect_client(pipe);
     }
+}
+
+/// What `shimmerctl status` tells: the effect or scene running, the brightness, what holds the
+/// lighting (a rule, a period or a change by hand) and the off timer.
+fn status<W>(o: &Outbox<W>) -> serde_json::Value {
+    let (period, held, rule) = o.schedule_state.unwrap_or_default();
+    let period = period.and_then(|i| Some(o.schedule.as_ref()?.period.get(i)?.name.clone()));
+    let (off_in, dark) = match off_in() {
+        Event::OffIn { left, dark, .. } => (left.div_ceil(60), dark),
+        _ => (0, false),
+    };
+    serde_json::json!({
+        "version": env!("CARGO_PKG_VERSION"),
+        "scene": o.scene.clone().flatten(),
+        "effect": o.effect.flatten().map(|e| e.kind.name()),
+        "brightness": o.brightness.unwrap_or(100),
+        "period": period,
+        "rule": rule.map(|i| i + 1),
+        "held": held.is_some(),
+        "off_in": off_in,
+        "dark": dark || DARK.load(Relaxed),
+        "trouble": o.trouble.iter().map(|t| t.1.lines().next()).collect::<Vec<_>>(),
+    })
 }
 
 /// The commands for one line of `shimmerctl` words, from the state the UI would see; names match
@@ -423,6 +484,16 @@ fn control_commands<W>(line: &str, o: &Outbox<W>) -> Vec<Command> {
             .parse::<u8>()
             .ok()
             .map(|v| Command::Brightness(v.min(100)))),
+        "colour" | "color" => one(shimmer_api::colour_named(name).map(|rgb| {
+            let mut e = Kind::Solid.defaults();
+            e.colour = rgb;
+            Command::Effect(Some(e))
+        })),
+        "off-in" => one(name
+            .parse::<u16>()
+            .ok()
+            .filter(|m| *m <= 1440)
+            .map(Command::OffIn)),
         "toggle" => hotkey_commands(0, o),
         "next" => hotkey_commands(1, o),
         "brighter" => hotkey_commands(2, o),
@@ -481,7 +552,24 @@ fn handle(
         &prefs.with_file_name("effect-settings.toml"),
         outbox,
     );
+    // lighting picked by hand ends the off timer's dark
+    if (devices::by_hand(&command)
+        || matches!(command, Command::Brightness(_) | Command::BackToSchedule))
+        && TIMED_OFF.swap(false, Relaxed)
+    {
+        follow_power(queues, None);
+        outbox.lock().unwrap().send(off_in());
+    }
     match command {
+        Command::OffIn(minutes) => {
+            let wait = Duration::from_secs(u64::from(minutes) * 60);
+            #[cfg(feature = "sim")]
+            let wait = wait / 60; // a simulated minute is a second
+            *OFF_AT.lock().unwrap() = (minutes > 0).then(|| (Instant::now() + wait, wait));
+            TIMED_OFF.store(false, Relaxed);
+            follow_power(queues, None);
+            outbox.lock().unwrap().send(off_in());
+        }
         Command::SetHotkeys(keys) => {
             set_hotkeys(&keys);
             change_prefs(prefs, outbox, |p| p.hotkeys = keys.clone());
@@ -630,6 +718,7 @@ const LIGHTS_OFF: u32 = 3000;
 const BACK: u32 = 3001;
 const EFFECT: u32 = 4000; // plus the index in `Kind::ALL`
 const STOP_EFFECT: u32 = 3002;
+const OFF_IN: u32 = 5000; // plus the minutes; 0 ends it
 
 /// The quick menu as things stand: scenes (the running one ticked), brightness, lights off, and
 /// "Back to schedule" while a change by hand holds the schedule.
@@ -649,6 +738,7 @@ fn set_hotkeys(keys: &[String]) {
 fn hotkey_commands<W>(id: u32, o: &Outbox<W>) -> Vec<Command> {
     let now = o.brightness.unwrap_or(100);
     match id {
+        0 if TIMED_OFF.load(Relaxed) => vec![Command::OffIn(0)],
         0 if now > 0 => {
             LIT.store(now, Relaxed);
             vec![Command::Brightness(0)]
@@ -732,6 +822,25 @@ fn tray_menu<W>(o: &Outbox<W>) -> Vec<TrayItem> {
         ),
         action("Lights off", LIGHTS_OFF, false),
     ];
+    let mut waits: Vec<_> = [
+        (15, "15 minutes"),
+        (30, "30 minutes"),
+        (60, "1 hour"),
+        (120, "2 hours"),
+    ]
+    .map(|(m, name)| action(name, OFF_IN + m, false))
+    .into();
+    match off_in() {
+        Event::OffIn { dark: true, .. } => items.push(action("Lights back on", OFF_IN, false)),
+        Event::OffIn { left, .. } => {
+            if left > 0 {
+                let name = format!("Stay on ({} min left)", left.div_ceil(60));
+                waits.extend([TrayItem::Separator, action(&name, OFF_IN, false)]);
+            }
+            items.push(TrayItem::Menu("Lights off in".into(), waits));
+        }
+        _ => {}
+    }
     if o.schedule_state.is_some_and(|(_, held, _)| held.is_some()) {
         items.push(action("Back to schedule", BACK, false));
     }
@@ -748,6 +857,7 @@ fn tray_commands(id: u32, scenes: &[Scene]) -> Vec<Command> {
         v if (EFFECT..EFFECT + Kind::ALL.len() as u32).contains(&v) => {
             vec![Command::Pick(Kind::ALL[(v - EFFECT) as usize])]
         }
+        v if (OFF_IN..=OFF_IN + 120).contains(&v) => vec![Command::OffIn((v - OFF_IN) as u16)],
         v if (BRIGHTNESS..=BRIGHTNESS + 100).contains(&v) => {
             vec![Command::Brightness((v - BRIGHTNESS) as u8)]
         }
@@ -1120,12 +1230,22 @@ fn keep_rocket_league(outbox: &Mutex<Outbox<&File>>, prefs: &Path) {
 /// Tells the UI which games' data arrives (checked once a second, sent on change), each device's
 /// frame counts every second while Settings, Diagnostics is open (`Event::Rates`) and, about ten
 /// times a second while effects follow inputs, what the inputs give them (`Event::Inputs`).
+/// It turns the lights dark when `Command::OffIn` says so.
 /// Every two seconds it also reads the user's effects folder again when it changed, and sends
 /// what failed in loading or in drawing as problems.
-fn watch_inputs(outbox: &Mutex<Outbox<&File>>, effects: &Path) {
+fn watch_inputs(outbox: &Mutex<Outbox<&File>>, queues: &Mutex<Option<Queues>>, effects: &Path) {
     let (mut told, mut was_running) = (Vec::new(), 0);
     for tick in 0u64.. {
         if tick % 10 == 0 {
+            let due = OFF_AT.lock().unwrap().map(|(at, _)| at <= Instant::now());
+            if due == Some(true) {
+                OFF_AT.lock().unwrap().take();
+                TIMED_OFF.store(true, Relaxed);
+                follow_power(queues, None);
+            }
+            if due == Some(true) || (due.is_some() && tick % 300 == 0) {
+                outbox.lock().unwrap().send(off_in());
+            }
             let now = shimmer_inputs::receiving();
             if now != told {
                 outbox.lock().unwrap().send(Event::Receiving(now.clone()));
@@ -1467,6 +1587,15 @@ impl<W: Write> Outbox<W> {
         }
         if let Some(memory) = self.memory.clone() {
             self.send(memory);
+        }
+        if off_in()
+            != (Event::OffIn {
+                left: 0,
+                of: 0,
+                dark: false,
+            })
+        {
+            self.send(off_in());
         }
         self.greeted = true;
         if let Some(p) = self.early.take() {
@@ -1921,7 +2050,13 @@ mod tests {
         let menu = tray_menu(&o);
         assert_eq!(
             menu.iter().map(label).collect::<Vec<_>>(),
-            ["Scenes", "Effects", "Brightness", "Lights off"],
+            [
+                "Scenes",
+                "Effects",
+                "Brightness",
+                "Lights off",
+                "Lights off in"
+            ],
             "no Back to schedule while nothing holds it"
         );
         let TrayItem::Menu(_, ref levels) = menu[2] else {
@@ -1952,7 +2087,7 @@ mod tests {
             ) && scenes.len() == 3,
             "running scene ticked, then Stop"
         );
-        assert_eq!(label(&menu[4]), "Back to schedule");
+        assert_eq!(label(&menu[5]), "Back to schedule");
 
         assert_eq!(
             tray_commands(0, &[evening.clone()]),
@@ -2052,5 +2187,19 @@ mod tests {
         assert_eq!(control_commands("dimmer", &o), [Command::Brightness(50)]);
         assert_eq!(control_commands("schedule", &o), [Command::BackToSchedule]);
         assert!(control_commands("format c:", &o).is_empty());
+        assert_eq!(control_commands("off-in 30", &o), [Command::OffIn(30)]);
+        assert!(control_commands("off-in 5000", &o).is_empty());
+        let colour = |line: &str| match control_commands(line, &o)[..] {
+            [Command::Effect(Some(e))] => Some((e.kind, e.colour)),
+            _ => None,
+        };
+        assert_eq!(colour("colour #FF8000"), Some((Kind::Solid, [255, 128, 0])));
+        assert_eq!(colour("color Red"), Some((Kind::Solid, [255, 0, 0])));
+        assert_eq!(colour("colour reddish"), None);
+        let told = status(&o);
+        assert_eq!(
+            (told["off_in"].as_u64(), told["dark"].as_bool()),
+            (Some(0), Some(false))
+        );
     }
 }

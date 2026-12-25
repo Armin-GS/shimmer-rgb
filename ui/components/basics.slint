@@ -533,13 +533,18 @@ export component TimedButton inherits Rectangle {
     in property <bool> primary;
     // what it says while running instead of Stop (then it takes no clicks until the time is up)
     in property <string> note;
+    // the share of the time left (0 to 1) when the owner keeps it, for waits of minutes; -1: it
+    // runs by itself over `length`
+    in property <float> part: -1;
+    // what it says beside the stop mark
+    in property <string> stop-text: "Stop";
     callback start();
     callback stop();
     property <duration> started;
     changed running => { self.started = animation-tick(); }
     changed round => { self.started = animation-tick(); }
     // the clock is read only while running, so an idle button never asks for redraws
-    property <float> left: root.running ? Math.max(0, 1 - (animation-tick() - root.started) / root.length) : 0;
+    property <float> left: root.running && root.part >= 0 ? root.part : root.running ? Math.max(0, 1 - (animation-tick() - root.started) / root.length) : 0;
     min-width: max(label.preferred-width, stop-label.preferred-width + 18px, note-label.preferred-width) + 28px;
     height: 32px;
     border-radius: 16px;
@@ -587,7 +592,7 @@ export component TimedButton inherits Rectangle {
                 alignment: center;
                 Rectangle { width: 10px; height: 10px; border-radius: 2px; background: Theme.text-high; }
             }
-            stop-label := Emphasis { text: "Stop"; vertical-alignment: center; }
+            stop-label := Emphasis { text: root.stop-text; vertical-alignment: center; }
         }
     }
 }

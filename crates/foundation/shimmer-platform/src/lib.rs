@@ -695,9 +695,19 @@ pub fn rough_place() -> [f32; 2] {
     }
 }
 
-/// The server end of a one-way local named pipe `\\.\pipe\<name>`; `inbound` when the server reads.
+/// Which way a pipe from `pipe_server` goes.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Way {
+    /// The server reads.
+    In,
+    /// The server writes.
+    Out,
+    Both,
+}
+
+/// The server end of a local named pipe `\\.\pipe\<name>`.
 /// One client at a time; fails when another process already serves the name.
-pub fn pipe_server(name: &str, inbound: bool) -> io::Result<File> {
+pub fn pipe_server(name: &str, way: Way) -> io::Result<File> {
     use windows_sys::Win32::{
         Foundation::INVALID_HANDLE_VALUE, Storage::FileSystem::*, System::Pipes::*,
     };
@@ -705,10 +715,10 @@ pub fn pipe_server(name: &str, inbound: bool) -> io::Result<File> {
         .encode_utf16()
         .chain([0])
         .collect();
-    let access = if inbound {
-        PIPE_ACCESS_INBOUND
-    } else {
-        PIPE_ACCESS_OUTBOUND
+    let access = match way {
+        Way::In => PIPE_ACCESS_INBOUND,
+        Way::Out => PIPE_ACCESS_OUTBOUND,
+        Way::Both => PIPE_ACCESS_DUPLEX,
     };
     // SYSTEM, administrators and the signed-in user only; remote clients refused
     let mode = PIPE_TYPE_BYTE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS;
@@ -918,8 +928,8 @@ mod tests {
     fn pipe_carries_bytes_and_refuses_a_second_server() {
         use std::io::{Read, Write};
         let name = format!("shimmer-test-{}", std::process::id());
-        let server = super::pipe_server(&name, true).unwrap();
-        assert!(super::pipe_server(&name, true).is_err());
+        let server = super::pipe_server(&name, super::Way::In).unwrap();
+        assert!(super::pipe_server(&name, super::Way::In).is_err());
         let path = format!(r"\\.\pipe\{name}");
         let client = std::thread::spawn(move || {
             std::fs::OpenOptions::new()

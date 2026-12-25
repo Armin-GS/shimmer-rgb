@@ -14,7 +14,7 @@ use std::path::PathBuf;
 type Check = (&'static str, fn(&mut World) -> Outcome);
 
 /// The checks by name, in the order they run.
-const CHECKS: [Check; 11] = [
+const CHECKS: [Check; 12] = [
     ("devices", device_list),
     ("smoke", smoke),
     ("parts", parts),
@@ -24,6 +24,7 @@ const CHECKS: [Check; 11] = [
     ("mishaps", mishaps),
     ("rules", rules),
     ("sun", sun),
+    ("timer", timer),
     ("flight", games::flight),
     ("games", games::games),
 ];
@@ -862,6 +863,88 @@ fn sun(w: &mut World) -> Outcome {
         all.iter().any(|e| e["value"] == "Sunset"),
         "the page does not show the sun",
     )?;
+    drop(window);
+    daemon.quit(w)?;
+    no_crash(w)
+}
+
+/// Runs `shimmerctl` in world `w`: what it printed, or its complaint.
+fn ctl(w: &World, words: &str) -> Outcome<String> {
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    let out = std::process::Command::new(exe.with_file_name("shimmerctl.exe"))
+        .env("SHIMMER_SIM", &w.dir)
+        .args(words.split(' '))
+        .output()
+        .map_err(|e| e.to_string())?;
+    let text = |b: &[u8]| String::from_utf8_lossy(b).trim().to_string();
+    match out.status.success() {
+        true => Ok(text(&out.stdout)),
+        false => Err(format!("shimmerctl {words}: {}", text(&out.stderr))),
+    }
+}
+
+/// `shimmerctl` sets a colour and tells what shows; the off timer turns the lights dark at its end
+/// (a simulated minute is a second), and a colour by hand, the hotkey's switch or a wake brings
+/// them back.
+fn timer(w: &mut World) -> Outcome {
+    let wled = lights::Wled::start(30)?;
+    let daemon = Rgbd::start(w)?;
+    let link = Link::open();
+    link.send(Command::Network(vec![(4, wled.address.clone())]));
+    link.send(across(4, 30));
+    let status = |w: &World| -> Outcome<serde_json::Value> {
+        serde_json::from_str(&ctl(w, "status json")?).map_err(|e| e.to_string())
+    };
+    ctl(w, "colour #C80000")?;
+    until("the colour", 5.0, || all(&wled, [200, 0, 0]))?;
+    let dark = || all(&wled, [0; 3]);
+    let ends = |w: &World, what: &str| {
+        ctl(w, "off-in 3")?;
+        let s = status(w)?;
+        must(
+            s["effect"] == "Solid colour" && s["off_in"] == 1 && s["dark"] == false,
+            &format!("status: {s}"),
+        )?;
+        until(what, 6.0, dark)?;
+        must(status(w)?["dark"] == true, "status does not say dark")
+    };
+    ends(w, "dark after the wait")?;
+    ctl(w, "colour blue")?;
+    until("a colour by hand", 5.0, || all(&wled, [0, 0, 255]))?;
+    ends(w, "dark again")?;
+    ctl(w, "toggle")?;
+    until("the switch", 5.0, || all(&wled, [0, 0, 255]))?;
+    ends(w, "dark a third time")?;
+    w.event("sleep")?;
+    std::thread::sleep(std::time::Duration::from_millis(300));
+    w.event("wake")?;
+    until("light after a wake", 10.0, || all(&wled, [0, 0, 255]))?;
+    ctl(w, "off-in 3")?;
+    ctl(w, "off-in 0")?;
+    std::thread::sleep(std::time::Duration::from_secs(4));
+    must(dark().is_none(), "a wait that was ended still came")?;
+    must(ctl(w, "colour reddish").is_err(), "a colour that is none")?;
+    w.event("menu")?;
+    until("the tray menu", 3.0, || {
+        w.file("menu.log")
+            .contains("Lights off in > 30 minutes")
+            .then_some(())
+    })?;
+    ctl(w, "off-in 90")?;
+    drop(link);
+    let mut window = Window::open(w)?;
+    until("the time left on Home", 5.0, || {
+        let all = window.tree().ok()?;
+        all.iter()
+            .any(|e| {
+                e["label"]
+                    .as_str()
+                    .is_some_and(|l| l.contains("Off in 2 min"))
+            })
+            .then_some(())
+    })?;
+    std::thread::sleep(std::time::Duration::from_millis(500));
+    window.shot(&w.dir.join("timer.png"))?;
     drop(window);
     daemon.quit(w)?;
     no_crash(w)
