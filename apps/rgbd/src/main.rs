@@ -1716,7 +1716,6 @@ mod tests {
             on: true,
             hold_until_back: false,
             rules_paused: false,
-            place: None,
             rule: Vec::new(),
             period: vec![p(600, 700, Lighting::Off), p(700, 800, Lighting::Own)],
         };
@@ -1782,7 +1781,6 @@ mod tests {
             on: true,
             hold_until_back: false,
             rules_paused: false,
-            place: None,
             rule: Vec::new(),
             period: vec![evening],
         };
@@ -1863,7 +1861,6 @@ mod tests {
             on: true,
             hold_until_back: false,
             rules_paused: false,
-            place: None,
             rule: vec![
                 rule(When::App("Game.exe".into()), Lighting::Off, 0),
                 rule(When::Idle(10), Lighting::Own, 10),
@@ -1971,7 +1968,6 @@ mod tests {
             on: true,
             hold_until_back: false,
             rules_paused: false,
-            place: None,
             period: vec![day],
             rule: vec![idle],
         };

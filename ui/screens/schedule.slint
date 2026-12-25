@@ -14,11 +14,13 @@ export struct PeriodView {
     end: int,
     from: string,
     to: string,
-    // each time: 0 by the clock, 1 from sunrise, 2 from sunset, and how many minutes after it
+    // each time: 0 by the clock, 1 from sunrise, 2 from sunset, and how long before or after it
     start-sun: int,
-    start-minutes: string,
+    start-offset: int,
+    start-offsets: [string],
     end-sun: int,
-    end-minutes: string,
+    end-offset: int,
+    end-offsets: [string],
     // 0 lights off, 1 own lighting, 2 and up the effects in tile order
     lighting: int,
     brightness: float,
@@ -51,12 +53,8 @@ export global ScheduleState {
     callback set-name(int, string);
     callback toggle-day(int, int);
     callback set-times(int, string, string);
-    // the start or (true) the end, what it follows, minutes after it
-    callback set-sun(int, bool, int, string);
-    // where the sun is looked at from, and whether that is a guess
-    in property <string> place;
-    in property <bool> place-guessed;
-    callback set-place(string);
+    // the start or (true) the end, what it follows, which of its offsets
+    callback set-sun(int, bool, int, int);
     callback set-lighting(int, int);
     callback set-brightness(int, float);
     callback set-fade(int, string, bool);
@@ -146,37 +144,51 @@ component Block inherits Rectangle {
     }
 }
 
-// One end of a period: a time by the clock, or minutes after (before, with a minus) the sun's, with
-// the time that makes today.
+// One end of a period: a time by the clock, or so long before or after sunrise or sunset, with the
+// time that makes today.
 component TimeRow inherits VerticalLayout {
     in property <string> label;
     in property <string> time;
     in property <int> sun;
-    in property <string> minutes;
+    in property <int> offset;
+    in property <[string]> offsets;
     // the time as typed; the one that makes today while it follows the sun
     out property <string> typed: root.sun > 0 ? root.time : edit.text;
-    public function show() { edit.text = root.sun > 0 ? root.minutes : root.time; }
+    public function show() {
+        edit.text = root.time;
+        kind.current-index = root.sun;
+        after.current-index = root.offset;
+    }
     callback set-time();
-    callback set-sun(int, string);
+    callback set-sun(int, int);
     spacing: 6px;
     Caption { text: root.label + (root.sun > 0 ? " (today " + root.time + ")" : ""); }
-    HorizontalLayout {
-        spacing: 8px;
-        ComboBox {
-            min-width: 132px;
+    row := Rectangle {
+        height: 32px;
+        kind := ComboBox {
+            x: 0;
+            width: root.sun > 0 ? 106px : 132px;
             model: ["Clock time", "Sunrise", "Sunset"];
             index: root.sun;
             accessible-label: root.label;
-            selected => { root.set-sun(self.current-index, root.minutes); }
+            selected => { root.set-sun(self.current-index, root.offset); }
         }
         edit := LineEdit {
-            width: root.sun > 0 ? 78px : 114px;
-            value: root.sun > 0 ? root.minutes : root.time;
-            accepted(t) => {
-                if root.sun > 0 { root.set-sun(root.sun, t); } else { root.set-time(); }
-            }
+            visible: root.sun == 0;
+            x: 140px;
+            width: row.width - 140px;
+            value: root.time;
+            accepted => { root.set-time(); }
         }
-        if root.sun > 0: Caption { text: "min"; vertical-alignment: center; }
+        after := ComboBox {
+            visible: root.sun > 0;
+            x: 114px;
+            width: row.width - 114px;
+            model: root.offsets;
+            index: root.offset;
+            accessible-label: root.label + ", before or after";
+            selected => { root.set-sun(root.sun, self.current-index); }
+        }
     }
 }
 
@@ -417,7 +429,8 @@ export component SchedulePage inherits Rectangle {
                             label: "From";
                             time: root.current.from;
                             sun: root.current.start-sun;
-                            minutes: root.current.start-minutes;
+                            offset: root.current.start-offset;
+                            offsets: root.current.start-offsets;
                             set-time => { ScheduleState.set-times(ScheduleState.selected, from.typed, to.typed); }
                             set-sun(k, m) => { ScheduleState.set-sun(ScheduleState.selected, false, k, m); }
                         }
@@ -425,15 +438,10 @@ export component SchedulePage inherits Rectangle {
                             label: "To";
                             time: root.current.to;
                             sun: root.current.end-sun;
-                            minutes: root.current.end-minutes;
+                            offset: root.current.end-offset;
+                            offsets: root.current.end-offsets;
                             set-time => { ScheduleState.set-times(ScheduleState.selected, from.typed, to.typed); }
                             set-sun(k, m) => { ScheduleState.set-sun(ScheduleState.selected, true, k, m); }
-                        }
-                        if root.current.start-sun + root.current.end-sun > 0: VerticalLayout {
-                            spacing: 6px;
-                            Caption { text: "Place (latitude, longitude)"; }
-                            LineEdit { value: ScheduleState.place; accepted(t) => { ScheduleState.set-place(t); } }
-                            Hint { text: ScheduleState.place-guessed ? "Guessed from Windows' region and time zone; type yours for exact times. It stays on this PC." : "It stays on this PC."; wrap: word-wrap; }
                         }
                         VerticalLayout {
                             spacing: 6px;

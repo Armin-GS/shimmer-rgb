@@ -1640,10 +1640,6 @@ pub struct Schedule {
     /// The Automatic page's switch: while set no rule holds, and each keeps its own switch.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub rules_paused: bool,
-    /// Where the sun is looked at from (latitude, longitude in degrees), as the user typed it;
-    /// none: `shimmer_platform::rough_place`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub place: Option<[f32; 2]>,
 }
 
 /// A time that follows the sun.
@@ -1694,8 +1690,7 @@ impl Schedule {
             return false;
         }
         let (day, ahead) = shimmer_platform::local_date();
-        let place = self.place.unwrap_or_else(shimmer_platform::rough_place);
-        sun_times(day, ahead, place).is_some_and(|sun| self.to_sun(sun))
+        sun_times(day, ahead, shimmer_platform::rough_place()).is_some_and(|sun| self.to_sun(sun))
     }
 
     fn to_sun(&mut self, sun: [f64; 2]) -> bool {
@@ -2473,7 +2468,6 @@ mod tests {
             on: true,
             hold_until_back: false,
             rules_paused: false,
-            place: None,
             rule: Vec::new(),
             period: vec![
                 p("Focus", 540, 1080, weekdays),

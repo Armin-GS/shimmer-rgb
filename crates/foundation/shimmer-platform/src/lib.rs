@@ -13,6 +13,7 @@ mod service;
 #[cfg(feature = "sim")]
 pub mod sim;
 mod tray;
+mod zones;
 pub use activity::{Activity, activity, apps_with_windows};
 pub use autostart::{login_task_runs, run_login_task, set_start_at_login, starts_at_login};
 pub use dialog::pick_file;
@@ -667,32 +668,30 @@ pub fn local_date() -> (u16, i16) {
     (before + t.wDay, -(z.Bias + bias) as i16)
 }
 
-/// About where the PC is, without asking anyone: the latitude of the region set in Windows and the
-/// longitude its time zone stands for (latitude, longitude in degrees).
+/// About where the PC is, from its time zone alone: the zone's main city, or for a zone not listed
+/// the longitude its clock stands for at a middle latitude (latitude, longitude in degrees).
 pub fn rough_place() -> [f32; 2] {
     #[cfg(feature = "sim")]
-    return [45.0, -75.0];
-    use windows_sys::Win32::Globalization::{GEO_LATITUDE, GetGeoInfoW, GetUserGeoID};
-    use windows_sys::Win32::System::Time::{GetTimeZoneInformation, TIME_ZONE_INFORMATION};
-    const NATION: u32 = 16; // GEOCLASS_NATION
-    // SAFETY: the text buffer has the length passed; the struct is plain and filled by the call
-    unsafe {
-        let mut text = [0u16; 32];
-        let n = GetGeoInfoW(
-            GetUserGeoID(NATION as _),
-            GEO_LATITUDE as _,
-            text.as_mut_ptr(),
-            text.len() as i32,
-            0,
-        );
-        let text = String::from_utf16_lossy(&text[..(n.max(1) as usize - 1).min(32)]);
-        let mut z: TIME_ZONE_INFORMATION = std::mem::zeroed();
-        GetTimeZoneInformation(&mut z);
-        [
-            text.parse().unwrap_or(45.0),
-            (z.Bias as f32 / -4.0).clamp(-180.0, 180.0),
-        ]
-    }
+    let (key, bias) = (sim::text("zone"), 300);
+    #[cfg(not(feature = "sim"))]
+    let (key, bias) = {
+        use windows_sys::Win32::System::Time::{
+            DYNAMIC_TIME_ZONE_INFORMATION, GetDynamicTimeZoneInformation,
+        };
+        // SAFETY: fills the plain struct it is given
+        let z = unsafe {
+            let mut z: DYNAMIC_TIME_ZONE_INFORMATION = std::mem::zeroed();
+            GetDynamicTimeZoneInformation(&mut z);
+            z
+        };
+        let end = z.TimeZoneKeyName.iter().position(|&c| c == 0);
+        let key = String::from_utf16_lossy(&z.TimeZoneKeyName[..end.unwrap_or(0)]);
+        (key, z.Bias)
+    };
+    zones::CITIES
+        .iter()
+        .find(|c| c.0.eq_ignore_ascii_case(&key))
+        .map_or([40.0, bias as f32 / -4.0], |c| [c.1, c.2])
 }
 
 /// Which way a pipe from `pipe_server` goes.

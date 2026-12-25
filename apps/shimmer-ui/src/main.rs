@@ -809,33 +809,21 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         }
     });
     let e = edit_schedule.clone();
-    schedule.on_set_sun(move |i, end, kind, minutes| {
-        let minutes = minutes.trim().trim_start_matches('+').parse::<i16>();
-        let sun = (kind > 0).then_some(shimmer_api::Sun {
-            set: kind == 2,
-            minutes: minutes.unwrap_or(0).clamp(-720, 720),
-        });
+    schedule.on_set_sun(move |i, end, kind, offset| {
         e(&|s| {
             at(s, i).into_iter().for_each(|p| {
-                if end {
-                    p.end_sun = sun;
+                let sun = if end {
+                    &mut p.end_sun
                 } else {
-                    p.start_sun = sun;
-                }
+                    &mut p.start_sun
+                };
+                let minutes = views::sun_offset(*sun, offset);
+                *sun = (kind > 0).then_some(shimmer_api::Sun {
+                    set: kind == 2,
+                    minutes,
+                });
             })
         });
-    });
-    let (e, weak) = (edit_schedule.clone(), ui.as_weak());
-    schedule.on_set_place(move |text| match views::parse_place(&text) {
-        Some(place) => e(&|s| s.place = Some(place)),
-        None => {
-            if let Some(ui) = weak.upgrade() {
-                show_problem(
-                    &ui,
-                    "A place is its latitude and longitude, such as 45.42, -75.69.".into(),
-                );
-            }
-        }
     });
     // dragged on the week: minutes may run past either midnight; the length stays under a day
     let e = edit_schedule.clone();

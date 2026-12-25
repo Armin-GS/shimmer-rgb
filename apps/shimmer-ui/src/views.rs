@@ -1625,15 +1625,39 @@ fn sun_kind(s: Option<shimmer_api::Sun>) -> i32 {
     s.map_or(0, |s| 1 + i32::from(s.set))
 }
 
-fn sun_minutes(s: Option<shimmer_api::Sun>) -> String {
-    s.map_or(0, |s| s.minutes).to_string()
+/// How far from the sun's time a period can start or end, in the words of the page's list; dragging
+/// its edge on the week gives any other.
+const SUN_OFFSETS: [i16; 7] = [-60, -30, -15, 0, 15, 30, 60];
+
+/// "30 min before", "At the time", "1 h 10 min after".
+fn offset_text(minutes: i16) -> String {
+    let (h, m) = (minutes.unsigned_abs() / 60, minutes.unsigned_abs() % 60);
+    let long = match (h, m) {
+        (0, m) => format!("{m} min"),
+        (h, 0) => format!("{h} h"),
+        (h, m) => format!("{h} h {m} min"),
+    };
+    match minutes {
+        0 => "On time".into(),
+        ..0 => format!("{long} before"),
+        _ => format!("{long} after"),
+    }
 }
 
-/// The place typed as "45.42, -75.69" (latitude, longitude in degrees).
-pub fn parse_place(text: &str) -> Option<[f32; 2]> {
-    let (lat, lon) = text.trim().split_once([',', ' '])?;
-    let (lat, lon): (f32, f32) = (lat.trim().parse().ok()?, lon.trim().parse().ok()?);
-    ((-90.0..=90.0).contains(&lat) && (-180.0..=180.0).contains(&lon)).then_some([lat, lon])
+/// The offsets to choose from, with `s`'s own among them, and which it is.
+fn sun_offsets(s: Option<shimmer_api::Sun>) -> (Vec<i16>, usize) {
+    let own = s.map_or(0, |s| s.minutes);
+    let mut all = SUN_OFFSETS.to_vec();
+    let at = all.binary_search(&own).unwrap_or_else(|at| {
+        all.insert(at, own);
+        at
+    });
+    (all, at)
+}
+
+/// The minutes of choice `i` in the list shown for `s`.
+pub fn sun_offset(s: Option<shimmer_api::Sun>, i: i32) -> i16 {
+    (sun_offsets(s).0.get(i.max(0) as usize)).map_or(0, |m| *m)
 }
 
 /// The line under "Lighting now" for the next period of a schedule that is followed: its name
@@ -1720,6 +1744,10 @@ pub fn show_schedule(
         0x4A525A, 0x3E78B2, 0xFF3B3B, 0xFF7A2F, 0x3B6BFF, 0x22D3EE, 0xFFB020, 0xA855F7, 0xC8CCFF,
         0x2BD96B,
     ];
+    let offsets = |s| {
+        let words = sun_offsets(s).0.into_iter().map(|m| offset_text(m).into());
+        ModelRc::new(VecModel::from(words.collect::<Vec<slint::SharedString>>()))
+    };
     let periods: Vec<PeriodView> = s
         .period
         .iter()
@@ -1739,9 +1767,11 @@ pub fn show_schedule(
                 from: hhmm(p.start).into(),
                 to: hhmm(p.end).into(),
                 start_sun: sun_kind(p.start_sun),
-                start_minutes: sun_minutes(p.start_sun).into(),
+                start_offset: sun_offsets(p.start_sun).1 as i32,
+                start_offsets: offsets(p.start_sun),
                 end_sun: sun_kind(p.end_sun),
-                end_minutes: sun_minutes(p.end_sun).into(),
+                end_offset: sun_offsets(p.end_sun).1 as i32,
+                end_offsets: offsets(p.end_sun),
                 lighting,
                 brightness: p.brightness.into(),
                 fade: fade_text(p.fade_seconds()).into(),
@@ -1766,9 +1796,6 @@ pub fn show_schedule(
             .collect::<Vec<_>>(),
     )));
     show_rules(ui, s, rule, scenes, None);
-    let [lat, lon] = s.place.unwrap_or_else(shimmer_platform::rough_place);
-    g.set_place(format!("{lat:.2}, {lon:.2}").into());
-    g.set_place_guessed(s.place.is_none());
     g.set_on(s.on);
     g.set_hold_until_back(s.hold_until_back);
     g.set_active(active.map_or(-1, |i| i as i32));
@@ -1963,7 +1990,6 @@ mod tests {
             on: true,
             hold_until_back: false,
             rules_paused: false,
-            place: None,
             period: vec![period],
             rule: vec![rule],
         };
@@ -2180,6 +2206,15 @@ mod tests {
         assert_eq!(snap([97.0, 0.0, 20.0, 20.0], &device, false), (3.0, 0.0));
         assert_eq!(snap([94.0, 0.0, 20.0, 20.0], &device, false), (0.0, 0.0));
         assert_eq!(snap([0.0, 0.0, 158.0, 69.0], &device, true), (2.0, 1.0));
+        // a time dragged off the sun stays in its list
+        let sun = |minutes| Some(shimmer_api::Sun { set: true, minutes });
+        assert_eq!(super::sun_offsets(sun(-30)).1, 1);
+        assert_eq!(super::sun_offsets(sun(-42)).1, 1);
+        assert_eq!(super::sun_offset(sun(-42), 1), -42);
+        assert_eq!(
+            [-42, 0, 60, 70].map(super::offset_text),
+            ["42 min before", "On time", "1 h after", "1 h 10 min after"]
+        );
         // two boxes moved together stop where the first meets an edge
         let two = [[20.0, 30.0, 127.0, 80.0], [150.0, 50.0, 160.0, 100.0]];
         assert_eq!(super::kept_together(&two, 20.0, 60.0), (10.0, 50.0));

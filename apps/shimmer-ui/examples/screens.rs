@@ -369,7 +369,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         on: true,
         hold_until_back: false,
         rules_paused: false,
-        place: None,
         rule: vec![
             shimmer_api::Rule {
                 on: true,

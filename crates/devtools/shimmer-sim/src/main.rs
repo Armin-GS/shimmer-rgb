@@ -806,9 +806,10 @@ fn rules(w: &mut World) -> Outcome {
 /// and shown in the window.
 fn sun(w: &mut World) -> Outcome {
     use shimmer_api::{Lighting, Period, Schedule, Sun};
-    // Ottawa: sunset at 20:55 on day 172 (summer time), 16:22 on day 355
+    // New York: sunset at 20:31 on day 172 (summer time), 16:32 on day 355
+    w.set("zone", json!("Eastern Standard Time"))?;
     w.set("date", json!([172, -240]))?;
-    w.set("clock", json!(20 * 3600))?;
+    w.set("clock", json!(19 * 3600))?;
     let wled = lights::Wled::start(30)?;
     let daemon = Rgbd::start(w)?;
     let link = Link::open();
@@ -821,7 +822,6 @@ fn sun(w: &mut World) -> Outcome {
     };
     link.send(Command::SetSchedule(Schedule {
         on: true,
-        place: Some([45.42, -75.69]),
         period: vec![Period {
             name: "Evening".into(),
             days: [true; 7],
@@ -847,7 +847,7 @@ fn sun(w: &mut World) -> Outcome {
             _ => None,
         })
     };
-    let summer = start(&link, 20 * 60 + 25)?;
+    let summer = start(&link, 20 * 60 + 1)?;
     until("the own lighting before it", 5.0, || {
         all(&wled, Kind::Solid.defaults().colour)
     })?;
@@ -857,7 +857,7 @@ fn sun(w: &mut World) -> Outcome {
     until("the period after it", 5.0, || all(&wled, [200, 0, 0]))?;
     w.set("date", json!([355, -300]))?;
     w.event("wake")?;
-    start(&link, 15 * 60 + 52)?;
+    start(&link, 16 * 60 + 2)?;
     drop(link);
     let mut window = Window::open(w)?;
     window.click("Schedule")?;
