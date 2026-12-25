@@ -15,7 +15,8 @@ use windows_sys::Win32::System::Threading::{
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetLastInputInfo, LASTINPUTINFO};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     EnumWindows, GW_OWNER, GetForegroundWindow, GetWindow, GetWindowTextLengthW,
-    GetWindowThreadProcessId, IsWindowVisible,
+    GetWindowThreadProcessId, IsIconic, IsWindowVisible, SW_RESTORE, SetForegroundWindow,
+    ShowWindow,
 };
 use windows_sys::core::BOOL;
 
@@ -150,6 +151,41 @@ pub fn apps_with_windows() -> Vec<String> {
     apps.sort_by_key(|a| a.to_lowercase());
     apps.dedup_by(|a, b| a.eq_ignore_ascii_case(b));
     apps
+}
+
+/// Brings the window of the running program `app` ("shimmer-ui.exe") to the front, restored when
+/// minimized; false when it has none. Windows allows it to the program the user just clicked.
+pub fn bring_to_front(app: &str) -> bool {
+    unsafe extern "system" fn each(window: HWND, found: LPARAM) -> BOOL {
+        // SAFETY: `found` is the pair passed to EnumWindows below, alive for the whole call
+        unsafe {
+            let (app, at) = &mut *(found as *mut (&str, HWND));
+            let mut pid = 0;
+            GetWindowThreadProcessId(window, &mut pid);
+            if IsWindowVisible(window) != 0
+                && GetWindow(window, GW_OWNER).is_null()
+                && app_of(pid).eq_ignore_ascii_case(app)
+            {
+                *at = window;
+                return 0; // found: no further windows
+            }
+        }
+        1
+    }
+    let mut found: (&str, HWND) = (app, std::ptr::null_mut());
+    // SAFETY: the callback only writes to `found`, which outlives the call; the window may be gone
+    // by the time it is shown, which fails harmlessly
+    unsafe {
+        EnumWindows(Some(each), &raw mut found as LPARAM);
+        if found.1.is_null() {
+            return false;
+        }
+        if IsIconic(found.1) != 0 {
+            ShowWindow(found.1, SW_RESTORE);
+        }
+        SetForegroundWindow(found.1);
+    }
+    true
 }
 
 /// The program file name of process `pid` ("" when it cannot be asked).

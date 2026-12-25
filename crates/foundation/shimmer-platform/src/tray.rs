@@ -11,9 +11,10 @@ use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::System::Power::{
     POWERBROADCAST_SETTING, RegisterPowerSettingNotification, RegisterSuspendResumeNotification,
 };
+use windows_sys::Win32::System::SystemInformation::GetTickCount64;
 use windows_sys::Win32::System::SystemServices::GUID_CONSOLE_DISPLAY_STATE;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
-    MOD_NOREPEAT, RegisterHotKey, UnregisterHotKey,
+    GetDoubleClickTime, MOD_NOREPEAT, RegisterHotKey, UnregisterHotKey,
 };
 use windows_sys::Win32::UI::Shell::{
     NIF_ICON, NIF_INFO, NIF_MESSAGE, NIF_TIP, NIIF_RESPECT_QUIET_TIME, NIIF_WARNING, NIM_ADD,
@@ -25,7 +26,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::*;
 /// `EndSession` is done before the PC sleeps or the session ends.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum TrayAction {
-    /// "Open" in the menu, or a double-click on the icon.
+    /// "Open" in the menu, or a click on the icon.
     Open,
     Quit,
     /// The PC is going to sleep or hibernate.
@@ -72,6 +73,8 @@ static LABELS: std::sync::OnceLock<[Vec<u16>; 2]> = std::sync::OnceLock::new();
 type Handler = Box<dyn FnMut(TrayAction) -> bool>;
 type Menu = Box<dyn Fn() -> Vec<Item>>;
 thread_local! {
+    /// When the icon was last clicked.
+    static OPENED: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
     /// The handler passed to `Tray::run`, called from the window procedure.
     static HANDLER: RefCell<Option<Handler>> = const { RefCell::new(None) };
     /// Builds the quick menu each time it opens, so it shows the state of that moment.
@@ -346,6 +349,10 @@ impl Tray {
                 let n = n.parse().unwrap_or(0);
                 match word {
                     "open" => act(TrayAction::Open),
+                    // a mouse button let go over the icon, through the window procedure
+                    "click" => unsafe {
+                        PostMessageW(self.hwnd, CALLBACK, 0, WM_LBUTTONUP as LPARAM);
+                    },
                     "quit" => act(TrayAction::Quit),
                     "shutdown" => act(TrayAction::EndSession),
                     "sleep" => act(TrayAction::Sleep),
@@ -438,7 +445,13 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPA
     unsafe {
         match msg {
             CALLBACK => match lparam as u32 {
-                WM_LBUTTONDBLCLK | CLICKED => act(TrayAction::Open),
+                // the second click of a double-click ends with another button-up
+                WM_LBUTTONUP | CLICKED => {
+                    let last = OPENED.replace(GetTickCount64());
+                    if GetTickCount64() - last > u64::from(GetDoubleClickTime()) {
+                        act(TrayAction::Open);
+                    }
+                }
                 WM_RBUTTONUP => {
                     let [open, quit] = LABELS.get().expect("set before the window exists");
                     let menu = CreatePopupMenu();

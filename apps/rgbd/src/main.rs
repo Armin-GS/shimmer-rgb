@@ -329,7 +329,12 @@ fn run() -> std::io::Result<()> {
                 return true;
             }
             TrayAction::Open => {
-                if cfg!(not(feature = "sim")) && !outbox.lock().unwrap().connected {
+                #[cfg(feature = "sim")]
+                shimmer_platform::sim::record("opened.log", "open");
+                if cfg!(feature = "sim") {
+                } else if outbox.lock().unwrap().connected {
+                    shimmer_platform::bring_to_front("shimmer-ui.exe");
+                } else {
                     // through Explorer, so the window runs with the user's own rights even when this
                     // program has administrator rights
                     let _ = std::process::Command::new("explorer.exe").arg(&ui).spawn(); // shortcut: a failed start shows nothing; report it when the tray gets notifications

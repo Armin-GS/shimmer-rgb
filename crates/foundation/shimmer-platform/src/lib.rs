@@ -14,7 +14,7 @@ mod service;
 pub mod sim;
 mod tray;
 mod zones;
-pub use activity::{Activity, activity, apps_with_windows};
+pub use activity::{Activity, activity, apps_with_windows, bring_to_front};
 pub use autostart::{login_task_runs, run_login_task, set_start_at_login, starts_at_login};
 pub use dialog::pick_file;
 pub use hotkey::hotkey;

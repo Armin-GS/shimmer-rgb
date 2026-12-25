@@ -14,7 +14,7 @@ use std::path::PathBuf;
 type Check = (&'static str, fn(&mut World) -> Outcome);
 
 /// The checks by name, in the order they run.
-const CHECKS: [Check; 16] = [
+const CHECKS: [Check; 17] = [
     ("devices", device_list),
     ("smoke", smoke),
     ("parts", parts),
@@ -29,6 +29,7 @@ const CHECKS: [Check; 16] = [
     ("picture", picture),
     ("editing", editing),
     ("find", find),
+    ("tray", tray),
     ("flight", games::flight),
     ("games", games::games),
 ];
@@ -1224,6 +1225,24 @@ fn find(w: &mut World) -> Outcome {
         &format!("the setup holds something else: {setup}"),
     )?;
     drop(window);
+    daemon.quit(w)?;
+    no_crash(w)
+}
+
+/// One click on the tray icon opens the window, and so does a double-click, once.
+fn tray(w: &mut World) -> Outcome {
+    let daemon = Rgbd::start(w)?;
+    let opened = |w: &World| w.file("opened.log").lines().count();
+    w.event("click")?;
+    until("opened by a click", 5.0, || (opened(w) == 1).then_some(()))?;
+    std::thread::sleep(std::time::Duration::from_millis(1200));
+    w.event("click")?;
+    w.event("click")?;
+    until("opened by a double-click", 5.0, || {
+        (opened(w) == 2).then_some(())
+    })?;
+    std::thread::sleep(std::time::Duration::from_millis(600));
+    must(opened(w) == 2, "a double-click opened twice")?;
     daemon.quit(w)?;
     no_crash(w)
 }
