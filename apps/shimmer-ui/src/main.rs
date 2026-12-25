@@ -58,7 +58,9 @@ thread_local! {
     /// still being dragged).
     static SCENES: RefCell<Option<Scenes>> = const { RefCell::new(None) };
     /// Earlier and undone setups, for Undo and Redo on the Layout page.
-    static HISTORY: RefCell<History> = RefCell::default();
+    static HISTORY: RefCell<History<Setup>> = RefCell::default();
+    /// The same for the Scenes page.
+    static SCENE_HISTORY: RefCell<History<Vec<Scene>>> = RefCell::default();
     /// Set while Undo or Redo puts a setup back, so that change is not recorded itself.
     static RESTORING: Cell<bool> = const { Cell::new(false) };
     /// The devices of the last Detect, for the device report.
@@ -1214,7 +1216,11 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             let Some(all) = SCENES.with_borrow_mut(|s| {
                 let all = s.as_mut()?;
                 let running = running_index(all);
+                let before = all.scene.clone();
                 change(&mut all.scene);
+                if before != all.scene && !RESTORING.get() {
+                    SCENE_HISTORY.with_borrow_mut(|h| h.record(&before));
+                }
                 if let Some(s) = running.filter(|_| follow).and_then(|i| all.scene.get(i)) {
                     api.send(Command::SceneEdited(s.clone())); // not a change by hand: a period over it stays
                 }
@@ -1223,6 +1229,11 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 return;
             };
             api.send(Command::SetScenes(all.scene.clone()));
+            SCENE_HISTORY.with_borrow(|h| {
+                let g = ui.global::<SceneState>();
+                g.set_can_undo(!h.undo.is_empty());
+                g.set_can_redo(!h.redo.is_empty());
+            });
             if rebuild {
                 show_scenes(&ui, &all);
                 refresh_schedule(&ui);
@@ -1231,6 +1242,27 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         })
     };
     let g = ui.global::<SceneState>();
+    // Undo and Redo put a whole earlier list back, and show the scene that differs
+    let (e, weak) = (edit_scenes.clone(), ui.as_weak());
+    g.on_step(move |undo| {
+        let Some(now) = SCENES.with_borrow(|s| s.as_ref().map(|s| s.scene.clone())) else {
+            return;
+        };
+        let Some(back) = SCENE_HISTORY.with_borrow_mut(|h| h.step(undo, &now)) else {
+            return;
+        };
+        let differs = (0..back.len()).find(|&i| now.get(i) != Some(&back[i]));
+        RESTORING.set(true);
+        // the running scene follows while the list keeps its places
+        e(true, back.len() == now.len(), &|all| all.clone_from(&back));
+        RESTORING.set(false);
+        if let Some(ui) = weak.upgrade() {
+            let g = ui.global::<SceneState>();
+            let shown = differs.map_or(g.get_selected(), |i| i as i32);
+            g.set_selected(shown.min(back.len() as i32 - 1));
+            g.invoke_show_scene();
+        }
+    });
     let e = edit_scenes.clone();
     g.on_add(move || {
         e(true, false, &|all| {
@@ -3404,21 +3436,30 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
-/// Setups before each change (newest last) and those undone. Changes closer together than
+/// Setups (or scenes) before each change (newest last) and those undone. Changes closer together than
 /// `BURST` (a drag, typing a name, an import) are one step.
-#[derive(Default)]
-struct History {
-    undo: Vec<Setup>,
-    redo: Vec<Setup>,
+struct History<T> {
+    undo: Vec<T>,
+    redo: Vec<T>,
     last: Option<std::time::Instant>,
 }
 
 const BURST: std::time::Duration = std::time::Duration::from_millis(700);
 const STEPS: usize = 50;
 
-impl History {
-    /// Keeps `before`, the setup a change is about to replace.
-    fn record(&mut self, before: &Setup) {
+impl<T> Default for History<T> {
+    fn default() -> Self {
+        Self {
+            undo: Vec::new(),
+            redo: Vec::new(),
+            last: None,
+        }
+    }
+}
+
+impl<T: Clone> History<T> {
+    /// Keeps `before`, what a change is about to replace.
+    fn record(&mut self, before: &T) {
         let now = std::time::Instant::now();
         if self.last.is_none_or(|t| now - t > BURST) {
             self.undo.push(before.clone());
@@ -3430,8 +3471,8 @@ impl History {
         self.redo.clear();
     }
 
-    /// The setup to go back (`undo`) or forward to from `now`, which is kept for the other way.
-    fn step(&mut self, undo: bool, now: &Setup) -> Option<Setup> {
+    /// What to go back (`undo`) or forward to from `now`, which is kept for the other way.
+    fn step(&mut self, undo: bool, now: &T) -> Option<T> {
         let (from, to) = if undo {
             (&mut self.undo, &mut self.redo)
         } else {

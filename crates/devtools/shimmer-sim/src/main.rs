@@ -14,7 +14,7 @@ use std::path::PathBuf;
 type Check = (&'static str, fn(&mut World) -> Outcome);
 
 /// The checks by name, in the order they run.
-const CHECKS: [Check; 14] = [
+const CHECKS: [Check; 15] = [
     ("devices", device_list),
     ("smoke", smoke),
     ("parts", parts),
@@ -27,6 +27,7 @@ const CHECKS: [Check; 14] = [
     ("timer", timer),
     ("crash", crash),
     ("picture", picture),
+    ("editing", editing),
     ("flight", games::flight),
     ("games", games::games),
 ];
@@ -1106,6 +1107,82 @@ fn picture(w: &mut World) -> Outcome {
     std::thread::sleep(std::time::Duration::from_millis(500));
     window.shot(&w.dir.join("picture-small.png"))?;
     must(shown().is_some(), "the lighting changed")?;
+    drop(window);
+    daemon.quit(w)?;
+    no_crash(w)
+}
+
+/// Undo and Redo on the Scenes page, by button and by key, and a list worked with the keys alone.
+fn editing(w: &mut World) -> Outcome {
+    let daemon = Rgbd::start(w)?;
+    let mut window = Window::open(w)?;
+    let pause = || std::thread::sleep(std::time::Duration::from_millis(900)); // a step of its own
+    let saved = |w: &World| -> Vec<String> {
+        let file = w.file("settings/scenes.toml");
+        let all: shimmer_config::Scenes = toml::from_str(&file).unwrap_or_default();
+        all.scene.into_iter().map(|s| s.name).collect()
+    };
+    let scenes = |w: &World, what: &str, names: &[&str]| {
+        until(what, 5.0, || (saved(w) == names).then_some(()))
+            .map_err(|e| format!("{e}: {:?}", saved(w)))
+    };
+    window.click("Scenes")?;
+    window.click("New scene")?;
+    scenes(w, "a new scene", &["Scene 1"])?;
+    pause();
+    window.order("type Evening")?;
+    window.order("key Return")?;
+    scenes(w, "its name", &["Evening"])?;
+    pause();
+    window.click("Undo")?;
+    scenes(w, "the name undone", &["Scene 1"])?;
+    window.click("Undo")?;
+    scenes(w, "the scene undone", &[])?;
+    window.click("Redo")?;
+    window.click("Redo")?;
+    scenes(w, "both redone", &["Evening"])?;
+    window.order("size 1230 640")?;
+    pause();
+    window.shot(&w.dir.join("scenes-small.png"))?;
+    window.click("Home")?;
+    window.click("Scenes")?;
+    pause();
+    for order in ["ctrl down", "type z", "ctrl up"] {
+        window.order(order)?;
+    }
+    scenes(w, "Ctrl+Z", &["Scene 1"])?;
+
+    window.click("Schedule")?;
+    pause();
+    let held = "Hold until this period ends";
+    let value = |window: &mut Window| -> Outcome<(String, f64, f64)> {
+        until("the list", 5.0, || {
+            let all = window.tree().ok()?;
+            let e = all.iter().find(|e| {
+                e["role"] == "Combobox" && e["value"].as_str().is_some_and(|v| v != "")
+            })?;
+            let n = |i: usize| e["at"][i].as_f64().unwrap_or(0.0);
+            let text = e["value"].as_str()?.to_string();
+            Some((text, n(0) + n(2) / 2.0, n(1) + n(3) / 2.0))
+        })
+    };
+    let (text, x, y) = value(&mut window)?;
+    must(text == held, &format!("another list: {text}"))?;
+    window.order(&format!("press {x} {y}"))?;
+    window.order(&format!("release {x} {y}"))?;
+    pause();
+    window.order("key Down")?;
+    pause();
+    window.shot(&w.dir.join("list.png"))?;
+    must(value(&mut window)?.0 == held, "chosen before Enter")?;
+    window.order("key Return")?;
+    pause();
+    let now = value(&mut window)?.0;
+    must(now != held, "Enter chose nothing")?;
+    // closed again, with the keys back on the list itself
+    window.order("key Up")?;
+    pause();
+    must(value(&mut window)?.0 == held, "the keys did not come back")?;
     drop(window);
     daemon.quit(w)?;
     no_crash(w)

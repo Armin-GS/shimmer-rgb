@@ -553,6 +553,8 @@ export component ComboBox inherits Rectangle {
     out property <bool> has-focus: focus.has-focus;
     callback selected(string);
     property <length> item-height: 30px;
+    // the entry the keys or the mouse are on while the list is open
+    property <int> marked;
     property <int> rows: Math.min(8, root.model.length);
     changed current-index => { root.current-value = root.model[root.current-index]; }
     changed model => {
@@ -648,19 +650,43 @@ export component ComboBox inherits Rectangle {
         Floating {
             radius: 12px;
         }
-        ScrollView {
+        // the open list takes the keys: up and down, Home and End, then Enter or Space picks
+        keys := FocusScope {
+            function mark(i: int) {
+                root.marked = Math.clamp(i, 0, root.model.length - 1);
+                // kept in view
+                list.content-y = Math.clamp(list.content-y, (root.rows - 1 - root.marked) * root.item-height, -root.marked * root.item-height);
+            }
+            init => {
+                self.mark(root.current-index);
+                self.focus();
+            }
+            key-pressed(event) => {
+                if event.text == Key.UpArrow { self.mark(root.marked - 1); return accept; }
+                if event.text == Key.DownArrow { self.mark(root.marked + 1); return accept; }
+                if event.text == Key.Home { self.mark(0); return accept; }
+                if event.text == Key.End { self.mark(root.model.length - 1); return accept; }
+                if event.text == " " || event.text == "\n" {
+                    root.pick(root.marked);
+                    popup.close();
+                    return accept;
+                }
+                if event.text == Key.Escape || event.text == Key.Tab { popup.close(); return accept; }
+                reject
+            }
+        }
+        list := ScrollView {
             x: 4px;
             y: 4px;
             width: parent.width - 8px;
             height: parent.height - 8px;
             content-height: root.model.length * root.item-height;
-            content-y: -Math.max(0, root.current-index - root.rows + 1) * root.item-height;
             for item[i] in root.model: Rectangle {
                 y: i * root.item-height;
                 height: root.item-height;
                 width: parent.width;
                 border-radius: 8px;
-                background: item == root.current-value ? Theme.glass-on : item-touch.has-hover ? Theme.glass-hover : transparent;
+                background: item == root.current-value ? Theme.glass-on : i == root.marked || item-touch.has-hover ? Theme.glass-hover : transparent;
                 Emphasis {
  x: 10px;
  width: parent.width - 20px;

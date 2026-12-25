@@ -119,6 +119,10 @@ export global SceneState {
     // save the selected scene to a file, or add the scenes of a file
     callback export(int);
     callback import();
+    // back to the scenes before the last change (true), or forward again; also Ctrl+Z and Ctrl+Y
+    in property <bool> can-undo;
+    in property <bool> can-redo;
+    callback step(bool);
     // ── The selected scene's canvas ──
     // the scene drawn on the canvas, and the components of its layout with each LED's colour
     in property <image> preview;
@@ -512,9 +516,17 @@ component ScenePicker inherits ComboBox {
     selected => { SceneState.selected = self.current-index; }
 }
 
-export component ScenesPage inherits Rectangle {
+// A focus scope, so Ctrl+Z and Ctrl+Y reach Undo and Redo while the page has focus.
+export component ScenesPage inherits FocusScope {
     // an output is turned on
     in property <bool> devices-found;
+    changed visible => { if self.visible { self.focus(); } }
+    init => { if self.visible { self.focus(); } }
+    key-pressed(e) => {
+        if e.modifiers.control && (e.text == "z" || e.text == "Z") { SceneState.step(true); return accept; }
+        if e.modifiers.control && (e.text == "y" || e.text == "Y") { SceneState.step(false); return accept; }
+        reject
+    }
     property <bool> editing: SceneState.selected >= 0 && SceneState.selected < SceneState.scenes.length;
     property <SceneView> current: root.editing ? SceneState.scenes[SceneState.selected] : { name: "" };
     property <bool> is-running: root.editing && SceneState.running != "" && root.current.name == SceneState.running;
@@ -548,11 +560,11 @@ export component ScenesPage inherits Rectangle {
             spacing: 8px;
             ItemText { text: "Scene"; color: Theme.text-mid; vertical-alignment: center; }
             if !root.renaming: ScenePicker {
-                width: 180px;
+                width: 160px;
                 enabled: SceneState.names.length > 0;
             }
             if root.renaming: LineEdit {
-                width: 180px;
+                width: 160px;
                 value: root.current.name;
                 accessible-label: "Scene name";
                 init => {
@@ -599,12 +611,25 @@ export component ScenesPage inherits Rectangle {
                 selected => { SceneState.set-layout(SceneState.selected, self.current-index); }
             }
             // a copy of the layout that only this scene uses, so its components can move freely
-            Button {
-                text: "Copy layout";
+            IconButton {
+                label: "Copy layout";
                 enabled: root.editing;
+                commands: "M 5.5 5.5 L 13.5 5.5 L 13.5 13.5 L 5.5 13.5 Z M 3.5 10.5 L 2.5 10.5 L 2.5 2.5 L 10.5 2.5 L 10.5 3.5";
                 clicked => { SceneState.new-layout(SceneState.selected); }
             }
             Rectangle { }
+            IconButton {
+                label: "Undo";
+                enabled: SceneState.can-undo;
+                commands: "M 5.5 3.5 L 2 7 L 5.5 10.5 M 2.5 7 L 10 7 C 12.5 7 14 8.8 14 10.75 C 14 12.7 12.5 14 10 14 L 8 14";
+                clicked => { SceneState.step(true); }
+            }
+            IconButton {
+                label: "Redo";
+                enabled: SceneState.can-redo;
+                commands: "M 10.5 3.5 L 14 7 L 10.5 10.5 M 13.5 7 L 6 7 C 3.5 7 2 8.8 2 10.75 C 2 12.7 3.5 14 6 14 L 8 14";
+                clicked => { SceneState.step(false); }
+            }
             Button { text: "Import"; clicked => { SceneState.import(); } }
             Button { text: "Export"; enabled: root.editing; clicked => { SceneState.export(SceneState.selected); } }
             Button {
