@@ -1072,6 +1072,7 @@ fn run_schedule(
     let (mut run, mut state) = (ScheduleRun::default(), None);
     loop {
         let ((day, minute, second), now) = (shimmer_platform::local_time(), Instant::now());
+        shimmer_api::set_time_of_day(u32::from(minute) * 60 + u32::from(second));
         if s.follow_sun() {
             send(Event::Schedule(s.clone()));
         }

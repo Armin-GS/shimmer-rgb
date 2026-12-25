@@ -77,6 +77,12 @@ fn main() {
     }
 }
 
+/// Tells the Clock effect the local time.
+fn tell_time() {
+    let (_, minute, second) = shimmer_platform::local_time();
+    shimmer_api::set_time_of_day(u32::from(minute) * 60 + u32::from(second));
+}
+
 /// Shows a problem at the top of the window and adds it to the log, its detail (the lines after
 /// the first) in the log only.
 fn show_problem(ui: &MainWindow, text: slint::SharedString) {
@@ -93,6 +99,7 @@ fn notice(problem: &str) -> &str {
 fn run() -> Result<(), Box<dyn std::error::Error>> {
     // previews of a game effect show a sample match while the game runs none
     shimmer_api::sample_when_idle(true);
+    tell_time();
     let effects_dir = shimmer_platform::config_dir()?.join("effects");
     let _ = shimmer_api::load_user_effects(&effects_dir);
     let window_path = shimmer_platform::config_dir()?.join("window.toml");
@@ -3399,6 +3406,7 @@ impl History {
 }
 /// Shows the schedule as kept here, with the scenes among the lighting choices.
 fn refresh_schedule(ui: &MainWindow) {
+    tell_time();
     SCHEDULE.with_borrow(|(s, active, held_at)| {
         SCENES.with_borrow(|sc| {
             show_schedule(

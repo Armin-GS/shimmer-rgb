@@ -8,6 +8,8 @@ use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize, Ordering::Relaxed};
 use std::time::Instant;
 
+mod ambient;
+pub use ambient::set_time_of_day;
 mod games;
 mod user;
 pub use user::{
@@ -35,6 +37,20 @@ pub enum Kind {
     Rain,
     /// Slow blobs that merge and part.
     Lava,
+    /// A palette of five colours flowing by or drifting in clouds.
+    Palettes,
+    /// Rings growing from spots of their own.
+    Bubbles,
+    /// A light running to and fro.
+    Scanner,
+    /// Warm light that flickers.
+    Candle,
+    /// Rockets bursting into sparks.
+    Fireworks,
+    /// Clouds lit by lightning.
+    Storm,
+    /// The local time as hands.
+    Clock,
     /// The whole canvas between two colours with the loudness of what Windows plays.
     AudioPulse,
     /// Bars from the bottom, bass on the left to treble on the right.
@@ -77,7 +93,7 @@ pub enum Kind {
 }
 
 impl Kind {
-    pub const ALL: [Kind; 28] = [
+    pub const ALL: [Kind; 35] = [
         Kind::RainbowWave,
         Kind::Fire,
         Kind::Gradient,
@@ -92,6 +108,13 @@ impl Kind {
         Kind::Aurora,
         Kind::Rain,
         Kind::Lava,
+        Kind::Palettes,
+        Kind::Bubbles,
+        Kind::Scanner,
+        Kind::Candle,
+        Kind::Fireworks,
+        Kind::Storm,
+        Kind::Clock,
         Kind::AudioPulse,
         Kind::AudioSpectrum,
         Kind::Screen,
@@ -125,6 +148,13 @@ impl Kind {
             Kind::Aurora => "Aurora",
             Kind::Rain => "Rain",
             Kind::Lava => "Lava",
+            Kind::Palettes => "Palettes",
+            Kind::Bubbles => "Bubbles",
+            Kind::Scanner => "Scanner",
+            Kind::Candle => "Candle light",
+            Kind::Fireworks => "Fireworks",
+            Kind::Storm => "Thunderstorm",
+            Kind::Clock => "Clock",
             Kind::AudioPulse => "Audio pulse",
             Kind::AudioSpectrum => "Audio spectrum",
             Kind::Screen => "Screen",
@@ -338,6 +368,88 @@ impl Kind {
                         Colour2("Edge"),
                         num("Blobs", 0, 1, 8, 5, ""),
                         tint("Background", 0, [30, 3, 9]),
+                    ]
+                }
+            }
+            Kind::Palettes => {
+                const {
+                    &[
+                        Speed("Speed"),
+                        Size("Width"),
+                        choice("Palette", 0, ambient::PALETTE_NAMES, 0),
+                        choice("Moves", 1, &["Across", "In clouds"], 0),
+                        num("Direction", 2, 0, 359, 0, "°"),
+                    ]
+                }
+            }
+            Kind::Bubbles => {
+                const {
+                    &[
+                        Speed("Speed"),
+                        Size("Bubble size"),
+                        Colour("Bubbles"),
+                        Colour2("Background"),
+                        num("At once", 0, 1, 12, 6, ""),
+                        choice("Bubble colours", 1, &["One", "Rainbow"], 0),
+                    ]
+                }
+            }
+            Kind::Scanner => {
+                const {
+                    &[
+                        Speed("Speed"),
+                        Size("Width"),
+                        Colour("Light"),
+                        Colour2("Background"),
+                        num("Direction", 0, 0, 359, 0, "°"),
+                    ]
+                }
+            }
+            Kind::Candle => {
+                const {
+                    &[
+                        Speed("Speed"),
+                        Size("Flame width"),
+                        Colour("Bright"),
+                        Colour2("Dim"),
+                        num("Flicker", 0, 0, 100, 60, "%"),
+                    ]
+                }
+            }
+            Kind::Fireworks => {
+                const {
+                    &[
+                        Speed("Speed"),
+                        Size("Burst size"),
+                        num("At once", 0, 1, 6, 4, ""),
+                        choice("Burst colours", 1, &["Rainbow", "One"], 0),
+                        Colour("Colour"),
+                        Colour2("Sky"),
+                    ]
+                }
+            }
+            Kind::Storm => {
+                const {
+                    &[
+                        Speed("Wind"),
+                        Size("Cloud size"),
+                        Colour("Lightning"),
+                        Colour2("Clouds"),
+                        num("Lightning", 0, 0, 100, 40, "%"),
+                    ]
+                }
+            }
+            Kind::Clock => {
+                const {
+                    &[
+                        Size("Hand width"),
+                        Colour("Hour"),
+                        Colour2("Minute"),
+                        tint("Second", 0, [255, 60, 40]),
+                        choice("Second hand", 0, &["Shown", "Hidden"], 0),
+                        choice("Hour marks", 1, &["Shown", "Hidden"], 0),
+                        num("Centre across", ACROSS, 0, 100, 50, "%"),
+                        num("Centre down", DOWN, 0, 100, 50, "%"),
                     ]
                 }
             }
@@ -670,6 +782,12 @@ impl Kind {
             Kind::Rain => ([120, 200, 255], [4, 8, 20]),
             Kind::Lava => ([255, 150, 0], [200, 20, 60]),
             Kind::Plasma => ([168, 85, 247], [34, 211, 238]),
+            Kind::Bubbles => ([120, 220, 255], [0, 8, 30]),
+            Kind::Scanner => ([255, 20, 20], [12, 0, 0]),
+            Kind::Candle => ([255, 150, 40], [120, 30, 0]),
+            Kind::Fireworks => ([255, 200, 80], [0, 0, 10]),
+            Kind::Storm => ([220, 230, 255], [30, 40, 90]),
+            Kind::Clock => ([255, 176, 32], [60, 150, 255]),
             Kind::AudioPulse => ([255, 40, 140], [12, 0, 36]),
             Kind::AudioSpectrum => ([40, 220, 120], [255, 60, 40]),
             Kind::ProcessorLoad | Kind::GraphicsLoad => ([255, 60, 40], [40, 220, 120]),
@@ -1011,6 +1129,13 @@ impl Effect {
         };
         match self.kind {
             Kind::User => user::render(self, t, c),
+            Kind::Palettes => ambient::palettes(self, t, c),
+            Kind::Bubbles => ambient::bubbles(self, t, c),
+            Kind::Scanner => ambient::scanner(self, t, c),
+            Kind::Candle => ambient::candle(self, t, c),
+            Kind::Fireworks => ambient::fireworks(self, t, c),
+            Kind::Storm => ambient::storm(self, t, c),
+            Kind::Clock => ambient::clock_face(self, c),
             Kind::Solid => c.paint(|_, _| a),
             // the whole canvas one colour, round the wheel every 10 s at the default speed
             Kind::ColourCycle => {
@@ -2710,6 +2835,7 @@ mod tests {
             set_load(0.7);
             set_graphics_load(0.7);
             set_graphics_temperature(70.0);
+            set_time_of_day(40_000 + 7 * n as u32);
             // a new spot each time: earlier rings may still be at their first size
             key_pressed(0.05 + 0.03 * n as f32, 0.6);
             set_audio(Audio {
