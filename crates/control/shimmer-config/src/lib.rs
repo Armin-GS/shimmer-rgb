@@ -1904,6 +1904,50 @@ pub fn load_or_default<T: DeserializeOwned + Default>(
     })
 }
 
+/// Copies the settings files of `dir` to `backups/<version>` there the first time another version
+/// than the one that wrote them runs, before it writes any; the newest `COPIES` stay.
+pub fn copy_for_update(dir: &Path, version: &str) -> io::Result<()> {
+    const COPIES: usize = 5;
+    shimmer_platform::as_user(|| {
+        let mark = dir.join("version.txt");
+        let was = fs::read_to_string(&mark).unwrap_or_default();
+        let was = was.trim();
+        if was == version {
+            return Ok(());
+        }
+        // only what a folder name may hold; none before versions were noted
+        let name: String = (was.chars())
+            .filter(|c| c.is_ascii_alphanumeric() || ".-".contains(*c))
+            .collect();
+        let name = match name.trim_matches('.') {
+            "" => "earlier version",
+            n => n,
+        };
+        let files: Vec<_> = (fs::read_dir(dir)?.flatten())
+            .map(|e| e.path())
+            .filter(|p| p.is_file() && p.extension().is_some_and(|x| x == "toml"))
+            .collect();
+        let backups = dir.join("backups");
+        if !files.is_empty() {
+            let to = backups.join(name);
+            fs::create_dir_all(&to)?;
+            for f in &files {
+                fs::copy(f, to.join(f.file_name().unwrap_or_default()))?;
+            }
+        }
+        fs::write(&mark, version)?;
+        let mut kept: Vec<_> = (fs::read_dir(&backups).into_iter().flatten().flatten())
+            .filter(|e| e.path().is_dir())
+            .filter_map(|e| Some((e.metadata().ok()?.modified().ok()?, e.path())))
+            .collect();
+        kept.sort();
+        for (_, old) in kept.iter().rev().skip(COPIES) {
+            fs::remove_dir_all(old)?;
+        }
+        Ok(())
+    })
+}
+
 /// Writes a settings file through a temporary file, so a crash mid-write never leaves a broken
 /// file, with the user's own file access.
 pub fn save<T: Serialize>(path: &Path, value: &T) -> io::Result<()> {
@@ -1971,6 +2015,29 @@ mod tests {
         }
         version!("0.1.0-beta.1");
         version!("0.1.0-beta.6");
+    }
+
+    #[test]
+    fn a_new_version_first_copies_the_settings_of_the_last() {
+        let dir = std::env::temp_dir().join(format!("shimmer-copies-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        copy_for_update(&dir, "1.0.0").unwrap();
+        assert!(!dir.join("backups").exists(), "nothing to copy yet");
+        fs::write(dir.join("scenes.toml"), "one").unwrap();
+        fs::write(dir.join("log.txt"), "not a setting").unwrap();
+        copy_for_update(&dir, "1.0.0").unwrap();
+        assert!(!dir.join("backups").exists(), "the same version");
+        copy_for_update(&dir, "1.1.0-beta.1").unwrap();
+        let copy = dir.join("backups").join("1.0.0");
+        assert_eq!(fs::read_to_string(copy.join("scenes.toml")).unwrap(), "one");
+        assert!(!copy.join("log.txt").exists());
+        for v in 2..9 {
+            std::thread::sleep(std::time::Duration::from_millis(15));
+            copy_for_update(&dir, &format!("1.{v}.0")).unwrap();
+        }
+        let left = fs::read_dir(dir.join("backups")).unwrap().count();
+        assert_eq!((left, copy.exists()), (5, false), "the newest stay");
+        fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

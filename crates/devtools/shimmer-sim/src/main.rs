@@ -14,7 +14,7 @@ use std::path::PathBuf;
 type Check = (&'static str, fn(&mut World) -> Outcome);
 
 /// The checks by name, in the order they run.
-const CHECKS: [Check; 12] = [
+const CHECKS: [Check; 13] = [
     ("devices", device_list),
     ("smoke", smoke),
     ("parts", parts),
@@ -25,6 +25,7 @@ const CHECKS: [Check; 12] = [
     ("rules", rules),
     ("sun", sun),
     ("timer", timer),
+    ("crash", crash),
     ("flight", games::flight),
     ("games", games::games),
 ];
@@ -569,6 +570,11 @@ fn update(w: &mut World) -> Outcome {
     }
     std::thread::sleep(std::time::Duration::from_secs(1));
     window.shot(&w.dir.join("scenes.png"))?;
+    window.click("Settings")?;
+    window.click("General")?;
+    std::thread::sleep(std::time::Duration::from_millis(500));
+    window.shot(&w.dir.join("settings.png"))?;
+    window.click("Scenes")?;
     must(
         window
             .tree()?
@@ -579,6 +585,13 @@ fn update(w: &mut World) -> Outcome {
     must(daemon.runs(), "the background program stopped")?;
     drop(window);
     daemon.quit(w)?;
+    // the files as the version before left them are kept
+    must(
+        w.file("settings/backups/earlier version/board-lighting.toml") == old("lighting.toml")?
+            && w.file("settings/backups/earlier version/scenes.toml")
+                == text(toml::to_string(&backup.scenes))?,
+        "no copy of the settings before the update",
+    )?;
     no_crash(w)
 }
 
@@ -946,6 +959,96 @@ fn timer(w: &mut World) -> Outcome {
     std::thread::sleep(std::time::Duration::from_millis(500));
     window.shot(&w.dir.join("timer.png"))?;
     drop(window);
+    daemon.quit(w)?;
+    no_crash(w)
+}
+
+/// A device whose start takes the program down is found and left alone, with a Windows
+/// notification and the other device lit, until it is turned off and on again.
+fn crash(w: &mut World) -> Outcome {
+    let files = devices::from_protocols();
+    let named = |n: &str| (files.iter().find(|d| d.name.contains(n))).ok_or("no such device");
+    let (bad, good) = (named("BlackWidow")?, named("Rival 3")?);
+    let mut plugged = vec![bad.clone(), good.clone()];
+    for c in &mut plugged[0].collections {
+        c["fault"] = json!("crash");
+    }
+    w.plug(&[&plugged[0], &plugged[1]])?;
+    let usb = shimmer_config::FIRST_USB;
+    let output = |number, d: &devices::Device, leds| shimmer_config::HeaderSetup {
+        number,
+        address: format!("usb:{}", d.key()),
+        component: vec![shimmer_config::Component {
+            name: "Lights".into(),
+            kind: "Strip".into(),
+            leds,
+            copies: 1,
+            place: Some(shimmer_config::Place::CENTRE),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let setup = shimmer_config::Setup {
+        header: vec![output(usb, bad, 20), output(usb + 1, good, 2)],
+        ..Default::default()
+    };
+    let text = toml::to_string(&setup).map_err(|e| e.to_string())?;
+    w.settings("setup.toml", &text)?;
+    w.settings(
+        "lighting.toml",
+        &toml::to_string(&shimmer_config::Running {
+            effect: Some(Kind::Solid.defaults()),
+            scene: None,
+        })
+        .map_err(|e| e.to_string())?,
+    )?;
+    // it goes down with both starting, then with the one to blame
+    for _ in 0..2 {
+        let mut p = app::start(w, "rgbd.exe", false)?;
+        until("the crash", 10.0, || p.try_wait().ok().flatten())?;
+    }
+    let sent = |w: &World, d: &devices::Device| {
+        (w.sent(d.vid, d.pid).iter())
+            .filter(|r| r.1 != "open")
+            .count()
+    };
+    let before = (sent(w, bad), sent(w, good));
+    let mut daemon = Rgbd::start(w)?;
+    until("the other device lit", 10.0, || {
+        (sent(w, good) > before.1).then_some(())
+    })?;
+    until("the notification", 10.0, || {
+        w.file("notices.log")
+            .contains("started Razer")
+            .then_some(())
+    })?;
+    std::thread::sleep(std::time::Duration::from_secs(2));
+    must(daemon.runs(), "it went down again")?;
+    must(
+        !w.file("notices.log").contains("SteelSeries"),
+        "the other device was blamed",
+    )?;
+    must(sent(w, bad) == before.0, "the held device was written to")?;
+    // mended, then turned off and on
+    w.plug(&[bad, good])?;
+    let link = Link::open();
+    let network = |on: bool| {
+        let all = setup.header.iter().skip(usize::from(!on));
+        Command::Network(all.map(|h| (h.number, h.address.clone())).collect())
+    };
+    link.send(network(false));
+    std::thread::sleep(std::time::Duration::from_millis(300));
+    link.send(network(true));
+    link.send(across(usb, 20));
+    until("the device lit once tried again", 10.0, || {
+        (sent(w, bad) > before.0).then_some(())
+    })?;
+    until("nothing noted", 5.0, || {
+        w.file("settings/devices-starting.txt")
+            .is_empty()
+            .then_some(())
+    })?;
+    drop(link);
     daemon.quit(w)?;
     no_crash(w)
 }

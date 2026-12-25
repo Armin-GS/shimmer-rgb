@@ -6,6 +6,7 @@ use serde_json::{Value, json};
 use shimmer_devices::{protocols, vendors};
 
 /// One device: its name and the collections it has.
+#[derive(Clone)]
 pub struct Device {
     pub name: String,
     pub vid: u16,

@@ -183,6 +183,9 @@ fn run() -> std::io::Result<()> {
     let o1 = outbox.clone();
     // the effect or scene set by hand, run again at the next start
     let dir = shimmer_platform::config_dir()?;
+    if let Err(e) = shimmer_config::copy_for_update(&dir, env!("CARGO_PKG_VERSION")) {
+        shimmer_platform::note(LOG, &format!("settings not copied for this version: {e}"));
+    }
     devices::starting::read(dir.join("devices-starting.txt"));
     // the user's own effects, one folder each; the folder is made so it is easy to find
     let effects = dir.join("effects");

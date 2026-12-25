@@ -380,7 +380,7 @@ export component SettingsPage inherits Rectangle {
                         Line { }
                         SettingRow {
                             name: "Backup";
-                            detail: root.backup-note != "" ? root.backup-note : "One file with the components on each device and where they sit, the scenes, the schedule and the brightness. Import saves what you have first, as before-import.toml.";
+                            detail: root.backup-note != "" ? root.backup-note : "One file with the components on each device and where they sit, the scenes, the schedule and the brightness. Import saves what you have first, as before-import.toml. Each new version also copies your settings first, to backups in the settings folder.";
                             HorizontalLayout {
                                 spacing: 8px;
                                 alignment: end;
