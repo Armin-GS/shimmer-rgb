@@ -1509,6 +1509,9 @@ pub struct Preferences {
     /// Every device dark while the display is off.
     #[serde(default)]
     pub off_with_display: bool,
+    /// No Windows notifications while the window is closed.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub quiet: bool,
     /// RAM lighting over the SMBus (needs the daemon started with administrator rights).
     #[serde(default)]
     pub ram_lighting: bool,
@@ -1606,6 +1609,7 @@ impl Default for Preferences {
         Self {
             brightness: full(),
             off_with_display: false,
+            quiet: false,
             ram_lighting: false,
             ene_memory: false,
             frame_rate: thirty(),

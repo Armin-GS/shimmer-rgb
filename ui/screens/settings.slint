@@ -153,6 +153,8 @@ export component SettingsPage inherits Rectangle {
     callback set-ene-memory(bool);
     in property <bool> off-with-display;
     callback set-off-with-display(bool);
+    in property <bool> notify: true;
+    callback set-notify(bool);
     // 0 keeps the lighting running, 1 quits
     in property <int> on-close;
     callback set-on-close(int);
@@ -169,6 +171,7 @@ export component SettingsPage inherits Rectangle {
     in property <string> backup-note;
     changed start-at-login => { login.checked = self.start-at-login; }
     changed off-with-display => { display.checked = self.off-with-display; }
+    changed notify => { notices.checked = self.notify; }
     in-out property <int> section: 0;
     // the RAM lighting sheet: what it needs and how memory stays safe, before turning it on
     in-out property <bool> ram-sheet;
@@ -290,6 +293,16 @@ export component SettingsPage inherits Rectangle {
                             text: "On";
                             on: root.off-with-display;
                             toggled => { root.set-off-with-display(self.checked); self.checked = root.off-with-display; }
+                        }
+                    }
+                    Line { }
+                    SettingRow {
+                        name: "Notifications";
+                        detail: "While this window is closed, Windows tells you when a device stops answering or something else goes wrong, each once.";
+                        notices := CheckBox {
+                            text: "On";
+                            on: root.notify;
+                            toggled => { root.set-notify(self.checked); self.checked = root.notify; }
                         }
                     }
                     Line { }

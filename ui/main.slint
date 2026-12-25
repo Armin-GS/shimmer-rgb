@@ -66,6 +66,7 @@ export component MainWindow inherits Window {
     changed problem => { self.problem-age = 0; }
     in property <bool> start-at-login;
     in property <bool> off-with-display;
+    in property <bool> notify: true;
     in property <bool> ram-lighting;
     in property <bool> ene-memory;
     in property <string> version;
@@ -119,6 +120,7 @@ export component MainWindow inherits Window {
     callback set-ene-memory <=> settings.set-ene-memory;
     in property <int> spd-protection;
     callback set-off-with-display <=> settings.set-off-with-display;
+    callback set-notify <=> settings.set-notify;
     callback set-on-close <=> settings.set-on-close;
     callback set-theme <=> settings.set-theme;
     in property <[string]> themes;
@@ -288,6 +290,7 @@ export component MainWindow inherits Window {
                     ene-memory: root.ene-memory;
                     spd-protection: root.spd-protection;
                     off-with-display: root.off-with-display;
+                    notify: root.notify;
                     on-close: root.on-close;
                     backup-note: root.backup-note;
                     report-note: root.report-note;

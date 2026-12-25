@@ -16,8 +16,8 @@ use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
     MOD_NOREPEAT, RegisterHotKey, UnregisterHotKey,
 };
 use windows_sys::Win32::UI::Shell::{
-    NIF_ICON, NIF_MESSAGE, NIF_TIP, NIM_ADD, NIM_DELETE, NIM_MODIFY, NOTIFYICONDATAW,
-    Shell_NotifyIconW,
+    NIF_ICON, NIF_INFO, NIF_MESSAGE, NIF_TIP, NIIF_RESPECT_QUIET_TIME, NIIF_WARNING, NIM_ADD,
+    NIM_DELETE, NIM_MODIFY, NOTIFYICONDATAW, Shell_NotifyIconW,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
@@ -50,11 +50,16 @@ const RETRY: usize = 1; // the timer that asks for `READD`
 const RETRY_MS: u32 = 1000;
 const QUIT_ASKED: u32 = WM_APP + 2; // `Tray::quitter` was called
 const HOTKEYS: u32 = WM_APP + 3; // `Tray::hotkeys` was called
+const NOTIFY: u32 = WM_APP + 4; // `Tray::notifier` was called
+const CLICKED: u32 = WM_USER + 5; // NIN_BALLOONUSERCLICK: the notification was clicked
 const OPEN: usize = 1;
 const QUIT: usize = 2;
 const FIRST_ITEM: usize = 16; // the quick menu's ids start here
 /// Explorer broadcasts this when the taskbar is recreated; icons must then be added again.
 static TASKBAR_CREATED: AtomicU32 = AtomicU32::new(0);
+
+/// The notifications to show (title, text), kept until the taskbar has the icon they belong to.
+static NOTICES: std::sync::Mutex<Vec<(String, String)>> = std::sync::Mutex::new(Vec::new());
 
 /// The hotkeys asked for last (modifier flags, virtual key), set on the tray thread.
 static WANTED: std::sync::Mutex<Vec<Option<(u32, u32)>>> = std::sync::Mutex::new(Vec::new());
@@ -204,16 +209,48 @@ impl Tray {
         unsafe {
             if added {
                 KillTimer(self.hwnd, RETRY);
+                self.notify();
             } else {
                 SetTimer(self.hwnd, RETRY, RETRY_MS, None);
             }
         }
     }
 
+    /// Shows the notifications that wait; those the taskbar does not take stay.
+    fn notify(&self) {
+        NOTICES.lock().unwrap().retain(|(title, text)| {
+            #[cfg(feature = "sim")]
+            {
+                crate::sim::record("notices.log", &format!("{title}: {text}"));
+                false
+            }
+            #[cfg(not(feature = "sim"))]
+            {
+                let mut data = self.data;
+                data.uFlags = NIF_INFO;
+                data.dwInfoFlags = NIIF_WARNING | NIIF_RESPECT_QUIET_TIME;
+                for (d, s) in data
+                    .szInfoTitle
+                    .iter_mut()
+                    .zip(title.encode_utf16().take(63))
+                {
+                    *d = s;
+                }
+                for (d, s) in data.szInfo.iter_mut().zip(text.encode_utf16().take(255)) {
+                    *d = s;
+                }
+                // SAFETY: a copy of this Tray's data, both texts ended by the zeros after them
+                unsafe { Shell_NotifyIconW(NIM_MODIFY, &data) == 0 }
+            }
+        });
+    }
+
     /// Handles one message of the loop.
     fn handle(&self, msg: &MSG) {
-        if msg.message == READD {
-            return self.add();
+        match msg.message {
+            READD => return self.add(),
+            NOTIFY => return self.notify(),
+            _ => {}
         }
         // SAFETY: a message this thread's queue gave
         unsafe {
@@ -228,6 +265,17 @@ impl Tray {
         // SAFETY: posting to a window that is already gone fails harmlessly
         move || unsafe {
             PostMessageW(hwnd as HWND, QUIT_ASKED, 0, 0);
+        }
+    }
+
+    /// A function that shows, from any thread, a Windows notification (title, text) from the icon;
+    /// a click on it opens the window. Windows holds it back while the user is not to be disturbed.
+    pub fn notifier(&self) -> impl Fn(&str, &str) + Send + Sync + 'static {
+        let hwnd = self.hwnd as usize;
+        move |title, text| {
+            NOTICES.lock().unwrap().push((title.into(), text.into()));
+            // SAFETY: posting to a window that is already gone fails harmlessly
+            unsafe { PostMessageW(hwnd as HWND, NOTIFY, 0, 0) };
         }
     }
 
@@ -390,7 +438,7 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPA
     unsafe {
         match msg {
             CALLBACK => match lparam as u32 {
-                WM_LBUTTONDBLCLK => act(TrayAction::Open),
+                WM_LBUTTONDBLCLK | CLICKED => act(TrayAction::Open),
                 WM_RBUTTONUP => {
                     let [open, quit] = LABELS.get().expect("set before the window exists");
                     let menu = CreatePopupMenu();

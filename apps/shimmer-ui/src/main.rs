@@ -227,6 +227,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 Event::Hello { .. } => {} // checked by the API
                 Event::StartAtLogin(on) => ui.set_start_at_login(on),
                 Event::OffWithDisplay(on) => ui.set_off_with_display(on),
+                Event::Notify(on) => ui.set_notify(on),
                 Event::RamLighting(on) => ui.set_ram_lighting(on),
                 Event::EneMemory(on) => ui.set_ene_memory(on),
                 Event::SpdProtection(on) => ui.set_spd_protection(match on {
@@ -603,6 +604,8 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     });
     let a = api.clone();
     ui.on_set_off_with_display(move |on| a.send(Command::OffWithDisplay(on)));
+    let a = api.clone();
+    ui.on_set_notify(move |on| a.send(Command::Notify(on)));
 
     // Home page: brightness over every device, and every device off
     let home = ui.global::<HomeState>();

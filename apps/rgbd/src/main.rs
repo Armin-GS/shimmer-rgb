@@ -40,6 +40,11 @@ static DIAGNOSTICS: AtomicBool = AtomicBool::new(false);
 /// Whether this daemon opens devices itself (OpenRGB was not running at its start).
 static DIRECT: AtomicBool = AtomicBool::new(true);
 
+/// Shows a Windows notification (title, text), and whether the user wants them.
+static NOTIFIER: std::sync::OnceLock<Box<dyn Fn(&str, &str) + Send + Sync>> =
+    std::sync::OnceLock::new();
+static NOTIFY: AtomicBool = AtomicBool::new(false);
+
 /// When the lights go dark by `Command::OffIn`, and how long that was when it was set.
 static OFF_AT: Mutex<Option<(Instant, Duration)>> = Mutex::new(None);
 /// Dark since `OFF_AT` came.
@@ -220,6 +225,8 @@ fn run() -> std::io::Result<()> {
     OFF_WITH_DISPLAY.store(prefs.off_with_display, Relaxed);
     devices::smbus::ON.store(prefs.ram_lighting, Relaxed);
     devices::smbus::ENE_ON.store(prefs.ene_memory, Relaxed);
+    let _ = NOTIFIER.set(Box::new(tray.notifier()));
+    outbox.lock().unwrap().send(Event::Notify(!prefs.quiet));
     let _ = HOTKEYS.set(Box::new(tray.hotkeys()));
     set_hotkeys(&prefs.hotkeys);
     shimmer_inputs::audio::choose(&prefs.audio_output);
@@ -673,6 +680,10 @@ fn handle(
             change_prefs(prefs, outbox, |p| p.off_with_display = on);
             outbox.lock().unwrap().send(Event::OffWithDisplay(on));
             follow_power(queues, None);
+        }
+        Command::Notify(on) => {
+            change_prefs(prefs, outbox, |p| p.quiet = !on);
+            outbox.lock().unwrap().send(Event::Notify(on));
         }
         Command::Diagnostics(on) => DIAGNOSTICS.store(on, Relaxed),
         Command::FrameRate(fps) => {
@@ -1431,6 +1442,8 @@ struct Outbox<W> {
     /// The first problem met before any window, for the first one to show.
     early: Option<String>,
     greeted: bool,
+    /// The problems told in a notification since a window was open.
+    notified: Vec<String>,
     owner: Option<Option<String>>,
 }
 
@@ -1461,6 +1474,7 @@ impl<W: Write> Outbox<W> {
             trouble: Vec::new(),
             early: None,
             greeted: false,
+            notified: Vec::new(),
             owner: None,
         }
     }
@@ -1470,6 +1484,14 @@ impl<W: Write> Outbox<W> {
             shimmer_platform::note(LOG, &format!("problem: {}", p.replace('\n', " | ")));
             if !self.greeted {
                 self.early.get_or_insert_with(|| p.clone());
+            }
+            // each problem once while no window shows it
+            let line = p.lines().next().unwrap_or_default();
+            if !self.connected && !line.is_empty() && !self.notified.iter().any(|n| n == line) {
+                self.notified.push(line.into());
+                if let Some(notify) = NOTIFIER.get().filter(|_| NOTIFY.load(Relaxed)) {
+                    notify("Shimmer RGB", line);
+                }
             }
         }
         match event {
@@ -1489,6 +1511,7 @@ impl<W: Write> Outbox<W> {
             Event::Memory { .. } => self.memory = Some(event.clone()),
             Event::Brightness(v) => self.brightness = Some(v),
             Event::OffWithDisplay(on) => self.off_with_display = Some(on),
+            Event::Notify(on) => NOTIFY.store(on, Relaxed),
             Event::RamLighting(on) => self.ram_lighting = Some(on),
             Event::EneMemory(on) => self.ene_memory = Some(on),
             Event::SpdProtection(on) => self.spd = Some(on),
@@ -1520,6 +1543,7 @@ impl<W: Write> Outbox<W> {
 
     fn connect(&mut self) {
         self.connected = true;
+        self.notified.clear(); // the window shows what is wrong; told again if it happens after
         self.send(Event::Hello {
             api: API_VERSION,
             build: shimmer_api::build_id(),
@@ -1566,6 +1590,9 @@ impl<W: Write> Outbox<W> {
         }
         if let Some(v) = self.brightness {
             self.send(Event::Brightness(v));
+        }
+        if NOTIFIER.get().is_some() {
+            self.send(Event::Notify(NOTIFY.load(Relaxed)));
         }
         if let Some(on) = self.off_with_display {
             self.send(Event::OffWithDisplay(on));
