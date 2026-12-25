@@ -16,6 +16,8 @@ export struct EffectTile {
     setup: string,
     // follows a game: the panel shows whether its data arrives
     game: bool,
+    // the user's own effects: pictures can be added and their folder opened
+    own: bool,
     // a line under the settings, for effects that need one
     hint: string,
 }
@@ -69,6 +71,10 @@ export global EffectState {
     callback favourite(int);
     // the selected effect's `setup` button
     callback set-up();
+    // make a picture or GIF one of the user's effects (busy while it is read); open their folder
+    in property <bool> adding-picture;
+    callback add-picture();
+    callback open-folder();
     // the tile under the mouse, and the tile whose effect `live` shows playing (-1: none)
     in-out property <int> hovered: -1;
     in property <int> live-for: -1;
@@ -281,7 +287,7 @@ export global EffectList {
         { name: "Rocket League", game: true, preview: @linear-gradient(90deg, #005AFF 0%, #005AFF 45%, #FF6E00 55%, #FF6E00 100%), setup: "Set up Rocket League", hint: "Your team's colour, boost, goals in the scorer's colour, demolitions, overtime and the win. Set up turns on the game's Stats API (Steam and Epic editions); restart the game after." },
         { name: "Flight Simulator", game: true, preview: @linear-gradient(90deg, #FF1414 0%, #FF1414 12%, #07070A 30%, #FFECC8 50%, #07070A 70%, #14FF3C 88%, #14FF3C 100%), setup: "Set up Flight Simulator", hint: "Your aircraft's navigation lights, beacon, strobes and landing lights as you switch them, the throttle, the gear and the stall and overspeed warnings. Needs Microsoft Flight Simulator and its free SDK (Developer Mode, Help, SDK Installer); Set up checks both." },
         { name: "Typing", preview: @radial-gradient(circle, #060814 0%, #060814 30%, #22D3EE 38%, #060814 46%, #060814 100%), hint: "Each key press sends a ring across the desk, also in other programs. Only the moment a key goes down is used, never which key. Listening stops with the effect." },
-        { name: "Your effects", preview: @linear-gradient(135deg, #22D3EE 0%, #A855F7 50%, #FFB020 100%), hint: "Your own effects, one folder each (effect.toml and effect.wasm) in %APPDATA%\\Shimmer RGB\\effects. New ones show up within seconds; the first setting picks one." },
+        { name: "Your effects", preview: @linear-gradient(135deg, #22D3EE 0%, #A855F7 50%, #FFB020 100%), own: true, hint: "Pictures and GIFs play across your lights as on a screen. To remove or rename one, open the folder. Effects written by you or others go there too." },
     ];
 }
 
@@ -418,6 +424,15 @@ export component EffectsPage inherits Rectangle {
                         if root.shown.setup != "": Button {
                             text: root.shown.setup;
                             clicked => { EffectState.set-up(); }
+                        }
+                        if root.shown.own: Button {
+                            text: EffectState.adding-picture ? "Adding..." : "Add a picture or GIF";
+                            enabled: !EffectState.adding-picture;
+                            clicked => { EffectState.add-picture(); }
+                        }
+                        if root.shown.own: Button {
+                            text: "Open the folder";
+                            clicked => { EffectState.open-folder(); }
                         }
                 if root.shown.hint != "": Hint {
  text: root.shown.hint;

@@ -16,6 +16,7 @@ use std::{
 
 slint::include_modules!();
 
+mod picture;
 #[cfg(feature = "sim")]
 mod sim;
 mod themes;
@@ -630,6 +631,11 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     effects.on_choose(move |i| {
         let Some(ui) = weak.upgrade() else { return };
         let kind = Kind::ALL[i.clamp(0, Kind::ALL.len() as i32 - 1) as usize];
+        // with none of the user's own yet there is nothing to run: the lights stay as they are
+        if kind == Kind::User && !shimmer_api::user_effect_loaded(&shimmer_api::user_effect(0)) {
+            show_effect(&ui.global::<EffectState>(), &shimmer_api::user_effect(0));
+            return;
+        }
         // the daemon answers with the settings it last ran with, shown then
         ui.global::<EffectState>().set_selected(i);
         a.send(Command::Pick(kind));
@@ -676,6 +682,36 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         }) {
             a.send(Command::SetUpGame(game));
         }
+    });
+    let dir = effects_dir.clone();
+    effects.on_open_folder(move || {
+        shimmer_platform::open_link(&dir.to_string_lossy());
+    });
+    let (weak, dir) = (ui.as_weak(), effects_dir.clone());
+    effects.on_add_picture(move || {
+        let Some(path) = shimmer_platform::pick_file(false, "", picture::FILES) else {
+            return;
+        };
+        if let Some(ui) = weak.upgrade() {
+            ui.global::<EffectState>().set_adding_picture(true);
+        }
+        let (weak, dir) = (weak.clone(), dir.clone());
+        std::thread::spawn(move || {
+            let made = picture::add(&path, &dir);
+            let _ = weak.upgrade_in_event_loop(move |ui| {
+                let s = ui.global::<EffectState>();
+                s.set_adding_picture(false);
+                match made {
+                    Ok(folder) => {
+                        let _ = shimmer_api::load_user_effects(&dir);
+                        s.set_thumbs(slint::ModelRc::new(VecModel::from(effect_thumbs())));
+                        show_effect(&s, &shimmer_api::user_effect_in(&folder));
+                        s.invoke_again();
+                    }
+                    Err(e) => show_problem(&ui, format!("Could not add the picture.\n{e}").into()),
+                }
+            });
+        });
     });
     let inputs = ui.global::<InputsState>();
     let a = api.clone();

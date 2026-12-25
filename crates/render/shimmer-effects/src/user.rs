@@ -232,6 +232,17 @@ fn loaded(id: u16) -> Option<Arc<Loaded>> {
     .cloned()
 }
 
+/// Whether the user effect `e` picks is loaded.
+pub fn is_loaded(e: &Effect) -> bool {
+    loaded(e.extra.numbers[0]).is_some()
+}
+
+/// The effect made in `folder`, with its defaults.
+pub fn in_folder(folder: &Path) -> Effect {
+    let name = folder.file_name().unwrap_or_default();
+    defaults(id_of(&name.to_string_lossy()))
+}
+
 /// The place in the picker of the effect saved as `id`; 0 when it is gone.
 pub(crate) fn place(id: u16) -> u16 {
     let all = LOADED.read().unwrap_or_else(PoisonError::into_inner);

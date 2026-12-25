@@ -14,7 +14,7 @@ use std::path::PathBuf;
 type Check = (&'static str, fn(&mut World) -> Outcome);
 
 /// The checks by name, in the order they run.
-const CHECKS: [Check; 13] = [
+const CHECKS: [Check; 14] = [
     ("devices", device_list),
     ("smoke", smoke),
     ("parts", parts),
@@ -26,6 +26,7 @@ const CHECKS: [Check; 13] = [
     ("sun", sun),
     ("timer", timer),
     ("crash", crash),
+    ("picture", picture),
     ("flight", games::flight),
     ("games", games::games),
 ];
@@ -365,6 +366,23 @@ fn smoke(w: &mut World) -> Outcome {
 }
 
 /// A row of `leds` LEDs across a canvas 320 pixels wide, for output `header`.
+/// An output set up with one strip of `leds` in the middle of the canvas.
+fn strip(number: u8, address: String, leds: u16) -> shimmer_config::HeaderSetup {
+    shimmer_config::HeaderSetup {
+        number,
+        address,
+        component: vec![shimmer_config::Component {
+            name: "Lights".into(),
+            kind: "Strip".into(),
+            leds,
+            copies: 1,
+            place: Some(shimmer_config::Place::CENTRE),
+            ..Default::default()
+        }],
+        ..Default::default()
+    }
+}
+
 fn across(header: u8, leds: u16) -> Command {
     let at = |i| [f32::from(i) * 319.0 / f32::from(leds - 1), 90.0];
     Command::Layout {
@@ -665,23 +683,10 @@ fn mishaps(w: &mut World) -> Outcome {
     })?;
     let usb = shimmer_config::FIRST_USB;
     // in the setup file as well, for the start after the crash
-    let output = |number, address: String, leds| shimmer_config::HeaderSetup {
-        number,
-        address,
-        component: vec![shimmer_config::Component {
-            name: "Lights".into(),
-            kind: "Strip".into(),
-            leds,
-            copies: 1,
-            place: Some(shimmer_config::Place::CENTRE),
-            ..Default::default()
-        }],
-        ..Default::default()
-    };
     let setup = shimmer_config::Setup {
         header: vec![
-            output(4, wled.address.clone(), 30),
-            output(usb, format!("usb:{}", device.key()), leds),
+            strip(4, wled.address.clone(), 30),
+            strip(usb, format!("usb:{}", device.key()), leds),
         ],
         ..Default::default()
     };
@@ -975,19 +980,8 @@ fn crash(w: &mut World) -> Outcome {
     }
     w.plug(&[&plugged[0], &plugged[1]])?;
     let usb = shimmer_config::FIRST_USB;
-    let output = |number, d: &devices::Device, leds| shimmer_config::HeaderSetup {
-        number,
-        address: format!("usb:{}", d.key()),
-        component: vec![shimmer_config::Component {
-            name: "Lights".into(),
-            kind: "Strip".into(),
-            leds,
-            copies: 1,
-            place: Some(shimmer_config::Place::CENTRE),
-            ..Default::default()
-        }],
-        ..Default::default()
-    };
+    let output =
+        |number, d: &devices::Device, leds| strip(number, format!("usb:{}", d.key()), leds);
     let setup = shimmer_config::Setup {
         header: vec![output(usb, bad, 20), output(usb + 1, good, 2)],
         ..Default::default()
@@ -1049,6 +1043,70 @@ fn crash(w: &mut World) -> Outcome {
             .then_some(())
     })?;
     drop(link);
+    daemon.quit(w)?;
+    no_crash(w)
+}
+
+/// A picture added on the Effects page plays across the devices at once; a file that is no picture
+/// is refused, and the lighting stays.
+fn picture(w: &mut World) -> Outcome {
+    // 40 by 20 pixels, red on the left and blue on the right, as a 24-bit BMP
+    let (across_px, down) = (40_u32, 20_u32);
+    let mut bmp = b"BM".to_vec();
+    for v in [54 + across_px * down * 3, 0, 54, 40, across_px, down] {
+        bmp.extend(v.to_le_bytes());
+    }
+    bmp.extend([1, 0, 24, 0]);
+    bmp.extend([0; 24]);
+    for i in 0..across_px * down {
+        let left = i % across_px < across_px / 2;
+        bmp.extend(if left { [0, 0, 255] } else { [255, 0, 0] });
+    }
+    let (good, bad) = (w.dir.join("My desk.bmp"), w.dir.join("notes.png"));
+    std::fs::write(&good, bmp).map_err(|e| e.to_string())?;
+    std::fs::write(&bad, "hello").map_err(|e| e.to_string())?;
+
+    let wled = lights::Wled::start(30)?;
+    let setup = shimmer_config::Setup {
+        header: vec![strip(4, wled.address.clone(), 30)],
+        ..Default::default()
+    };
+    let text = toml::to_string(&setup).map_err(|e| e.to_string())?;
+    w.settings("setup.toml", &text)?;
+    let daemon = Rgbd::start(w)?;
+    Link::open().send(Command::Effect(Some(Kind::Solid.defaults())));
+    let mut window = Window::open(w)?;
+    window.click("Effects")?;
+    window.click("Search effects")?;
+    window.order("type Your effects")?;
+    std::thread::sleep(std::time::Duration::from_millis(500));
+    window.click("Your effects")?;
+    std::thread::sleep(std::time::Duration::from_millis(500));
+    let own = Kind::Solid.defaults().colour;
+    w.set("file", json!(good.to_string_lossy()))?;
+    must(wled.shown().iter().all(|c| *c == own), "an empty list ran")?;
+    window.click("Add a picture or GIF")?;
+    let shown = || {
+        let c = wled.shown();
+        let (left, right) = (c.first()?, c.last()?);
+        (left[0] > 200 && left[2] < 40 && right[2] > 200 && right[0] < 40).then_some(())
+    };
+    until("the picture on the lights", 6.0, shown)?;
+    std::thread::sleep(std::time::Duration::from_millis(700));
+    window.shot(&w.dir.join("picture.png"))?;
+    w.set("file", json!(bad.to_string_lossy()))?;
+    window.click("Add a picture or GIF")?;
+    until("a word on the wrong file", 5.0, || {
+        let all = window.tree().ok()?;
+        (all.iter()
+            .any(|e| e.to_string().contains("Could not add the picture")))
+        .then_some(())
+    })?;
+    window.order("size 1230 640")?;
+    std::thread::sleep(std::time::Duration::from_millis(500));
+    window.shot(&w.dir.join("picture-small.png"))?;
+    must(shown().is_some(), "the lighting changed")?;
+    drop(window);
     daemon.quit(w)?;
     no_crash(w)
 }

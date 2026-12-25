@@ -16,6 +16,7 @@ sim = [
 ]
 
 [dependencies]
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "bmp"] }
 i-slint-backend-testing = { version = "1.19", optional = true }
 png = { version = "0.18", optional = true }
 slint = "1.19"

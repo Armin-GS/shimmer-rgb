@@ -18,6 +18,9 @@ removed, so a rebuilt effect shows up without a restart. Each can be used wherev
 layer, on a schedule or in an automatic rule. A folder that cannot be loaded shows a problem
 message naming it.
 
+A picture or GIF added under "Your effects" becomes such a folder too, with its frames inside a
+small module that shows them in turn.
+
 ## The module
 
 The module imports nothing and exports:

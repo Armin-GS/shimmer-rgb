@@ -23,7 +23,9 @@ pub fn pick_file(save: bool, name: &str, kind: (&str, &str)) -> Option<PathBuf> 
         .encode_utf16()
         .chain([0])
         .collect();
-    let ext: Vec<u16> = kind.1.encode_utf16().chain([0]).collect();
+    // several types come as "png;*.jpg"; the first is the one added to a bare name
+    let first = kind.1.split(';').next().unwrap_or_default();
+    let ext: Vec<u16> = first.encode_utf16().chain([0]).collect();
     // shortcut: no owner window, so the main window does not dim behind the dialog; pass its HWND if that matters
     // SAFETY: every pointer refers to a buffer that outlives the call; the struct is zeroed first
     let ok = unsafe {

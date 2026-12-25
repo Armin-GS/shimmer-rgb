@@ -11,10 +11,13 @@ use std::time::Instant;
 mod ambient;
 pub use ambient::set_time_of_day;
 mod games;
+mod picture;
+pub use picture::{PICTURE, PICTURE_FRAMES, picture_module};
 mod user;
 pub use user::{
-    MOST as MOST_USER_EFFECTS, defaults as user_effect, inputs as user_inputs,
-    load as load_user_effects, problems as user_effect_problems,
+    MOST as MOST_USER_EFFECTS, defaults as user_effect, in_folder as user_effect_in,
+    inputs as user_inputs, is_loaded as user_effect_loaded, load as load_user_effects,
+    problems as user_effect_problems,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

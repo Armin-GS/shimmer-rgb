@@ -173,7 +173,13 @@ pub fn shown_tiles(search: &str, chip: i32, favourites: &[Kind]) -> Vec<i32> {
                 1 => favourites.contains(&k),
                 c => i32::from(k.group()) + 2 == c,
             };
-            under && k.name().to_lowercase().contains(&search)
+            // what the user's own effects are looked for under
+            let also = if k == Kind::User {
+                " pictures gifs images"
+            } else {
+                ""
+            };
+            under && (k.name().to_lowercase() + also).contains(&search)
         })
         .map(|i| i as i32)
         .collect()

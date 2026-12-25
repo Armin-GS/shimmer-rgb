@@ -558,6 +558,16 @@ fn handle(
     schedule: &Sender<ScheduleMsg>,
     prefs: &Path,
 ) {
+    // an effect just added is loaded now, not at the folder's next look
+    if let Command::Effect(Some(e)) = &command
+        && e.kind == Kind::User
+        && !shimmer_api::user_effect_loaded(e)
+    {
+        let problems = shimmer_api::load_user_effects(&prefs.with_file_name("effects"));
+        for p in problems.unwrap_or_default() {
+            outbox.lock().unwrap().send(Event::Problem(p));
+        }
+    }
     let command = remember(
         command,
         &prefs.with_file_name("effect-settings.toml"),
