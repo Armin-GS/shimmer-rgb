@@ -5,7 +5,7 @@
 //! - `answers`: pairs of hex texts, the start of a report sent and the reply to it. Without a
 //!   pair that fits, an input reply repeats the report sent and a feature reply is zeros.
 //! - `reports`: its feature reports as [report ID, bytes with the ID].
-//! - `fault`: "refuse" (writes fail), "silent" (never answers), "short" and "garbage" (wrong
+//! - `fault`: "crash" (a write ends the program), "refuse" (writes fail), "silent" (never answers), "short" and "garbage" (wrong
 //!   answers), "slow" (each write takes `slow_ms`), "locked" (cannot be opened). A collection
 //!   taken off the list is unplugged: its open handles fail.
 
@@ -216,6 +216,7 @@ impl HidPort {
     /// Takes a report as the device does, and keeps its input reply.
     fn take(&mut self, what: &str, report: &[u8]) -> io::Result<()> {
         match self.fault()?.as_str() {
+            "crash" => std::process::abort(), // as a driver that takes the program down
             "refuse" => return Err(io::Error::from_raw_os_error(31)), // ERROR_GEN_FAILURE
             "slow" => {
                 let ms = self.with(|d| d["slow_ms"].as_u64().unwrap_or(500))?;

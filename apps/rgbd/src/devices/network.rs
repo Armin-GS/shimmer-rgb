@@ -549,6 +549,9 @@ pub fn run(
                         .filter(|l| !list.iter().any(|(n, _)| *n == l.number))
                     {
                         k.send(&l.address, &[], &on_event);
+                        if let Link::Usb(k) = k {
+                            k.release(&l.address);
+                        }
                     }
                 }
                 for l in lights

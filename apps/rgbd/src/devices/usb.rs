@@ -593,7 +593,18 @@ impl Link {
             return None;
         }
         if self.ram.is_none() {
+            use super::starting::May;
+            let may = super::starting::begin(super::starting::RAM);
+            if may == May::Later {
+                return None; // looked for once the device before it is lit
+            }
+            if may == May::No {
+                on_event(Event::Problem("Shimmer RGB stopped last time while it looked for RAM lighting, so it leaves the memory alone. Turn RAM lighting off and on again in Settings to try it.".into()));
+                self.ram = Some(None);
+                return None;
+            }
             let opened = super::smbus::Ram::open();
+            super::starting::end(super::starting::RAM);
             if let Ok(r) = &opened {
                 on_event(Event::SpdProtection(r.spd_protected));
             }
@@ -766,6 +777,17 @@ impl Link {
         self.relist
     }
 
+    /// The user turned the device at `address` off: a held one may be started again.
+    pub fn release(&mut self, address: &str) {
+        let key = address.strip_prefix(shimmer_config::USB).unwrap_or(address);
+        for w in &mut self.workers {
+            if key == w.key || key.strip_prefix(&w.key).is_some_and(|r| r.starts_with(':')) {
+                super::starting::release(&w.key);
+                w.told = false;
+            }
+        }
+    }
+
     /// Hands `colours` to the thread of the device at `address` ("usb:" and its key), opening it
     /// first; empty `colours` turn it dark. Whether it shows the last frame: `None` while it is
     /// not plugged in or the device has not taken the frame before yet.
@@ -833,6 +855,19 @@ impl Link {
                 drop(m);
                 let _ = t.join();
                 m = lock.lock().unwrap();
+                super::starting::end(key); // it failed, and the program lives
+            }
+            let may = super::starting::begin(key);
+            if may == super::starting::May::Later {
+                return None;
+            }
+            if may == super::starting::May::No {
+                if !std::mem::replace(&mut w.told, true) {
+                    on_event(Event::Problem(format!(
+                        "Shimmer RGB stopped last time while it started {name}, so it leaves it alone. Turn it off and on again on the Devices page to try it."
+                    )));
+                }
+                return Some(false);
             }
             *m = Mail::default();
             w.retry = Instant::now() + retry_after(w.fails);
@@ -865,8 +900,8 @@ impl Link {
                 .map(|(_, s)| s),
         );
         wake.notify_one();
-        if m.sent == Some(true) {
-            w.fails = 0;
+        if m.sent == Some(true) && std::mem::take(&mut w.fails) > 0 {
+            super::starting::end(key);
         }
         if held { None } else { m.sent }
     }
@@ -880,6 +915,7 @@ impl Drop for Link {
             w.mail.1.notify_one();
             if let Some(t) = w.thread.take() {
                 let _ = t.join();
+                super::starting::end(&w.key);
             }
         }
     }

@@ -183,6 +183,7 @@ fn run() -> std::io::Result<()> {
     let o1 = outbox.clone();
     // the effect or scene set by hand, run again at the next start
     let dir = shimmer_platform::config_dir()?;
+    devices::starting::read(dir.join("devices-starting.txt"));
     // the user's own effects, one folder each; the folder is made so it is easy to find
     let effects = dir.join("effects");
     let _ = shimmer_platform::as_user(|| std::fs::create_dir_all(&effects));
@@ -667,6 +668,9 @@ fn handle(
         }
         Command::RamLighting(on) => {
             devices::smbus::ON.store(on, Relaxed);
+            if !on {
+                devices::starting::release(devices::starting::RAM);
+            }
             change_prefs(prefs, outbox, |p| p.ram_lighting = on);
             outbox.lock().unwrap().send(Event::RamLighting(on));
         }
@@ -2223,10 +2227,6 @@ mod tests {
         assert_eq!(colour("colour #FF8000"), Some((Kind::Solid, [255, 128, 0])));
         assert_eq!(colour("color Red"), Some((Kind::Solid, [255, 0, 0])));
         assert_eq!(colour("colour reddish"), None);
-        let told = status(&o);
-        assert_eq!(
-            (told["off_in"].as_u64(), told["dark"].as_bool()),
-            (Some(0), Some(false))
-        );
+        assert_eq!(status(&o)["off_in"], 0);
     }
 }

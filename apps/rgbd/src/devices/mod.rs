@@ -8,6 +8,7 @@ pub mod lighting;
 pub mod network;
 pub mod openrgb;
 pub mod smbus;
+pub mod starting;
 pub mod usb;
 
 use shimmer_api::{Command, Shown};
