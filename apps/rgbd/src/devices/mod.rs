@@ -262,6 +262,16 @@ mod tests {
     use std::sync::mpsc;
 
     #[test]
+    fn a_dim_colour_keeps_its_weaker_channels() {
+        let mut orange = [255, 120, 40];
+        calibrate(&mut orange, [0, 1, 2], 10, [100; 3], 200); // 2%
+        assert_eq!(orange, [5, 2, 1]);
+        let mut full = [255; 3];
+        calibrate(&mut full, [0, 1, 2], 10, [100; 3], 10_000);
+        assert_eq!(full, [255; 3]);
+    }
+
+    #[test]
     fn identify_lights_the_first_led_white_and_the_last_red() {
         let mut leds = [[9; 3]; 4];
         super::identify(&mut leds);
@@ -529,6 +539,7 @@ fn calibrate(px: &mut [u8; 3], channels: [u8; 3], gamma: u8, gains: [u8; 3], dim
         if gamma != 10 {
             *c = ((f32::from(*c) / 255.0).powf(f32::from(gamma) / 10.0) * 255.0).round() as u8;
         }
-        *c = (u32::from(*c) * dim * u32::from(g.min(100)) / 1_000_000) as u8;
+        // to the nearest: a dim colour cut down would lose its weaker channels and shift in hue
+        *c = ((u32::from(*c) * dim * u32::from(g.min(100)) + 500_000) / 1_000_000) as u8;
     }
 }
