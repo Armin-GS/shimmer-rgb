@@ -231,6 +231,7 @@ fn run() -> std::io::Result<()> {
     devices::smbus::ENE_ON.store(prefs.ene_memory, Relaxed);
     let _ = NOTIFIER.set(Box::new(tray.notifier()));
     outbox.lock().unwrap().send(Event::Notify(!prefs.quiet));
+    shimmer_safety::reduce_flashing(prefs.reduce_flashing);
     let _ = HOTKEYS.set(Box::new(tray.hotkeys()));
     set_hotkeys(&prefs.hotkeys);
     shimmer_inputs::audio::choose(&prefs.audio_output);
@@ -697,6 +698,11 @@ fn handle(
             change_prefs(prefs, outbox, |p| p.off_with_display = on);
             outbox.lock().unwrap().send(Event::OffWithDisplay(on));
             follow_power(queues, None);
+        }
+        Command::ReduceFlashing(on) => {
+            shimmer_safety::reduce_flashing(on);
+            change_prefs(prefs, outbox, |p| p.reduce_flashing = on);
+            outbox.lock().unwrap().send(Event::ReduceFlashing(on));
         }
         Command::Notify(on) => {
             change_prefs(prefs, outbox, |p| p.quiet = !on);
@@ -1609,6 +1615,7 @@ impl<W: Write> Outbox<W> {
         if let Some(v) = self.brightness {
             self.send(Event::Brightness(v));
         }
+        self.send(Event::ReduceFlashing(shimmer_safety::flashing_reduced()));
         if NOTIFIER.get().is_some() {
             self.send(Event::Notify(NOTIFY.load(Relaxed)));
         }
@@ -2065,6 +2072,7 @@ mod tests {
                     build: shimmer_api::build_id()
                 },
                 Event::Status("Ready".into()),
+                Event::ReduceFlashing(false),
                 Event::Identifying {
                     target: [2, 0, 9],
                     on: true

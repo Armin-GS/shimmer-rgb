@@ -41,7 +41,7 @@ pub const CONTROL_PIPE: &str = if cfg!(feature = "sim") {
     "shimmer-rgb-control"
 };
 /// Raised whenever a message changes shape.
-pub const API_VERSION: u32 = 60;
+pub const API_VERSION: u32 = 61;
 
 /// The Task Scheduler task that starts `rgbd` at logon with administrator rights; the UI starts
 /// it through the task too when it exists.
@@ -124,6 +124,8 @@ pub enum Command {
     /// Turn every device dark while the display is off (or dimmed) and back on with it; the
     /// daemon keeps the choice.
     OffWithDisplay(bool),
+    /// Hold every device to one flash a second instead of three; the daemon keeps the choice.
+    ReduceFlashing(bool),
     /// Tell problems in a Windows notification while no window is open; the daemon keeps the choice.
     Notify(bool),
     /// Light RAM over the SMBus (only when the daemon runs with administrator rights); the daemon
@@ -307,6 +309,8 @@ pub enum Event {
     },
     /// Whether the lights go off with the display, on connect and after each change.
     OffWithDisplay(bool),
+    /// Whether flashing is reduced, on connect and after each change.
+    ReduceFlashing(bool),
     /// Whether problems are told while the window is closed, on connect and after each change.
     Notify(bool),
     /// Whether RAM lighting is on, on connect and after each change.

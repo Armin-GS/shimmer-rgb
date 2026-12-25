@@ -153,6 +153,8 @@ export component SettingsPage inherits Rectangle {
     callback set-ene-memory(bool);
     in property <bool> off-with-display;
     callback set-off-with-display(bool);
+    in property <bool> reduce-flashing;
+    callback set-reduce-flashing(bool);
     in property <bool> notify: true;
     callback set-notify(bool);
     // 0 keeps the lighting running, 1 quits
@@ -171,6 +173,7 @@ export component SettingsPage inherits Rectangle {
     in property <string> backup-note;
     changed start-at-login => { login.checked = self.start-at-login; }
     changed off-with-display => { display.checked = self.off-with-display; }
+    changed reduce-flashing => { flashing.checked = self.reduce-flashing; }
     changed notify => { notices.checked = self.notify; }
     in-out property <int> section: 0;
     // the RAM lighting sheet: what it needs and how memory stays safe, before turning it on
@@ -297,6 +300,16 @@ export component SettingsPage inherits Rectangle {
                     }
                     Line { }
                     SettingRow {
+                        name: "Reduce flashing";
+                        detail: "Softens every effect to at most one flash a second. Without it the limit is three.";
+                        flashing := CheckBox {
+                            text: "On";
+                            on: root.reduce-flashing;
+                            toggled => { root.set-reduce-flashing(self.checked); self.checked = root.reduce-flashing; }
+                        }
+                    }
+                    Line { }
+                    SettingRow {
                         name: "Notifications";
                         detail: "While this window is closed, Windows tells you when a device stops answering or something else goes wrong, each once.";
                         notices := CheckBox {
@@ -397,7 +410,7 @@ export component SettingsPage inherits Rectangle {
                             spacing: 6px;
                             ItemTitle { text: "Built-in limits"; }
                             for l in [
-                                { n: "Reduce flashing", d: "no LED flashes more than 3 times a second, whatever an effect draws." },
+                                { n: "Flashing", d: "no LED flashes more than 3 times a second, whatever an effect draws." },
                                 { n: "ARGB header current", d: "a header whose LEDs would draw more than 2.4 A is dimmed evenly." },
                                 { n: "Device memory", d: "temporary commands only; a device that can store its lighting has its own switch on the Devices page." },
                                 { n: "Quitting and sleep", d: "the lights go off while Shimmer RGB is not running." },

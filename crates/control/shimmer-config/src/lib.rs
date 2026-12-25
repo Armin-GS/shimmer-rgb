@@ -1509,6 +1509,9 @@ pub struct Preferences {
     /// Every device dark while the display is off.
     #[serde(default)]
     pub off_with_display: bool,
+    /// At most one flash a second instead of three.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub reduce_flashing: bool,
     /// No Windows notifications while the window is closed.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub quiet: bool,
@@ -1609,6 +1612,7 @@ impl Default for Preferences {
         Self {
             brightness: full(),
             off_with_display: false,
+            reduce_flashing: false,
             quiet: false,
             ram_lighting: false,
             ene_memory: false,

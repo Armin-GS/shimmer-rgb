@@ -1,19 +1,41 @@
 //! Output-stage limits (docs/safety.md, rules 9 and 10). Every streamed frame passes here before
 //! a device gets it; effects cannot skip it.
 
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+
 pub type Rgb = [u8; 3];
 
 /// At most this many full on-off flashes per second (WCAG 2.2, SC 2.3.1).
 pub const FLASHES_PER_SECOND: f32 = 3.0;
+/// The same with "Reduce flashing" turned on.
+pub const FLASHES_REDUCED: f32 = 1.0;
+
+static REDUCED: AtomicBool = AtomicBool::new(false);
+
+/// Holds every device to `FLASHES_REDUCED` (or back to `FLASHES_PER_SECOND`).
+pub fn reduce_flashing(on: bool) {
+    REDUCED.store(on, Relaxed);
+}
+
+pub fn flashing_reduced() -> bool {
+    REDUCED.load(Relaxed)
+}
 
 /// Photosensitivity limit: no channel of any LED changes faster than a full swing in
-/// 1 / (2 x 3) s, so nothing can flash more than three times a second whatever an effect draws.
+/// 1 / (2 x 3) s, so nothing can flash more than three times a second whatever an effect draws
+/// (once a second with `reduce_flashing`).
 /// `shown` is what the device shows now; `next` is changed in place; `dt` is seconds since `shown`.
 pub fn limit_flashes(next: &mut [Rgb], shown: &[Rgb], dt: f32) {
-    // shortcut: one rule for all colours; WCAG's stricter saturated-red limit comes with the "reduce flashing" setting
-    let step = (255.0 * 2.0 * FLASHES_PER_SECOND * dt)
-        .ceil()
-        .clamp(1.0, 255.0) as i16;
+    let most = match flashing_reduced() {
+        true => FLASHES_REDUCED,
+        false => FLASHES_PER_SECOND,
+    };
+    step_towards(next, shown, 255.0 * 2.0 * most * dt);
+}
+
+/// Holds each channel of `next` within `step` of `shown`.
+fn step_towards(next: &mut [Rgb], shown: &[Rgb], step: f32) {
+    let step = step.ceil().clamp(1.0, 255.0) as i16;
     for (n, s) in next.iter_mut().zip(shown) {
         for (c, &was) in n.iter_mut().zip(s) {
             *c = (*c as i16).clamp(was as i16 - step, was as i16 + step) as u8;
@@ -78,5 +100,11 @@ mod tests {
         let mut next = [[10, 20, 30]];
         super::limit_flashes(&mut next, &[[0, 0, 0]], dt);
         assert_eq!(next, [[10, 20, 30]]);
+        // with flashing reduced a full swing takes half a second
+        super::reduce_flashing(true);
+        let mut next = [[255; 3]];
+        super::limit_flashes(&mut next, &[[0; 3]], 0.25);
+        super::reduce_flashing(false);
+        assert_eq!(next, [[128; 3]]);
     }
 }

@@ -39,6 +39,9 @@ const FROM: &str = if cfg!(feature = "sim") {
     "0.0.0.0"
 };
 
+/// How long another effect takes to blend in.
+const BLEND: Duration = Duration::from_millis(400);
+
 /// One network device and its buffers, sized when its layout arrives.
 struct Light {
     number: u8,
@@ -67,6 +70,10 @@ struct Light {
     /// The last effect frame drawn and when, for the flash limit.
     drawn: Vec<[u8; 3]>,
     drawn_at: Instant,
+    /// The last frame of the lighting followed before and when it was changed for the present one,
+    /// while that blends in.
+    before: Vec<[u8; 3]>,
+    changed: Option<Instant>,
     scratch: Vec<[u8; 3]>,
     out: Vec<[u8; 3]>,
     /// The frame before, to tell whether anything moves.
@@ -109,6 +116,8 @@ impl Light {
             header: is_header(address),
             drawn: Vec::new(),
             drawn_at: Instant::now(),
+            before: Vec::new(),
+            changed: None,
             scratch: Vec::new(),
             last: Vec::new(),
             out: Vec::new(),
@@ -152,9 +161,24 @@ impl Light {
         self.gamma.resize(n, 10);
         self.copies.resize(n, 1);
         self.drawn.resize(n, [0; 3]);
+        self.before.resize(n, [0; 3]);
         self.scratch.resize(n, [0; 3]);
         self.out.resize(n, [0; 3]);
         (self.blink, self.test) = (None, None);
+    }
+
+    /// Follows `next` from now on; other effects than those followed before blend in from the
+    /// frame shown last, changed settings of the same ones show at once.
+    fn follow(&mut self, next: Option<(Vec<Layer>, u8)>, now: Instant) {
+        let effects = |l: &Layer| (l.effect.kind, l.space, l.visible);
+        if let (Some((old, _)), Some((new, _))) = (&self.follows, &next)
+            && !self.fixed
+            && !old.iter().map(effects).eq(new.iter().map(effects))
+        {
+            self.before.copy_from_slice(&self.drawn);
+            self.changed = Some(now);
+        }
+        self.follows = next;
     }
 
     /// Fills `out` with what the device shows now, calibrated: the layers drawn under its LEDs
@@ -175,6 +199,20 @@ impl Light {
                     &mut self.out,
                     None,
                 );
+                if let Some(at) = self.changed {
+                    let p = now.saturating_duration_since(at).as_secs_f32() / BLEND.as_secs_f32();
+                    if p >= 1.0 {
+                        self.changed = None;
+                    } else {
+                        let part = (p * 256.0) as i32;
+                        for (o, b) in
+                            (self.out.iter_mut().flatten()).zip(self.before.iter().flatten())
+                        {
+                            *o = (i32::from(*b) + (i32::from(*o) - i32::from(*b)) * part / 256)
+                                as u8;
+                        }
+                    }
+                }
                 let dt = now.saturating_duration_since(self.drawn_at).as_secs_f32();
                 shimmer_safety::limit_flashes(&mut self.out, &self.drawn, dt);
                 self.drawn.copy_from_slice(&self.out);
@@ -747,11 +785,11 @@ pub fn run(
             }
         }
         for l in &mut lights {
-            l.follows = follows(&follow, l.number);
+            l.follow(follows(&follow, l.number), Instant::now());
             l.use_layout(follow.layout());
         }
         // a command shows its result at once and starts the frame schedule from now
-        (due, frame) = (Instant::now(), Instant::now());
+        (due, frame, still_since) = (Instant::now(), Instant::now(), None);
     }
     if save_due.is_some() {
         save(&colours_file, &mut saved, &lights, &on_event);
@@ -846,6 +884,32 @@ mod tests {
             "Identify ended"
         );
         assert_eq!(l.out[0], [0, 0, 255], "back to its colour");
+    }
+
+    #[test]
+    fn another_effect_blends_in_and_a_changed_setting_shows_at_once() {
+        let mut l = Light::new(4, "");
+        l.set_points(&[[10.0, 10.0]], &[], &[]);
+        let layers = |kind: Kind, colour| {
+            let e = Effect {
+                colour,
+                ..kind.defaults()
+            };
+            Some((vec![Layer::whole(e)], 100))
+        };
+        let (mut canvas, start) = (Canvas::default(), Instant::now());
+        let at = |ms| start + Duration::from_millis(ms);
+        l.follow(layers(Kind::Solid, [200, 0, 0]), start);
+        l.draw(0.0, 100, &mut canvas, at(1000));
+        assert_eq!(l.out[0], [200, 0, 0]);
+        l.follow(layers(Kind::Solid, [180, 0, 0]), at(1000));
+        l.draw(0.0, 100, &mut canvas, at(1100));
+        assert_eq!(l.out[0], [180, 0, 0], "the same effect");
+        l.follow(Some((Vec::new(), 100)), at(2000));
+        l.draw(0.0, 100, &mut canvas, at(2200));
+        assert_eq!(l.out[0], [90, 0, 0], "half way");
+        l.draw(0.0, 100, &mut canvas, at(2400));
+        assert_eq!(l.out[0], [0, 0, 0]);
     }
 
     #[test]
