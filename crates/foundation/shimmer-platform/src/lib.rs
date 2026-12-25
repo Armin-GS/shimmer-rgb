@@ -623,6 +623,78 @@ pub fn local_time() -> (u8, u16, u8) {
     ) // Windows counts from Sunday
 }
 
+/// The day of the year (1 to 366) and the minutes local time is ahead of UTC, summer time in it.
+pub fn local_date() -> (u16, i16) {
+    #[cfg(feature = "sim")]
+    {
+        let d = &sim::world()["date"];
+        return (
+            d[0].as_u64().unwrap_or(172) as u16,
+            d[1].as_i64().unwrap_or(-240) as i16,
+        );
+    }
+    use windows_sys::Win32::Foundation::SYSTEMTIME;
+    use windows_sys::Win32::System::{
+        SystemInformation::GetLocalTime,
+        Time::{GetTimeZoneInformation, TIME_ZONE_INFORMATION},
+    };
+    // SAFETY: both fill the plain structs they are given
+    let (t, z, bias) = unsafe {
+        let (mut t, mut z): (SYSTEMTIME, TIME_ZONE_INFORMATION) = std::mem::zeroed();
+        GetLocalTime(&mut t);
+        let bias = match GetTimeZoneInformation(&mut z) {
+            2 => z.DaylightBias, // summer time now
+            _ => z.StandardBias,
+        };
+        (t, z, bias)
+    };
+    let leap = t.wYear % 4 == 0 && (t.wYear % 100 != 0 || t.wYear % 400 == 0);
+    let days = [
+        31,
+        28 + u16::from(leap),
+        31,
+        30,
+        31,
+        30,
+        31,
+        31,
+        30,
+        31,
+        30,
+        31,
+    ];
+    let before: u16 = days[..usize::from(t.wMonth.clamp(1, 12)) - 1].iter().sum();
+    (before + t.wDay, -(z.Bias + bias) as i16)
+}
+
+/// About where the PC is, without asking anyone: the latitude of the region set in Windows and the
+/// longitude its time zone stands for (latitude, longitude in degrees).
+pub fn rough_place() -> [f32; 2] {
+    #[cfg(feature = "sim")]
+    return [45.0, -75.0];
+    use windows_sys::Win32::Globalization::{GEO_LATITUDE, GetGeoInfoW, GetUserGeoID};
+    use windows_sys::Win32::System::Time::{GetTimeZoneInformation, TIME_ZONE_INFORMATION};
+    const NATION: u32 = 16; // GEOCLASS_NATION
+    // SAFETY: the text buffer has the length passed; the struct is plain and filled by the call
+    unsafe {
+        let mut text = [0u16; 32];
+        let n = GetGeoInfoW(
+            GetUserGeoID(NATION as _),
+            GEO_LATITUDE as _,
+            text.as_mut_ptr(),
+            text.len() as i32,
+            0,
+        );
+        let text = String::from_utf16_lossy(&text[..(n.max(1) as usize - 1).min(32)]);
+        let mut z: TIME_ZONE_INFORMATION = std::mem::zeroed();
+        GetTimeZoneInformation(&mut z);
+        [
+            text.parse().unwrap_or(45.0),
+            (z.Bias as f32 / -4.0).clamp(-180.0, 180.0),
+        ]
+    }
+}
+
 /// The server end of a one-way local named pipe `\\.\pipe\<name>`; `inbound` when the server reads.
 /// One client at a time; fails when another process already serves the name.
 pub fn pipe_server(name: &str, inbound: bool) -> io::Result<File> {
@@ -767,6 +839,14 @@ impl Drop for NamedMutex {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_date_and_a_rough_place_are_read() {
+        let (day, ahead) = super::local_date();
+        assert!((1..=366).contains(&day) && (-720..=840).contains(&ahead));
+        let [lat, lon] = super::rough_place();
+        assert!((-90.0..=90.0).contains(&lat) && (-180.0..=180.0).contains(&lon));
+    }
+
     #[test]
     fn settings_under_the_former_name_move_once() {
         let base = std::env::temp_dir().join(format!("shimmer-names-{}", std::process::id()));

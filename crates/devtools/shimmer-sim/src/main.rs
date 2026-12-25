@@ -14,7 +14,7 @@ use std::path::PathBuf;
 type Check = (&'static str, fn(&mut World) -> Outcome);
 
 /// The checks by name, in the order they run.
-const CHECKS: [Check; 10] = [
+const CHECKS: [Check; 11] = [
     ("devices", device_list),
     ("smoke", smoke),
     ("parts", parts),
@@ -23,6 +23,7 @@ const CHECKS: [Check; 10] = [
     ("damaged", damaged),
     ("mishaps", mishaps),
     ("rules", rules),
+    ("sun", sun),
     ("flight", games::flight),
     ("games", games::games),
 ];
@@ -783,6 +784,85 @@ fn rules(w: &mut World) -> Outcome {
         until(&format!("back after {when:?}"), 5.0, || all(&wled, own))?;
     }
     drop(link);
+    daemon.quit(w)?;
+    no_crash(w)
+}
+
+/// A period from half an hour before sunset: dark before it, lit after it, moved with the season,
+/// and shown in the window.
+fn sun(w: &mut World) -> Outcome {
+    use shimmer_api::{Lighting, Period, Schedule, Sun};
+    // Ottawa: sunset at 20:55 on day 172 (summer time), 16:22 on day 355
+    w.set("date", json!([172, -240]))?;
+    w.set("clock", json!(20 * 3600))?;
+    let wled = lights::Wled::start(30)?;
+    let daemon = Rgbd::start(w)?;
+    let link = Link::open();
+    link.send(Command::Network(vec![(4, wled.address.clone())]));
+    link.send(across(4, 30));
+    link.send(Command::Effect(Some(Kind::Solid.defaults())));
+    let red = shimmer_api::Effect {
+        colour: [200, 0, 0],
+        ..Kind::Solid.defaults()
+    };
+    link.send(Command::SetSchedule(Schedule {
+        on: true,
+        place: Some([45.42, -75.69]),
+        period: vec![Period {
+            name: "Evening".into(),
+            days: [true; 7],
+            start: 0,
+            end: 1430,
+            brightness: 100,
+            fade: 0,
+            fade_minutes: 0,
+            lighting: Lighting::Effect(red),
+            start_sun: Some(Sun {
+                set: true,
+                minutes: -30,
+            }),
+            end_sun: None,
+        }],
+        ..Default::default()
+    }));
+    let start = |link: &Link, near: u16| {
+        link.wait("the start by the sun", |e| match e {
+            Event::Schedule(s) => (s.period.first())
+                .filter(|p| p.start.abs_diff(near) < 6)
+                .map(|p| p.start),
+            _ => None,
+        })
+    };
+    let summer = start(&link, 20 * 60 + 25)?;
+    until("the own lighting before it", 5.0, || {
+        all(&wled, Kind::Solid.defaults().colour)
+    })?;
+    // the clock is looked at every 20 s, and at once after a wake
+    w.set("clock", json!((u32::from(summer) + 1) * 60))?;
+    w.event("wake")?;
+    until("the period after it", 5.0, || all(&wled, [200, 0, 0]))?;
+    w.set("date", json!([355, -300]))?;
+    w.event("wake")?;
+    start(&link, 15 * 60 + 52)?;
+    drop(link);
+    let mut window = Window::open(w)?;
+    window.click("Schedule")?;
+    std::thread::sleep(std::time::Duration::from_millis(700));
+    // Monday evening on the week
+    for order in ["press 850 103", "release 850 103"] {
+        window.order(order)?;
+    }
+    std::thread::sleep(std::time::Duration::from_millis(500));
+    window.shot(&w.dir.join("sun.png"))?;
+    window.order("size 1230 640")?;
+    std::thread::sleep(std::time::Duration::from_millis(500));
+    window.shot(&w.dir.join("sun-small.png"))?;
+    let all = window.tree()?;
+    must(
+        all.iter().any(|e| e["value"] == "Sunset"),
+        "the page does not show the sun",
+    )?;
+    drop(window);
     daemon.quit(w)?;
     no_crash(w)
 }

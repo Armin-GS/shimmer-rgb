@@ -718,6 +718,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             let Some(ui) = weak.upgrade() else { return };
             SCHEDULE.with_borrow_mut(|(s, active, held_at)| {
                 change(s);
+                s.follow_sun();
                 SCENES.with_borrow(|sc| {
                     show_schedule(
                         &ui,
@@ -749,6 +750,8 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 brightness: 80,
                 fade: 0,
                 fade_minutes: 0,
+                start_sun: None,
+                end_sun: None,
                 lighting: Lighting::Own,
             });
         })
@@ -779,10 +782,47 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     });
     let (e, weak) = (edit_schedule.clone(), ui.as_weak());
     schedule.on_set_times(move |i, from, to| match (parse_hhmm(&from), parse_hhmm(&to)) {
-        (Some(start), Some(end)) if start % 1440 != end => e(&|s| at(s, i).into_iter().for_each(|p| (p.start, p.end) = (start % 1440, end))),
+        (Some(start), Some(end)) if start % 1440 != end => e(&|s| at(s, i).into_iter().for_each(|p| {
+            // a time that follows the sun keeps doing so
+            if p.start_sun.is_none() {
+                p.start = start % 1440;
+            }
+            if p.end_sun.is_none() {
+                p.end = end;
+            }
+        })),
         _ => {
             if let Some(ui) = weak.upgrade() {
                 show_problem(&ui, "Times are HH:MM (24-hour), and a period cannot start and end at the same time.".into());
+            }
+        }
+    });
+    let e = edit_schedule.clone();
+    schedule.on_set_sun(move |i, end, kind, minutes| {
+        let minutes = minutes.trim().trim_start_matches('+').parse::<i16>();
+        let sun = (kind > 0).then_some(shimmer_api::Sun {
+            set: kind == 2,
+            minutes: minutes.unwrap_or(0).clamp(-720, 720),
+        });
+        e(&|s| {
+            at(s, i).into_iter().for_each(|p| {
+                if end {
+                    p.end_sun = sun;
+                } else {
+                    p.start_sun = sun;
+                }
+            })
+        });
+    });
+    let (e, weak) = (edit_schedule.clone(), ui.as_weak());
+    schedule.on_set_place(move |text| match views::parse_place(&text) {
+        Some(place) => e(&|s| s.place = Some(place)),
+        None => {
+            if let Some(ui) = weak.upgrade() {
+                show_problem(
+                    &ui,
+                    "A place is its latitude and longitude, such as 45.42, -75.69.".into(),
+                );
             }
         }
     });
@@ -795,9 +835,19 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         );
         if start != end {
             e(&|s| {
-                at(s, i)
-                    .into_iter()
-                    .for_each(|p| (p.start, p.end) = (start, end))
+                at(s, i).into_iter().for_each(|p| {
+                    // dragged off the sun: as many minutes from it
+                    let off = |sun: &mut Option<shimmer_api::Sun>, old: u16, new: u16| {
+                        if let Some(s) = sun {
+                            let by =
+                                (i32::from(new) - i32::from(old) + 2160).rem_euclid(1440) - 720;
+                            s.minutes = (i32::from(s.minutes) + by).clamp(-720, 720) as i16;
+                        }
+                    };
+                    off(&mut p.start_sun, p.start, start);
+                    off(&mut p.end_sun, p.end, end);
+                    (p.start, p.end) = (start, end);
+                })
             });
         }
     });

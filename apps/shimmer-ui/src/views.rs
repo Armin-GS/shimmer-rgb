@@ -1620,6 +1620,22 @@ pub fn hhmm(minute: u16) -> String {
     format!("{:02}:{:02}", minute / 60, minute % 60)
 }
 
+/// Where a time stands in the page's list: the clock, sunrise, sunset.
+fn sun_kind(s: Option<shimmer_api::Sun>) -> i32 {
+    s.map_or(0, |s| 1 + i32::from(s.set))
+}
+
+fn sun_minutes(s: Option<shimmer_api::Sun>) -> String {
+    s.map_or(0, |s| s.minutes).to_string()
+}
+
+/// The place typed as "45.42, -75.69" (latitude, longitude in degrees).
+pub fn parse_place(text: &str) -> Option<[f32; 2]> {
+    let (lat, lon) = text.trim().split_once([',', ' '])?;
+    let (lat, lon): (f32, f32) = (lat.trim().parse().ok()?, lon.trim().parse().ok()?);
+    ((-90.0..=90.0).contains(&lat) && (-180.0..=180.0).contains(&lon)).then_some([lat, lon])
+}
+
 /// The line under "Lighting now" for the next period of a schedule that is followed: its name
 /// and when it starts, from `day` (0 Monday) and `minute` now; empty when there is none.
 pub fn next_period(s: &Schedule, day: u8, minute: u16) -> String {
@@ -1722,6 +1738,10 @@ pub fn show_schedule(
                 end: p.end.into(),
                 from: hhmm(p.start).into(),
                 to: hhmm(p.end).into(),
+                start_sun: sun_kind(p.start_sun),
+                start_minutes: sun_minutes(p.start_sun).into(),
+                end_sun: sun_kind(p.end_sun),
+                end_minutes: sun_minutes(p.end_sun).into(),
                 lighting,
                 brightness: p.brightness.into(),
                 fade: fade_text(p.fade_seconds()).into(),
@@ -1746,6 +1766,9 @@ pub fn show_schedule(
             .collect::<Vec<_>>(),
     )));
     show_rules(ui, s, rule, scenes, None);
+    let [lat, lon] = s.place.unwrap_or_else(shimmer_platform::rough_place);
+    g.set_place(format!("{lat:.2}, {lon:.2}").into());
+    g.set_place_guessed(s.place.is_none());
     g.set_on(s.on);
     g.set_hold_until_back(s.hold_until_back);
     g.set_active(active.map_or(-1, |i| i as i32));
@@ -1925,6 +1948,8 @@ mod tests {
             brightness: 60,
             fade: 0,
             fade_minutes: 0,
+            start_sun: None,
+            end_sun: None,
             lighting: Lighting::Own,
         };
         let rule = Rule {
@@ -1938,6 +1963,7 @@ mod tests {
             on: true,
             hold_until_back: false,
             rules_paused: false,
+            place: None,
             period: vec![period],
             rule: vec![rule],
         };

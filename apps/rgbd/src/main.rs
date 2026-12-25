@@ -944,6 +944,9 @@ fn run_schedule(
     let (mut run, mut state) = (ScheduleRun::default(), None);
     loop {
         let ((day, minute, second), now) = (shimmer_platform::local_time(), Instant::now());
+        if s.follow_sun() {
+            send(Event::Schedule(s.clone()));
+        }
         let activity = if s.rules_on() {
             shimmer_platform::activity(
                 s.rule
@@ -999,7 +1002,8 @@ fn run_schedule(
         let mut next = rx.recv_timeout(run.wait(&s, now));
         while let Ok(msg) = next {
             match msg {
-                ScheduleMsg::Set(new) => {
+                ScheduleMsg::Set(mut new) => {
+                    new.follow_sun();
                     let (day, minute, _) = shimmer_platform::local_time();
                     run.edited(&s, &new, day, minute);
                     s = new;
@@ -1541,12 +1545,15 @@ mod tests {
             brightness: 50,
             fade: 0,
             fade_minutes: 0,
+            start_sun: None,
+            end_sun: None,
             lighting,
         };
         let mut s = Schedule {
             on: true,
             hold_until_back: false,
             rules_paused: false,
+            place: None,
             rule: Vec::new(),
             period: vec![p(600, 700, Lighting::Off), p(700, 800, Lighting::Own)],
         };
@@ -1604,12 +1611,15 @@ mod tests {
             brightness: 80,
             fade: 120,
             fade_minutes: 0,
+            start_sun: None,
+            end_sun: None,
             lighting: Lighting::Own,
         };
         let s = Schedule {
             on: true,
             hold_until_back: false,
             rules_paused: false,
+            place: None,
             rule: Vec::new(),
             period: vec![evening],
         };
@@ -1675,6 +1685,8 @@ mod tests {
             brightness: 50,
             fade: 0,
             fade_minutes: 0,
+            start_sun: None,
+            end_sun: None,
             lighting: Lighting::Own,
         };
         let rule = |when, lighting, fade| Rule {
@@ -1688,6 +1700,7 @@ mod tests {
             on: true,
             hold_until_back: false,
             rules_paused: false,
+            place: None,
             rule: vec![
                 rule(When::App("Game.exe".into()), Lighting::Off, 0),
                 rule(When::Idle(10), Lighting::Own, 10),
@@ -1780,6 +1793,8 @@ mod tests {
             brightness: 50,
             fade: 0,
             fade_minutes: 0,
+            start_sun: None,
+            end_sun: None,
             lighting: calm.clone(),
         };
         let idle = Rule {
@@ -1793,6 +1808,7 @@ mod tests {
             on: true,
             hold_until_back: false,
             rules_paused: false,
+            place: None,
             period: vec![day],
             rule: vec![idle],
         };

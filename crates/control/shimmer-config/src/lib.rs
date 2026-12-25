@@ -1636,12 +1636,80 @@ pub struct Schedule {
     /// The Automatic page's switch: while set no rule holds, and each keeps its own switch.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub rules_paused: bool,
+    /// Where the sun is looked at from (latitude, longitude in degrees), as the user typed it;
+    /// none: `shimmer_platform::rough_place`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub place: Option<[f32; 2]>,
+}
+
+/// A time that follows the sun.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Sun {
+    /// Sunset; else sunrise.
+    pub set: bool,
+    /// Minutes after it (before, when negative).
+    pub minutes: i16,
+}
+
+/// Sunrise and sunset on `day` of the year (1 on) at `place` (latitude, longitude in degrees), in
+/// minutes after local midnight with local time `ahead` minutes of UTC; none where the sun stays up
+/// or down all day. Within a few minutes, by the usual approximation of the sun's path.
+pub fn sun_times(day: u16, ahead: i16, place: [f32; 2]) -> Option<[f64; 2]> {
+    let year = std::f64::consts::TAU / 365.0 * (f64::from(day) - 0.5);
+    let (s, c) = (|n: f64| (n * year).sin(), |n: f64| (n * year).cos());
+    // minutes the sun runs ahead of the clock, and its height over the equator
+    let ahead_of_clock = 229.18
+        * (0.000075 + 0.001868 * c(1.0)
+            - 0.032077 * s(1.0)
+            - 0.014615 * c(2.0)
+            - 0.040849 * s(2.0));
+    let tilt = 0.006918 - 0.399912 * c(1.0) + 0.070257 * s(1.0) - 0.006758 * c(2.0)
+        + 0.000907 * s(2.0)
+        - 0.002697 * c(3.0)
+        + 0.00148 * s(3.0);
+    let [lat, lon] = place.map(f64::from);
+    let lat = lat.to_radians();
+    // the edge of the sun on the horizon, bent by the air
+    let half = (90.833f64.to_radians().cos() / (lat.cos() * tilt.cos()) - lat.tan() * tilt.tan())
+        .acos()
+        .to_degrees();
+    let noon = 720.0 - 4.0 * lon - ahead_of_clock + f64::from(ahead);
+    half.is_finite()
+        .then(|| [noon - 4.0 * half, noon + 4.0 * half])
 }
 
 impl Schedule {
     /// Whether any rule can hold: the rules are not paused and one is on.
     pub fn rules_on(&self) -> bool {
         !self.rules_paused && self.rule.iter().any(|r| r.on)
+    }
+
+    /// Moves every time that follows the sun to where the sun is today; whether one moved.
+    pub fn follow_sun(&mut self) -> bool {
+        if (self.period.iter()).all(|p| p.start_sun.is_none() && p.end_sun.is_none()) {
+            return false;
+        }
+        let (day, ahead) = shimmer_platform::local_date();
+        let place = self.place.unwrap_or_else(shimmer_platform::rough_place);
+        sun_times(day, ahead, place).is_some_and(|sun| self.to_sun(sun))
+    }
+
+    fn to_sun(&mut self, sun: [f64; 2]) -> bool {
+        let at = |s: Sun| {
+            let m = sun[usize::from(s.set)].round() as i32 + i32::from(s.minutes);
+            m.rem_euclid(1440) as u16
+        };
+        let mut moved = false;
+        for p in &mut self.period {
+            let start = p.start_sun.map_or(p.start, at);
+            let mut end = p.end_sun.map_or(p.end, |s| at(s).max(1));
+            if start == end {
+                end = start % 1440 + 1; // never the whole day
+            }
+            moved |= (start, end) != (p.start, p.end);
+            (p.start, p.end) = (start, end);
+        }
+        moved
     }
 }
 
@@ -1729,6 +1797,12 @@ pub struct Period {
     #[serde(default, rename = "fade", skip_serializing)]
     pub fade_minutes: u16,
     pub lighting: Lighting,
+    /// The start or the end follows the sun: `start` and `end` hold today's times
+    /// (`Schedule::follow_sun`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub start_sun: Option<Sun>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub end_sun: Option<Sun>,
 }
 
 impl Period {
@@ -2319,6 +2393,8 @@ mod tests {
             brightness: 80,
             fade: 0,
             fade_minutes: 0,
+            start_sun: None,
+            end_sun: None,
             lighting: Lighting::Off,
         };
         let weekdays = [true, true, true, true, true, false, false];
@@ -2326,6 +2402,7 @@ mod tests {
             on: true,
             hold_until_back: false,
             rules_paused: false,
+            place: None,
             rule: Vec::new(),
             period: vec![
                 p("Focus", 540, 1080, weekdays),
@@ -2388,6 +2465,53 @@ mod tests {
             "an older file's fade is in minutes"
         );
         fs::remove_file(&path).unwrap();
+    }
+
+    #[test]
+    fn a_period_follows_the_sun() {
+        let near = |got: Option<[f64; 2]>, rise: f64, set: f64| {
+            let [r, s] = got.unwrap();
+            assert!((r - rise).abs() < 6.0 && (s - set).abs() < 6.0, "{r} {s}");
+        };
+        // Greenwich at the June solstice (summer time) and in December; Sydney in December
+        near(sun_times(172, 60, [51.48, 0.0]), 283.0, 1282.0);
+        near(sun_times(355, 0, [51.48, 0.0]), 484.0, 954.0);
+        near(sun_times(355, 660, [-33.87, 151.21]), 341.0, 1205.0);
+        assert_eq!(sun_times(172, 120, [78.2, 15.6]), None, "midnight sun");
+        assert_eq!(sun_times(355, 60, [78.2, 15.6]), None, "polar night");
+        let mut s = Schedule {
+            period: vec![Period {
+                name: "Evening".into(),
+                days: [true; 7],
+                start: 1080,
+                end: 1380,
+                brightness: 80,
+                fade: 0,
+                fade_minutes: 0,
+                start_sun: Some(Sun {
+                    set: true,
+                    minutes: -30,
+                }),
+                end_sun: None,
+                lighting: Lighting::Own,
+            }],
+            ..Schedule::default()
+        };
+        assert!(s.to_sun([420.0, 1260.4]));
+        assert_eq!((s.period[0].start, s.period[0].end), (1230, 1380));
+        assert!(!s.to_sun([420.0, 1260.4]), "once a day");
+        s.period[0].end_sun = Some(Sun {
+            set: true,
+            minutes: -30,
+        });
+        s.to_sun([420.0, 1260.4]);
+        assert_eq!((s.period[0].start, s.period[0].end), (1230, 1231));
+        s.period[0].end_sun = Some(Sun {
+            set: false,
+            minutes: -430,
+        });
+        s.to_sun([420.0, 1260.4]);
+        assert_eq!(s.period[0].end, 1430, "past the midnight before");
     }
 
     #[test]

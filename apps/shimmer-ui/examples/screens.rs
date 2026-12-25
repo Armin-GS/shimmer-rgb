@@ -360,6 +360,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         brightness,
         fade: 120,
         fade_minutes: 0,
+        start_sun: None,
+        end_sun: None,
         lighting,
     };
     let (wk, all) = ([true, true, true, true, true, false, false], [true; 7]);
@@ -367,6 +369,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         on: true,
         hold_until_back: false,
         rules_paused: false,
+        place: None,
         rule: vec![
             shimmer_api::Rule {
                 on: true,

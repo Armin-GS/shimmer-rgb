@@ -2,7 +2,7 @@
 //! owns the devices, over two one-way local named pipes as JSON lines; `Daemon` is the UI's end.
 
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
-pub use shimmer_config::{Lighting, Period, Rule, Schedule, When};
+pub use shimmer_config::{Lighting, Period, Rule, Schedule, Sun, When};
 pub use shimmer_effects::{
     Effect, Inputs, Kind, Param, SCREEN, demo, effect_time, inputs, load_user_effects,
     sample_when_idle, set_effect_time, set_inputs, source, user_effect, user_effect_problems,
