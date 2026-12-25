@@ -17,8 +17,8 @@ use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
     GetDoubleClickTime, MOD_NOREPEAT, RegisterHotKey, UnregisterHotKey,
 };
 use windows_sys::Win32::UI::Shell::{
-    NIF_ICON, NIF_INFO, NIF_MESSAGE, NIF_TIP, NIIF_RESPECT_QUIET_TIME, NIIF_WARNING, NIM_ADD,
-    NIM_DELETE, NIM_MODIFY, NOTIFYICONDATAW, Shell_NotifyIconW,
+    NIF_ICON, NIF_INFO, NIF_MESSAGE, NIF_TIP, NIIF_INFO, NIIF_RESPECT_QUIET_TIME, NIIF_WARNING,
+    NIM_ADD, NIM_DELETE, NIM_MODIFY, NOTIFYICONDATAW, Shell_NotifyIconW,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
@@ -28,6 +28,8 @@ use windows_sys::Win32::UI::WindowsAndMessaging::*;
 pub enum TrayAction {
     /// "Open" in the menu, or a click on the icon.
     Open,
+    /// The last notification was clicked.
+    Notice,
     Quit,
     /// The PC is going to sleep or hibernate.
     Sleep,
@@ -59,8 +61,8 @@ const FIRST_ITEM: usize = 16; // the quick menu's ids start here
 /// Explorer broadcasts this when the taskbar is recreated; icons must then be added again.
 static TASKBAR_CREATED: AtomicU32 = AtomicU32::new(0);
 
-/// The notifications to show (title, text), kept until the taskbar has the icon they belong to.
-static NOTICES: std::sync::Mutex<Vec<(String, String)>> = std::sync::Mutex::new(Vec::new());
+/// The notifications to show (title, text, whether it tells a problem), kept until the taskbar has the icon they belong to.
+static NOTICES: std::sync::Mutex<Vec<(String, String, bool)>> = std::sync::Mutex::new(Vec::new());
 
 /// The hotkeys asked for last (modifier flags, virtual key), set on the tray thread.
 static WANTED: std::sync::Mutex<Vec<Option<(u32, u32)>>> = std::sync::Mutex::new(Vec::new());
@@ -221,7 +223,7 @@ impl Tray {
 
     /// Shows the notifications that wait; those the taskbar does not take stay.
     fn notify(&self) {
-        NOTICES.lock().unwrap().retain(|(title, text)| {
+        NOTICES.lock().unwrap().retain(|(title, text, problem)| {
             #[cfg(feature = "sim")]
             {
                 crate::sim::record("notices.log", &format!("{title}: {text}"));
@@ -231,7 +233,8 @@ impl Tray {
             {
                 let mut data = self.data;
                 data.uFlags = NIF_INFO;
-                data.dwInfoFlags = NIIF_WARNING | NIIF_RESPECT_QUIET_TIME;
+                let icon = if *problem { NIIF_WARNING } else { NIIF_INFO };
+                data.dwInfoFlags = icon | NIIF_RESPECT_QUIET_TIME;
                 for (d, s) in data
                     .szInfoTitle
                     .iter_mut()
@@ -271,12 +274,16 @@ impl Tray {
         }
     }
 
-    /// A function that shows, from any thread, a Windows notification (title, text) from the icon;
+    /// A function that shows, from any thread, a Windows notification (title, text, whether
+    /// it tells a problem) from the icon;
     /// a click on it opens the window. Windows holds it back while the user is not to be disturbed.
-    pub fn notifier(&self) -> impl Fn(&str, &str) + Send + Sync + 'static {
+    pub fn notifier(&self) -> impl Fn(&str, &str, bool) + Send + Sync + 'static {
         let hwnd = self.hwnd as usize;
-        move |title, text| {
-            NOTICES.lock().unwrap().push((title.into(), text.into()));
+        move |title, text, problem| {
+            NOTICES
+                .lock()
+                .unwrap()
+                .push((title.into(), text.into(), problem));
             // SAFETY: posting to a window that is already gone fails harmlessly
             unsafe { PostMessageW(hwnd as HWND, NOTIFY, 0, 0) };
         }
@@ -349,6 +356,7 @@ impl Tray {
                 let n = n.parse().unwrap_or(0);
                 match word {
                     "open" => act(TrayAction::Open),
+                    "notice" => act(TrayAction::Notice),
                     // a mouse button let go over the icon, through the window procedure
                     "click" => unsafe {
                         PostMessageW(self.hwnd, CALLBACK, 0, WM_LBUTTONUP as LPARAM);
@@ -446,7 +454,8 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPA
         match msg {
             CALLBACK => match lparam as u32 {
                 // the second click of a double-click ends with another button-up
-                WM_LBUTTONUP | CLICKED => {
+                CLICKED => act(TrayAction::Notice),
+                WM_LBUTTONUP => {
                     let last = OPENED.replace(GetTickCount64());
                     if GetTickCount64() - last > u64::from(GetDoubleClickTime()) {
                         act(TrayAction::Open);

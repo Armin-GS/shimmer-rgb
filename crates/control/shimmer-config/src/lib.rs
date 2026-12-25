@@ -1512,6 +1512,9 @@ pub struct Preferences {
     /// At most one flash a second instead of three.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub reduce_flashing: bool,
+    /// The newest version a notification told of, so each is told once.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub update_told: String,
     /// No Windows notifications while the window is closed.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub quiet: bool,
@@ -1613,6 +1616,7 @@ impl Default for Preferences {
             brightness: full(),
             off_with_display: false,
             reduce_flashing: false,
+            update_told: String::new(),
             quiet: false,
             ram_lighting: false,
             ene_memory: false,
@@ -2147,7 +2151,7 @@ mod tests {
     #[test]
     fn network_devices_reuse_free_numbers() {
         let mut s = Setup::default();
-        assert_eq!(s.numbers(), vec![]);
+        assert!(s.numbers().is_empty());
         assert_eq!((s.add_network(), s.add_network()), (Some(4), Some(5)));
         s.header.retain(|h| h.number != 4);
         assert_eq!(s.add_network(), Some(4));

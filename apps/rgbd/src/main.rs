@@ -41,7 +41,7 @@ static DIAGNOSTICS: AtomicBool = AtomicBool::new(false);
 static DIRECT: AtomicBool = AtomicBool::new(true);
 
 /// Shows a Windows notification (title, text), and whether the user wants them.
-static NOTIFIER: std::sync::OnceLock<Box<dyn Fn(&str, &str) + Send + Sync>> =
+static NOTIFIER: std::sync::OnceLock<Box<dyn Fn(&str, &str, bool) + Send + Sync>> =
     std::sync::OnceLock::new();
 static NOTIFY: AtomicBool = AtomicBool::new(false);
 
@@ -285,6 +285,8 @@ fn run() -> std::io::Result<()> {
     thread::spawn(move || run_schedule(schedule_rx, &dir, &o, &q));
     let (o, p) = (outbox.clone(), prefs_path.clone());
     thread::spawn(move || keep_rocket_league(&o, &p));
+    let (o, p) = (outbox.clone(), prefs_path.clone());
+    thread::spawn(move || watch_releases(&o, &p));
     let (o, q) = (outbox.clone(), queues.clone());
     let p = prefs_path.clone();
     let quit = tray.quitter();
@@ -328,7 +330,11 @@ fn run() -> std::io::Result<()> {
                 outbox.lock().unwrap().send(Event::Problem(format!("{key} is already used by another app, so it does nothing in Shimmer RGB. Pick other keys in Settings, Shortcuts.")));
                 return true;
             }
-            TrayAction::Open => {
+            TrayAction::Open | TrayAction::Notice => {
+                if action == TrayAction::Notice {
+                    let mut o = outbox.lock().unwrap();
+                    o.update_clicked = o.update_noticed;
+                }
                 #[cfg(feature = "sim")]
                 shimmer_platform::sim::record("opened.log", "open");
                 if cfg!(feature = "sim") {
@@ -1229,6 +1235,43 @@ fn watch_apps(
     }
 }
 
+/// Looks for a newer version a few minutes after the start and once a day, while no window is open
+/// (an open one looks by itself) and unless the user turned the look or notifications off, and
+/// tells each version once.
+fn watch_releases(outbox: &Mutex<Outbox<&File>>, prefs: &Path) {
+    const SECOND: Duration = Duration::from_secs(1);
+    let (first, again) = match cfg!(feature = "sim") {
+        true => (SECOND, SECOND),
+        false => (180 * SECOND, 24 * 3600 * SECOND),
+    };
+    let window = prefs.with_file_name("window.toml");
+    thread::sleep(first);
+    loop {
+        let chosen = shimmer_config::load::<shimmer_config::WindowState>(&window);
+        if let Ok(chosen) = chosen
+            && !chosen.no_update_check
+            && NOTIFY.load(Relaxed)
+            && !outbox.lock().unwrap().connected
+        {
+            // a failed look says nothing; the window's own look shows why
+            let found = shimmer_platform::releases::check(env!("CARGO_PKG_VERSION"), chosen.betas);
+            let told = shimmer_config::load::<Preferences>(prefs).unwrap_or_default();
+            if let Ok(Some(r)) = found {
+                outbox.lock().unwrap().update_out = true;
+                if told.update_told != r.version
+                    && let Some(notify) = NOTIFIER.get()
+                {
+                    let text = format!("Version {} is out. Click to see it.", r.version);
+                    notify("Shimmer RGB update", &text, false);
+                    outbox.lock().unwrap().update_noticed = true;
+                    change_prefs(prefs, outbox, |p| p.update_told = r.version);
+                }
+            }
+        }
+        thread::sleep(again);
+    }
+}
+
 /// Keeps Rocket League's Stats API on while the user has it set up: a game update writes its ini
 /// again with the data off, so every 5 s it is checked and turned on again before the next start.
 fn keep_rocket_league(outbox: &Mutex<Outbox<&File>>, prefs: &Path) {
@@ -1471,6 +1514,11 @@ struct Outbox<W> {
     /// The first problem met before any window, for the first one to show.
     early: Option<String>,
     greeted: bool,
+    /// A newer version is out, and whether its notification was the last one, then whether that
+    /// was clicked.
+    update_out: bool,
+    update_noticed: bool,
+    update_clicked: bool,
     /// The problems told in a notification since a window was open.
     notified: Vec<String>,
     owner: Option<Option<String>>,
@@ -1503,6 +1551,9 @@ impl<W: Write> Outbox<W> {
             trouble: Vec::new(),
             early: None,
             greeted: false,
+            update_out: false,
+            update_noticed: false,
+            update_clicked: false,
             notified: Vec::new(),
             owner: None,
         }
@@ -1519,7 +1570,8 @@ impl<W: Write> Outbox<W> {
             if !self.connected && !line.is_empty() && !self.notified.iter().any(|n| n == line) {
                 self.notified.push(line.into());
                 if let Some(notify) = NOTIFIER.get().filter(|_| NOTIFY.load(Relaxed)) {
-                    notify("Shimmer RGB", line);
+                    notify("Shimmer RGB", line, true);
+                    self.update_noticed = false;
                 }
             }
         }
@@ -1621,6 +1673,10 @@ impl<W: Write> Outbox<W> {
             self.send(Event::Brightness(v));
         }
         self.send(Event::ReduceFlashing(shimmer_safety::flashing_reduced()));
+        if self.update_out {
+            let show = std::mem::take(&mut self.update_clicked);
+            self.send(Event::UpdateOut { show });
+        }
         if NOTIFIER.get().is_some() {
             self.send(Event::Notify(NOTIFY.load(Relaxed)));
         }

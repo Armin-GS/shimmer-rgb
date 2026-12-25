@@ -30,7 +30,7 @@ type Blinking = Arc<Mutex<Vec<[u16; 3]>>>;
 
 thread_local! {
     /// The newer release the Updates section offers.
-    static RELEASE: RefCell<Option<update::Release>> = const { RefCell::new(None) };
+    static RELEASE: RefCell<Option<shimmer_platform::releases::Release>> = const { RefCell::new(None) };
     /// What each Setup check line's button does, in the page's order.
     static SETUP_FIXES: std::cell::RefCell<Vec<Fix>> = const { std::cell::RefCell::new(Vec::new()) };
 }
@@ -241,6 +241,13 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 Event::StartAtLogin(on) => ui.set_start_at_login(on),
                 Event::OffWithDisplay(on) => ui.set_off_with_display(on),
                 Event::ReduceFlashing(on) => ui.set_reduce_flashing(on),
+                Event::UpdateOut { show } => {
+                    if show {
+                        ui.set_page(7);
+                        ui.set_settings_section(5);
+                    }
+                    ui.global::<UpdateState>().invoke_out();
+                }
                 Event::Notify(on) => ui.set_notify(on),
                 Event::RamLighting(on) => ui.set_ram_lighting(on),
                 Event::EneMemory(on) => ui.set_ene_memory(on),
@@ -3373,7 +3380,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             };
             let weak = weak.clone();
             std::thread::spawn(move || {
-                let found = update::check(env!("CARGO_PKG_VERSION"), betas);
+                let found = shimmer_platform::releases::check(env!("CARGO_PKG_VERSION"), betas);
                 let _ = slint::invoke_from_event_loop(move || {
                     let Some(ui) = weak.upgrade() else { return };
                     let u = ui.global::<UpdateState>();
@@ -3457,6 +3464,16 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 &format!("window: update download failed: {problem}"),
             );
             u.set_status(format!("Could not download it: {problem}").into());
+        }
+    });
+    // the background program found a newer one while no window was open: look it up again to offer it
+    let (weak, c) = (ui.as_weak(), check.clone());
+    u.on_out(move || {
+        if weak
+            .upgrade()
+            .is_some_and(|ui| ui.global::<UpdateState>().get_available().is_empty())
+        {
+            c();
         }
     });
     // once a day while the window is open, the first time a minute after it opens

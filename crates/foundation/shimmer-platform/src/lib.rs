@@ -9,6 +9,7 @@ mod activity;
 mod autostart;
 mod dialog;
 mod hotkey;
+pub mod releases;
 mod service;
 #[cfg(feature = "sim")]
 pub mod sim;

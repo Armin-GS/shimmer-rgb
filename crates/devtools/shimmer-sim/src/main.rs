@@ -14,7 +14,7 @@ use std::path::PathBuf;
 type Check = (&'static str, fn(&mut World) -> Outcome);
 
 /// The checks by name, in the order they run.
-const CHECKS: [Check; 17] = [
+const CHECKS: [Check; 18] = [
     ("devices", device_list),
     ("smoke", smoke),
     ("parts", parts),
@@ -30,6 +30,7 @@ const CHECKS: [Check; 17] = [
     ("editing", editing),
     ("find", find),
     ("tray", tray),
+    ("release", release),
     ("flight", games::flight),
     ("games", games::games),
 ];
@@ -1243,6 +1244,55 @@ fn tray(w: &mut World) -> Outcome {
     })?;
     std::thread::sleep(std::time::Duration::from_millis(600));
     must(opened(w) == 2, "a double-click opened twice")?;
+    daemon.quit(w)?;
+    no_crash(w)
+}
+
+/// A newer version is told of once in a notification while no window is open, and a click on it
+/// opens Settings, Updates; nothing is looked for once the daily look is off.
+fn release(w: &mut World) -> Outcome {
+    let file = |end: &str| {
+        let url = format!("https://github.com/Armin-GS/shimmer-rgb/x{end}");
+        json!({"name": format!("x{end}"), "browser_download_url": url})
+    };
+    let ends = [
+        "-setup.msi",
+        "-setup.msi.sha256",
+        "-portable.zip",
+        "-portable.zip.sha256",
+    ];
+    let out = |version: &str| {
+        json!([{"tag_name": version, "draft": false, "prerelease": false,
+            "html_url": "https://github.com/Armin-GS/shimmer-rgb", "assets": ends.map(file)}])
+    };
+    w.settings(
+        "window.toml",
+        "welcomed = true\nclose_note_shown = true\nno_update_check = true\n",
+    )?;
+    w.set("releases", out("v9.0.0"))?;
+    let daemon = Rgbd::start(w)?;
+    let told = |w: &World| w.file("notices.log").matches("is out").count();
+    std::thread::sleep(std::time::Duration::from_secs(4));
+    must(told(w) == 0, "looked with the daily look off")?;
+    w.settings("window.toml", "welcomed = true\nclose_note_shown = true\n")?;
+    until("the notification", 6.0, || (told(w) == 1).then_some(()))?;
+    std::thread::sleep(std::time::Duration::from_secs(3));
+    must(told(w) == 1, "told twice")?;
+    w.event("notice")?;
+    std::thread::sleep(std::time::Duration::from_millis(300));
+    let mut window = Window::open(w)?;
+    until("the Updates section", 6.0, || {
+        let all = window.tree().ok()?;
+        (all.iter()
+            .any(|e| e.to_string().contains("Version 9.0.0 is out")))
+        .then_some(())
+    })?;
+    window.shot(&w.dir.join("release.png"))?;
+    drop(window);
+    daemon.quit(w)?;
+    let daemon = Rgbd::start(w)?;
+    std::thread::sleep(std::time::Duration::from_secs(3));
+    must(told(w) == 1, "told again after a restart")?;
     daemon.quit(w)?;
     no_crash(w)
 }

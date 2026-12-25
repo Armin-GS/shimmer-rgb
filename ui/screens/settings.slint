@@ -91,6 +91,8 @@ export global UpdateState {
     in-out property <bool> daily: true;
     in-out property <bool> betas;
     callback check();
+    // the background program found a newer version while no window was open
+    callback out();
     callback install();
     callback notes();
     callback set-daily(bool);
@@ -311,7 +313,7 @@ export component SettingsPage inherits Rectangle {
                     Line { }
                     SettingRow {
                         name: "Notifications";
-                        detail: "While this window is closed, Windows tells you when a device stops answering or something else goes wrong, each once.";
+                        detail: "While this window is closed, Windows tells you when a device stops answering, something else goes wrong or a new version is out, each once.";
                         notices := CheckBox {
                             text: "On";
                             on: root.notify;
