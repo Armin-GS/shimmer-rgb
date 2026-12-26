@@ -94,11 +94,6 @@ component RuleRow inherits Rectangle {
         border-radius: root.border-radius;
         on: AutomaticState.selected == root.index;
     }
-    if AutomaticState.selected == root.index: Rectangle {
-        border-radius: root.border-radius;
-        border-width: 1px;
-        border-color: Theme.accent;
-    }
     accessible-role: button;
     accessible-label: root.rule.title + (root.rule.holds ? ", holds now" : "");
     TouchArea { clicked => { AutomaticState.selected = root.index; } }
@@ -185,7 +180,7 @@ export component AutomaticPage inherits Rectangle {
             if root.editing: VerticalLayout {
                 padding: Space.card;
                 ScrollList {
-                spacing: 14px;
+                spacing: 12px;
                 HorizontalLayout {
                     spacing: 12px;
                     SectionTitle { text: "Rule " + (AutomaticState.selected + 1); vertical-alignment: center; horizontal-stretch: 1; }

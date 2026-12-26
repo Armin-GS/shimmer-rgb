@@ -89,9 +89,7 @@ component Block inherits Rectangle {
     width: Math.max(6px, root.row-width * (root.to - root.from) / 1440 - root.dl + root.dr);
     border-radius: 5px;
     clip: true;
-    background: root.p.lighting == 0 ? Theme.dark-period : root.paused ? Theme.attention-fill : Theme.glass;
-    border-width: ScheduleState.selected == root.index ? 2px : 0px;
-    border-color: Theme.accent;
+    background: ScheduleState.selected == root.index ? Theme.accent.with-alpha(0.4) : root.p.lighting == 0 ? Theme.dark-period : root.paused ? Theme.attention-fill : Theme.glass;
     accessible-role: button;
     accessible-label: root.p.name;
     HorizontalLayout {
@@ -228,7 +226,7 @@ export component SchedulePage inherits Rectangle {
             padding: 22px;
             padding-left: 24px;
             padding-right: 24px;
-            spacing: 14px;
+            spacing: 12px;
             alignment: start;
             HorizontalLayout {
                 spacing: 12px;
@@ -337,7 +335,7 @@ export component SchedulePage inherits Rectangle {
 
             // ── How it behaves ───────────────────────────────────
             HorizontalLayout {
-                spacing: 14px;
+                spacing: 12px;
                 for card in [
                     { title: "Never misses a period", body: "The clock is checked every 20 seconds and on wake, so the right period is on even if the PC was asleep when it began." },
                     { title: "What wins", body: "Your change, then the schedule, then your own lighting. Where two periods meet, the one that started later." },
@@ -385,11 +383,11 @@ export component SchedulePage inherits Rectangle {
             VerticalLayout {
                 visible: root.editing;
                 padding: Space.card;
-                padding-top: 20px;
-                spacing: 14px;
+                padding-top: Space.page;
+                spacing: 12px;
                 // what does not fit in a low window scrolls; the buttons stay
                 ScrollList {
-                        spacing: 14px;
+                        spacing: 12px;
                         name-edit := LineEdit {
                             value: root.current.name;
                             edited(t) => { ScheduleState.set-name(ScheduleState.selected, t); }
@@ -401,9 +399,9 @@ export component SchedulePage inherits Rectangle {
                                 spacing: 4px;
                                 alignment: start;
                                 for name[d] in ["M", "T", "W", "T", "F", "S", "S"]: Rectangle {
-                                    width: 32px;
-                                    height: 32px;
-                                    border-radius: 16px;
+                                    width: Space.control;
+                                    height: Space.control;
+                                    border-radius: Space.control / 2;
                                     // a chosen day is pushed in where the theme does so
                                     Raised {
                                         width: 100%;

@@ -118,9 +118,9 @@ export component InputsPage inherits Rectangle {
             BodyText { text: "What effects can react to. Each input runs only while an effect follows it; nothing leaves this PC."; wrap: word-wrap; }
             // two columns, each card as tall as what it holds
             HorizontalLayout {
-                spacing: 16px;
+                spacing: Space.cards;
                 VerticalLayout {
-                    spacing: 16px;
+                    spacing: Space.cards;
                     alignment: start;
                     // both as wide
                     preferred-width: 0px;
@@ -180,7 +180,7 @@ export component InputsPage inherits Rectangle {
                     }
                 }
                 VerticalLayout {
-                    spacing: 16px;
+                    spacing: Space.cards;
                     alignment: start;
                     // both as wide
                     preferred-width: 0px;
@@ -195,7 +195,7 @@ export component InputsPage inherits Rectangle {
                             selected => { InputsState.choose-display(self.current-index); }
                         }
                         HorizontalLayout {
-                            spacing: 14px;
+                            spacing: 12px;
                             Rectangle {
                                 width: 192px;
                                 height: 108px;

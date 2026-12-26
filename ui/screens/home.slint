@@ -241,7 +241,7 @@ export component HomePage inherits Rectangle {
     property <float> brightness: HomeState.brightness;
     changed brightness => { bright.value = self.brightness; }
     // device tiles: three to a row
-    property <length> tile-gap: 10px;
+    property <length> tile-gap: Space.rows + 2px;
     property <int> tile-rows: Math.ceil(root.headers.length / 3);
 
     min-width: content.min-width;
@@ -252,11 +252,11 @@ export component HomePage inherits Rectangle {
         width: scroll.visible-width;
         height: max(scroll.visible-height, self.min-height);
         padding: Space.page;
-        spacing: 18px;
+        spacing: 16px;
 
         // ── What shows now, the canvas and the devices ───────────
         VerticalLayout {
-            spacing: 16px;
+            spacing: Space.cards;
             horizontal-stretch: 1;
             min-width: 560px;
             // the title, and the brightness over every device
@@ -370,11 +370,11 @@ export component HomePage inherits Rectangle {
  
  }
             tiles := Rectangle {
-                height: Math.max(0, root.tile-rows * (40px + root.tile-gap) - root.tile-gap);
+                height: Math.max(0, root.tile-rows * (Space.row + root.tile-gap) - root.tile-gap);
                 for h[i] in root.headers: DeviceTile {
                     property <length> w: (tiles.width - 2 * root.tile-gap) / 3;
                     x: Math.mod(i, 3) * (self.w + root.tile-gap);
-                    y: Math.floor(i / 3) * (40px + root.tile-gap);
+                    y: Math.floor(i / 3) * (Space.row + root.tile-gap);
                     width: self.w;
                     h: h;
                     clicked => { root.open-device(i); }
@@ -385,7 +385,7 @@ export component HomePage inherits Rectangle {
         // ── Shuffle, quick switches and what lights the devices ─────────────
         VerticalLayout {
             width: 290px;
-            spacing: 16px;
+            spacing: Space.cards;
             ShuffleCard { }
             Card {
                 vertical-stretch: 0;

@@ -38,7 +38,7 @@ component KeyField inherits Rectangle {
     property <bool> waiting: Shortcuts.waiting == root.action;
     property <string> keys: Shortcuts.keys[root.action];
     width: 240px;
-    height: 32px;
+    height: Space.control;
     InputWell {
         width: 100%;
         height: 100%;
@@ -108,6 +108,8 @@ component SettingRow inherits HorizontalLayout {
     in property <string> name;
     in property <string> detail;
     padding: Space.card;
+    padding-top: 9px;
+    padding-bottom: 9px;
     spacing: 16px;
     VerticalLayout {
         alignment: center;

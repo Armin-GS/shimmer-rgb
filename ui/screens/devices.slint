@@ -223,7 +223,7 @@ component ReportButtons inherits Rectangle {
     property <int> kind;
     property <bool> copied;
     width: 72px;
-    height: 32px;
+    height: Space.control;
     function open(k: int) {
         root.kind = k;
         root.copied = false;
@@ -322,7 +322,7 @@ component KeptRow inherits HorizontalLayout {
     in property <bool> enabled;
     callback toggled(bool);
     spacing: 8px;
-    height: 32px;
+    height: Space.control;
     CheckBox {
         text: root.text;
         on: root.checked;
@@ -1042,7 +1042,7 @@ export component DevicesPage inherits Rectangle {
                         HorizontalLayout {
                             spacing: 8px;
                             Hint { text: "Name"; min-width: 100px; horizontal-stretch: 1; }
-                            if root.header.argb || root.header.network: Rectangle { width: 32px; }
+                            if root.header.argb || root.header.network: Rectangle { width: Space.control; }
                             Hint { text: "Type"; width: 96px; }
                             Hint { text: "LEDs"; width: 84px; }
                             Hint { text: "Copies"; width: 84px; }
@@ -1051,7 +1051,7 @@ export component DevicesPage inherits Rectangle {
                         }
                         for c[j] in root.header.components: HorizontalLayout {
                             spacing: 8px;
-                            height: 32px;
+                            height: Space.control;
                             LineEdit {
                                 min-width: 100px;
                                 horizontal-stretch: 1;

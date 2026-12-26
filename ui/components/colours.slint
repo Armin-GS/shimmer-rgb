@@ -2,6 +2,7 @@
 // with red, green, blue and hex fields beside it; the check mark sends the colour made there.
 import { LineEdit, Slider } from "glass.slint";
 import { Theme } from "../theme/steel.slint";
+import { Space } from "../theme/space.slint";
 import { IconButton, Swatch, Tips } from "basics.slint";
 import { Floating, Caption } from "classes.slint";
 
@@ -18,7 +19,7 @@ component Channel inherits HorizontalLayout {
     in property <int> value;
     callback accepted(int);
     spacing: 6px;
-    height: 32px;
+    height: Space.control;
     Caption { text: root.label; width: 34px; vertical-alignment: center; }
     edit := LineEdit {
         width: 72px;
@@ -41,7 +42,7 @@ component Wheel inherits VerticalLayout {
     property <float> val;
     property <color> made: hsv(root.hue, root.sat, root.val);
     // as tall as the four fields beside it
-    property <length> size: 4 * 32px + 3 * 6px;
+    property <length> size: 4 * Space.control + 3 * 6px;
     function load(c: color) {
         root.hue = c.to-hsv().hue;
         root.sat = c.to-hsv().saturation;
@@ -100,7 +101,7 @@ component Wheel inherits VerticalLayout {
             Channel { label: "Blue"; value: root.made.blue; accepted(v) => { root.load(rgb(root.made.red, root.made.green, v)); } }
             HorizontalLayout {
                 spacing: 6px;
-                height: 32px;
+                height: Space.control;
                 Caption { text: "Hex"; width: 34px; vertical-alignment: center; }
                 hex := LineEdit {
                     width: 72px;
@@ -131,7 +132,7 @@ component Wheel inherits VerticalLayout {
         spacing: 6px;
         Rectangle {
             horizontal-stretch: 1;
-            height: 32px;
+            height: Space.control;
             border-radius: Theme.radius;
             border-width: 1px;
             border-color: Theme.well-edge;
@@ -165,7 +166,7 @@ export component ColourChoice inherits HorizontalLayout {
         { name: "Off", colour: #000000 },
     ];
     callback pick(color);
-    spacing: 6px;
+    spacing: 4px;
     alignment: end;
     for p in root.presets: VerticalLayout {
         alignment: center;

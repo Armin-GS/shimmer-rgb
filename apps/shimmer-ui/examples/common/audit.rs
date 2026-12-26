@@ -51,11 +51,11 @@ const CONTROLS: &[&str] = &[
     "Card",
     "Text",
 ];
-const EDGE: f32 = 6.0;
+const EDGE: f32 = 4.0;
 const GAP: f32 = 4.0;
 /// How far the shadow of a control and of a card reaches (`ui/components/surfaces.slint`).
 const SHADE: f32 = 10.0;
-const CARD_SHADE: f32 = 23.0;
+const CARD_SHADE: f32 = 21.0;
 
 fn kind_of(e: &ElementHandle) -> Option<String> {
     let mut all: Vec<String> = e.type_name().into_iter().map(|t| t.to_string()).collect();

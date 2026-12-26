@@ -36,7 +36,7 @@ export component ScrollList inherits Rectangle {
 
 // A page that scrolls as a whole: its margin holds the shadows of its cards.
 export component PageScroll inherits Rectangle {
-    in property <length> spacing: 14px;
+    in property <length> spacing: 12px;
     min-width: inner.min-width;
     view := ScrollView {
         width: 100%;
@@ -60,7 +60,7 @@ export component InputWell inherits Rectangle {
     Rectangle {
         border-radius: root.border-radius;
         border-width: 1px;
-        border-color: root.focused ? Theme.accent-text.with-alpha(0.7) : Theme.well-edge;
+        border-color: root.focused ? Theme.box-edge : Theme.well-edge;
     }
     @children
 }
@@ -75,7 +75,7 @@ export component Button inherits Rectangle {
     out property <bool> pressed: touch.pressed;
     out property <bool> has-hover: touch.has-hover;
     callback clicked;
-    min-width: max(32px, label.preferred-width + 32px);
+    min-width: max(Space.control, label.preferred-width + 28px);
     min-height: Space.control;
     // every control is one height: a row taller than it never stretches it
     max-height: Space.control;
@@ -112,6 +112,10 @@ export component Button inherits Rectangle {
     }
     // no size, so it takes keys (Tab, Space) without standing in front of the clicks
     focus := FocusScope {
+        // reached with the Tab key
+        property <bool> ring;
+        focus-gained(why) => { self.ring = why == FocusReason.tab-navigation; }
+        focus-lost(why) => { self.ring = false; }
         x: 0;
         y: 0;
         width: 0px;
@@ -125,7 +129,7 @@ export component Button inherits Rectangle {
             reject
         }
     }
-    if focus.has-focus && root.enabled: Rectangle {
+    if focus.ring && root.enabled: Rectangle {
         border-radius: root.height / 2;
         border-width: 1px;
         border-color: Theme.accent-text;
@@ -134,6 +138,8 @@ export component Button inherits Rectangle {
 
 export component CheckBox inherits Rectangle {
     in property <string> text;
+    // in a list of settings, as low as its lines
+    in property <bool> low;
     in property <bool> enabled: true;
     // the state to show; it follows its binding also after a click here, which ends a binding on
     // checked
@@ -142,9 +148,9 @@ export component CheckBox inherits Rectangle {
     changed on => { root.checked = root.on; }
     out property <bool> has-focus: focus.has-focus;
     callback toggled;
-    min-height: Space.control;
+    min-height: root.low ? Space.line : Space.control;
     // every control is one height: a row taller than it never stretches it
-    max-height: Space.control;
+    max-height: root.low ? Space.line : Space.control;
     min-width: row.preferred-width;
     horizontal-stretch: 0;
     forward-focus: focus;
@@ -200,6 +206,10 @@ export component CheckBox inherits Rectangle {
     }
     // no size, so it takes keys (Tab, Space) without standing in front of the clicks
     focus := FocusScope {
+        // reached with the Tab key
+        property <bool> ring;
+        focus-gained(why) => { self.ring = why == FocusReason.tab-navigation; }
+        focus-lost(why) => { self.ring = false; }
         x: 0;
         y: 0;
         width: 0px;
@@ -213,7 +223,7 @@ export component CheckBox inherits Rectangle {
             reject
         }
     }
-    if focus.has-focus && root.enabled: Rectangle {
+    if focus.ring && root.enabled: Rectangle {
         x: box.absolute-position.x - root.absolute-position.x - 3px;
         y: (root.height - 24px) / 2;
         width: 24px;
@@ -292,6 +302,10 @@ export component Switch inherits Rectangle {
     }
     // no size, so it takes keys (Tab, Space) without standing in front of the clicks
     focus := FocusScope {
+        // reached with the Tab key
+        property <bool> ring;
+        focus-gained(why) => { self.ring = why == FocusReason.tab-navigation; }
+        focus-lost(why) => { self.ring = false; }
         x: 0;
         y: 0;
         width: 0px;
@@ -369,7 +383,7 @@ export component Slider inherits Rectangle {
         drop-shadow-color: Theme.shadow;
         drop-shadow-blur: 6px;
         drop-shadow-offset-y: 2px;
-        border-width: focus.has-focus ? 2px : 0;
+        border-width: focus.ring ? 2px : 0;
         border-color: Theme.accent-text;
     }
     touch := TouchArea {
@@ -397,6 +411,10 @@ export component Slider inherits Rectangle {
     }
     // no size, so it takes keys (Tab, Space) without standing in front of the clicks
     focus := FocusScope {
+        // reached with the Tab key
+        property <bool> ring;
+        focus-gained(why) => { self.ring = why == FocusReason.tab-navigation; }
+        focus-lost(why) => { self.ring = false; }
         x: 0;
         y: 0;
         width: 0px;
@@ -590,7 +608,7 @@ export component ComboBox inherits Rectangle {
     in property <bool> enabled: true;
     out property <bool> has-focus: focus.has-focus;
     callback selected(string);
-    property <length> item-height: 30px;
+    property <length> item-height: 28px;
     // the entry the keys or the mouse are on while the list is open
     property <int> marked;
     property <int> rows: Math.min(8, root.model.length);
@@ -662,6 +680,10 @@ export component ComboBox inherits Rectangle {
     }
     // no size, so it takes keys (Tab, Space) without standing in front of the clicks
     focus := FocusScope {
+        // reached with the Tab key
+        property <bool> ring;
+        focus-gained(why) => { self.ring = why == FocusReason.tab-navigation; }
+        focus-lost(why) => { self.ring = false; }
         x: 0;
         y: 0;
         width: 0px;
@@ -674,7 +696,7 @@ export component ComboBox inherits Rectangle {
             reject
         }
     }
-    if focus.has-focus && root.enabled: Rectangle {
+    if focus.ring && root.enabled: Rectangle {
         border-radius: 10px;
         border-width: 1px;
         border-color: Theme.accent-text;

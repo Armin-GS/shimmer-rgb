@@ -35,8 +35,8 @@ export component NavItem inherits Rectangle {
     in property <int> badge;
     // something waiting there (an update ready), shown as a blinking icon with this tooltip
     in property <string> alert;
-    height: 38px;
-    border-radius: 19px;
+    height: 34px;
+    border-radius: 17px;
     if root.active || touch.has-hover: Raised {
         width: 100%;
         height: 100%;
@@ -150,6 +150,16 @@ export component Row inherits HorizontalLayout {
     if root.has-light: StatusDot { lit: root.lit; waiting: root.waiting; colour: root.light; label: root.light-label; }
 }
 
+// The controls along the top of an editor, on one middle line.
+export component Toolbar inherits HorizontalLayout {
+    height: 48px;
+    padding-left: Space.card + 4px;
+    padding-right: Space.card + 4px;
+    spacing: Space.gap;
+    cross-axis-alignment: center;
+    @children
+}
+
 // The name of a group in a list, with its state at the right edge.
 export component GroupLabel inherits HorizontalLayout {
     in property <string> text;
@@ -248,10 +258,10 @@ export component ListItem inherits Rectangle {
     lines := VerticalLayout {
         padding-left: Space.edge;
         padding-right: 10px + (root.mark == "" ? 0px : 24px) + (root.level > 0 ? 20px : 0px) + (root.alert == "" ? 0px : 32px);
-        padding-top: 6px;
-        padding-bottom: 6px;
+        padding-top: 4px;
+        padding-bottom: 4px;
         alignment: center;
-        spacing: 2px;
+        spacing: 1px;
         // a long name is cut short with an ellipsis, so every row keeps its size
         ItemText { text: root.text; overflow: elide; }
         Caption { text: root.detail; overflow: elide; }
@@ -276,7 +286,7 @@ export component Swatch inherits Rectangle {
     in property <string> name;
     callback clicked;
     width: 12px;
-    height: 24px;
+    height: 20px;
     border-radius: 3px;
     background: root.colour;
     border-width: touch.has-hover ? 2px : 1px;
@@ -377,7 +387,7 @@ export component IconButton inherits Rectangle {
     // for rows lower than a full control
     in property <bool> small;
     callback clicked;
-    width: root.small ? 24px : 32px;
+    width: root.small ? 24px : Space.control;
     height: self.width;
     border-radius: self.width / 2;
     Raised {
@@ -417,9 +427,9 @@ export component Chip inherits Rectangle {
     // false: no play mark (an action rather than a scene)
     in property <bool> playable: true;
     callback clicked;
-    height: 32px;
+    height: Space.control;
     min-width: row.preferred-width;
-    border-radius: 16px;
+    border-radius: Space.control / 2;
     Raised {
         width: 100%;
         height: 100%;
@@ -491,13 +501,13 @@ export component HoldButton inherits Rectangle {
     in property <string> hint: "Hold to delete";
     callback confirmed();
     property <bool> done;
-    min-width: root.commands != "" ? 32px : label.preferred-width + 28px;
+    min-width: root.commands != "" ? Space.control : label.preferred-width + 28px;
     preferred-width: self.min-width;
     // an icon alone stays round in a column that would stretch it
-    max-width: root.commands != "" ? 32px : 100000px;
+    max-width: root.commands != "" ? Space.control : 100000px;
     horizontal-stretch: 0;
-    height: 32px;
-    border-radius: 16px;
+    height: Space.control;
+    border-radius: Space.control / 2;
     border-width: touch.pressed && root.enabled ? 1px : 0;
     border-color: Theme.danger;
     Raised {
@@ -612,8 +622,8 @@ export component TimedButton inherits Rectangle {
     // the clock is read only while running, so an idle button never asks for redraws
     property <float> left: root.running && root.part >= 0 ? root.part : root.running ? Math.max(0, 1 - (animation-tick() - root.started) / root.length) : 0;
     min-width: max(label.preferred-width, stop-label.preferred-width + 18px, note-label.preferred-width) + 28px;
-    height: 32px;
-    border-radius: 16px;
+    height: Space.control;
+    border-radius: Space.control / 2;
     border-width: root.running ? 1px : 0;
     border-color: Theme.accent-text.with-alpha(0.5);
     Raised {

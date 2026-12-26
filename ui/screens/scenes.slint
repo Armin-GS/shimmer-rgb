@@ -8,9 +8,9 @@ import { LayoutItem, LedDots } from "layout.slint";
 import { Theme } from "../theme/steel.slint";
 import { Space } from "../theme/space.slint";
 import { Raised } from "../components/surfaces.slint";
-import { Setting, EffectList, EffectSettings, EffectState, EventDemo, ParamView } from "effects.slint";
-import { Row, Playing, HoldButton, IconButton, Chip } from "../components/basics.slint";
-import { Plate, Tag, SectionTitle, ItemTitle, ItemText, Caption, Hint, Tiny } from "../components/classes.slint";
+import { Line, EffectList, EffectSettings, EffectState, EventDemo, ParamView } from "effects.slint";
+import { Toolbar, Row, Playing, HoldButton, IconButton, Chip } from "../components/basics.slint";
+import { Plate, Tag, BodyText, SectionTitle, ItemTitle, ItemText, Caption, Hint, Tiny } from "../components/classes.slint";
 
 // A part of a layer's effect: `bit` names it, `index` is its switch among the effect's settings,
 // `colour` its first colour; its box in canvas pixels, `whole` when that is the whole canvas.
@@ -439,11 +439,6 @@ component LayerRow inherits Rectangle {
         border-radius: root.border-radius;
         on: root.chosen;
     }
-    if root.chosen: Rectangle {
-        border-radius: root.border-radius;
-        border-width: 1px;
-        border-color: Theme.accent;
-    }
     TouchArea { clicked => { SceneState.pick(0, root.index, 0, false); } }
     Row {
         CheckBox {
@@ -487,9 +482,7 @@ component PartRow inherits Rectangle {
     in property <bool> chosen;
     height: Space.row-low;
     border-radius: 8px;
-    background: root.chosen ? Theme.glass : transparent;
-    border-width: root.chosen ? 1px : 0px;
-    border-color: Theme.accent;
+    background: root.chosen ? Theme.row-on : transparent;
     TouchArea { clicked => { SceneState.pick(1, root.layer, root.p.bit, false); } }
     Row {
         padding-left: 24px;
@@ -561,12 +554,7 @@ export component ScenesPage inherits FocusScope {
 
     VerticalLayout {
         // ── Bar: the scene, its layout, run ──────────────────────
-        HorizontalLayout {
-            height: 56px;
-            padding: 12px;
-            padding-left: 20px;
-            padding-right: 20px;
-            spacing: 8px;
+        Toolbar {
             ItemText { text: "Scene"; color: Theme.text-mid; vertical-alignment: center; }
             if !root.renaming: ScenePicker {
                 width: 160px;
@@ -779,6 +767,7 @@ export component ScenesPage inherits FocusScope {
                                 set(x, y, w, h) => { root.place-part(false, x, y, w, h); }
                             }
                             EffectSettings {
+                                column: 220px;
                                 params: SceneState.details;
                                 changed(k, v, c) => { SceneState.set-layer-param(SceneState.selected, SceneState.layer, k, v, c); }
                             }
@@ -786,9 +775,10 @@ export component ScenesPage inherits FocusScope {
 
                         // ── The chosen layer ──
                         if root.has-layer && !root.has-part: VerticalLayout {
-                            spacing: 12px;
+                            spacing: 6px;
                             SectionTitle { text: "Layer " + (SceneState.layer + 1); }
-                            Setting {
+                            Line {
+                                column: 220px;
                                 label: "Effect";
                                 ComboBox {
                                     model: root.effects;
@@ -796,7 +786,8 @@ export component ScenesPage inherits FocusScope {
                                     selected => { root.set({ kind: self.current-index, target: root.shown.target, blend: root.shown.blend, opacity: root.shown.opacity, visible: root.shown.visible, follows: root.shown.follows }); }
                                 }
                             }
-                            Setting {
+                            Line {
+                                column: 220px;
                                 label: "Lights";
                                 ComboBox {
                                     model: SceneState.targets;
@@ -804,7 +795,8 @@ export component ScenesPage inherits FocusScope {
                                     selected => { root.set({ kind: root.shown.kind, target: self.current-index, blend: root.shown.blend, opacity: root.shown.opacity, visible: root.shown.visible, follows: root.shown.follows }); }
                                 }
                             }
-                            Setting {
+                            Line {
+                                column: 220px;
                                 label: "Blend";
                                 ComboBox {
                                     model: ["Normal", "Add", "Replace", "Lit parts"];
@@ -812,17 +804,19 @@ export component ScenesPage inherits FocusScope {
                                     selected => { root.set({ kind: root.shown.kind, target: root.shown.target, blend: self.current-index, opacity: root.shown.opacity, visible: root.shown.visible, follows: root.shown.follows }); }
                                 }
                             }
-                            Setting {
+                            Line {
+                                column: 220px;
                                 label: "Opacity";
-                                value: Math.round(root.shown.opacity) + "%";
                                 Slider {
                                     minimum: 0;
                                     maximum: 100;
                                     value: root.shown.opacity;
                                     changed(v) => { root.set({ kind: root.shown.kind, target: root.shown.target, blend: root.shown.blend, opacity: v, visible: root.shown.visible, follows: root.shown.follows }); }
                                 }
+                                BodyText { text: Math.round(root.shown.opacity) + "%"; min-width: 38px; horizontal-alignment: right; }
                             }
-                            Setting {
+                            Line {
+                                column: 220px;
                                 label: "Opacity follows";
                                 ComboBox {
                                     model: ["Nothing", "Sound level", "Bass", "Treble", "Processor load", "Graphics load"];
@@ -830,7 +824,8 @@ export component ScenesPage inherits FocusScope {
                                     selected => { root.set({ kind: root.shown.kind, target: root.shown.target, blend: root.shown.blend, opacity: root.shown.opacity, visible: root.shown.visible, follows: self.current-index }); }
                                 }
                             }
-                            if SceneState.canvas-names.length > 1: Setting {
+                            if SceneState.canvas-names.length > 1: Line {
+                                column: 220px;
                                 label: "Canvas";
                                 ComboBox {
                                     model: SceneState.layer-canvases;
@@ -853,6 +848,7 @@ export component ScenesPage inherits FocusScope {
                                 set(x, y, w, h) => { SceneState.set-area(SceneState.selected, SceneState.layer, true, x, y, w, h); }
                             }
                             EffectSettings {
+                                column: 220px;
                                 params: SceneState.details;
                                 changed(k, v, c) => { SceneState.set-layer-param(SceneState.selected, SceneState.layer, k, v, c); }
                             }

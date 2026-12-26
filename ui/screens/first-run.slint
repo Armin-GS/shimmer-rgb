@@ -51,9 +51,9 @@ component Start inherits Rectangle {
     width: 120px;
     height: 104px;
     border-radius: Theme.card-radius;
-    background: root.active ? Theme.glass-hover : touch.has-hover ? Theme.glass : transparent;
+    background: root.active ? Theme.row-on : touch.has-hover ? Theme.glass : transparent;
     border-width: 1px;
-    border-color: root.active ? Theme.accent-text : Theme.well-edge;
+    border-color: Theme.well-edge;
     accessible-role: button;
     accessible-label: root.text;
     touch := TouchArea { clicked => { root.clicked(); } }

@@ -7,7 +7,7 @@
 import { Button, CheckBox, LineEdit, ComboBox, ScrollView, ScrollList } from "../components/glass.slint";
 import { Theme } from "../theme/steel.slint";
 import { Space } from "../theme/space.slint";
-import { Field, IconButton, Units, HoldButton, TimedButton, Playing, Chip, Segment } from "../components/basics.slint";
+import { Toolbar, Field, IconButton, Units, HoldButton, TimedButton, Playing, Chip, Segment } from "../components/basics.slint";
 import { EffectSettings, EffectState, EffectList, ParamView } from "effects.slint";
 import { Floating, Plate, Tag, SectionTitle, ItemText, BodyText, Emphasis, Caption, Hint, Tiny, OnPicture } from "../components/classes.slint";
 
@@ -498,12 +498,7 @@ export component LayoutPage inherits FocusScope {
             horizontal-stretch: 1;
             min-width: 520px;
             // ── Bar ──────────────────────────────────────────────
-            HorizontalLayout {
-                height: 56px;
-                padding: 12px;
-                padding-left: 20px;
-                padding-right: 20px;
-                spacing: 10px;
+            Toolbar {
                 ItemText { text: "Layout"; color: Theme.text-mid; vertical-alignment: center; }
                 if !root.renaming: ComboBox {
                     width: 160px;
@@ -973,6 +968,7 @@ export component LayoutPage inherits FocusScope {
                         accepted(v) => { LayoutState.set(root.current.header, root.current.index, root.current.x, root.current.y, v, root.current.scale-x, root.current.scale-y); }
                     }
                     VerticalLayout {
+                        min-width: 80px;
                         preferred-width: 0px;
                         horizontal-stretch: 1;
                         alignment: end;
@@ -988,7 +984,7 @@ export component LayoutPage inherits FocusScope {
                     HorizontalLayout {
                         alignment: start;
                         Rectangle {
-                            height: 32px;
+                            height: Space.control;
                             border-radius: 6px;
                             border-width: 1px;
                             border-color: Theme.well-edge;
@@ -1013,6 +1009,7 @@ export component LayoutPage inherits FocusScope {
  
  wrap: word-wrap;
  vertical-alignment: center;
+ min-width: 80px;
  preferred-width: 0px;
  horizontal-stretch: 1;
  }

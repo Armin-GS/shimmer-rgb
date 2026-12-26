@@ -3,6 +3,7 @@
 //
 // What a component settles, so that no page has to:
 //   Row          its parts stand on one middle line with room to the edge, its light at the right
+//   Toolbar      the controls along the top of an editor, on one middle line
 //   StatusDot    a light: always at the right end, 12 px from the edge
 //   GroupLabel   the name of a group in a list, in line with the text and lights of its rows
 //   PageScroll   a page: it scrolls as a whole when the window is low
@@ -10,25 +11,30 @@
 //   One region of the window has one of these two, never one inside the other, so the wheel
 //   always reaches the end.
 //   Field        a labelled number; fields side by side share the width
-//   Controls     32 px high in a row of any height
+//   Line         a name and its control on one line, the controls in one column
+//   Controls     `control` high in a row of any height; what was clicked last carries no ring,
+//                what the Tab key reached does
+//   Chosen       a chosen row is filled (or pushed in), never outlined
 // Text needs nothing: the window's font holds letters in the middle of their line.
 
 export global Space {
     // around a page, and around what a card, side panel or sheet holds
-    out property <length> page: 24px;
-    out property <length> card: 16px;
+    out property <length> page: 22px;
+    out property <length> card: 14px;
     // from a row's edge to what it holds, and between the parts of a row
     out property <length> edge: 12px;
     out property <length> gap: 10px;
     // between rows of a list, and between cards
-    out property <length> rows: 8px;
-    out property <length> cards: 16px;
+    out property <length> rows: 6px;
+    out property <length> cards: 14px;
     // how far a control's shadow reaches: a scrolling region leaves this around what it holds
     out property <length> shade: 10px;
     // a control, a status light, and a row: with one line, with two, and one under another
-    out property <length> control: 32px;
+    out property <length> control: 28px;
+    // a line of settings: a switch, or a name and its control
+    out property <length> line: 24px;
     out property <length> light: 10px;
-    out property <length> row: 40px;
-    out property <length> row-tall: 52px;
-    out property <length> row-low: 36px;
+    out property <length> row: 36px;
+    out property <length> row-tall: 46px;
+    out property <length> row-low: 32px;
 }

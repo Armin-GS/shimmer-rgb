@@ -6,7 +6,7 @@
 import { Button, ComboBox, ScrollList } from "../components/glass.slint";
 import { Theme } from "../theme/steel.slint";
 import { Space } from "../theme/space.slint";
-import { Field, Units, Segment } from "../components/basics.slint";
+import { Toolbar, Field, Units, Segment } from "../components/basics.slint";
 import { LayoutState, LayoutItem, LayoutDot } from "layout.slint";
 import { SectionTitle, BodyText, Hint } from "../components/classes.slint";
 
@@ -78,12 +78,7 @@ export component LedEditor inherits Rectangle {
 
     VerticalLayout {
         // ── Bar ──────────────────────────────────────────────────
-        HorizontalLayout {
-            height: 56px;
-            padding: 12px;
-            padding-left: 20px;
-            padding-right: 20px;
-            spacing: 12px;
+        Toolbar {
             Button {
                 text: "Back to layout";
                 clicked => {

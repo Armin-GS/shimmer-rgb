@@ -97,7 +97,7 @@ component Tile inherits Rectangle {
     // the same width whatever the name: a long name is cut short with an ellipsis
     min-width: 120px;
     preferred-width: 120px;
-    height: 144px;
+    height: 130px;
     horizontal-stretch: 1;
     border-radius: Theme.card-radius;
     Raised {
@@ -105,6 +105,7 @@ component Tile inherits Rectangle {
         height: 100%;
         border-radius: root.border-radius;
         card: true;
+        on: root.active;
     }
     accessible-role: button;
     accessible-label: root.tile.name;
@@ -115,8 +116,8 @@ component Tile inherits Rectangle {
     Rectangle {
         clip: true;
         border-radius: root.border-radius;
-        border-width: root.active ? 2px : 1px;
-        border-color: root.active ? Theme.accent : touch.has-hover ? Theme.text-mid : Theme.well-edge;
+        border-width: 1px;
+        border-color: touch.has-hover ? Theme.text-mid : Theme.well-edge;
         VerticalLayout {
         Rectangle {
             background: root.tile.preview;
@@ -135,26 +136,33 @@ component Tile inherits Rectangle {
             }
         }
         HorizontalLayout {
-            height: 48px;
-            padding: 8px;
+            height: 36px;
+            padding: 6px;
             padding-left: 10px;
-            Emphasis { text: root.tile.name; horizontal-stretch: 1; overflow: elide; vertical-alignment: center; }
+            padding-right: 10px;
+            Emphasis { text: root.tile.name; color: root.active ? Theme.chosen : Theme.text-high; horizontal-stretch: 1; overflow: elide; vertical-alignment: center; }
             VerticalLayout { alignment: center; Playing { on: root.running; } }
         }
         }
     }
 }
 
-export component Setting inherits VerticalLayout {
+// A setting on one line: its name, then its control in a column of its own, at the right.
+export component Line inherits HorizontalLayout {
     in property <string> label;
-    in property <string> value;
-    spacing: 6px;
-    vertical-stretch: 0;
-    HorizontalLayout {
-        Emphasis { text: root.label; horizontal-stretch: 1; }
-        BodyText { text: root.value; font-family: "Cascadia Mono"; }
+    // the controls' column: at least as wide as the row of colours
+    in property <length> column: 158px;
+    horizontal-stretch: 1;
+    spacing: Space.gap;
+    cross-axis-alignment: center;
+    min-height: max(Space.line, controls.min-height);
+    Emphasis { text: root.label; horizontal-stretch: 1; overflow: elide; }
+    controls := HorizontalLayout {
+        width: root.column;
+        spacing: 8px;
+        cross-axis-alignment: center;
+        @children
     }
-    @children
 }
 
 // A game effect's events (`ParamView` kind 4: their names in `options`, lengths in seconds in
@@ -213,39 +221,43 @@ export component EffectSettings inherits VerticalLayout {
     callback changed(int, float, color);
     // a game event's demo started (its number) or stopped (-1)
     callback demo(int);
-    spacing: 14px;
+    in property <length> column: 158px;
+    spacing: 6px;
     for p in root.params: HorizontalLayout {
-        padding-left: p.in-part ? 14px : 0px;
-        padding-top: p.kind == 3 ? 4px : 0px;
-        if p.kind == 0: Setting {
-            horizontal-stretch: 1;
+        padding-left: p.in-part ? 28px : 0px;
+        if p.kind == 0: Line {
             label: p.label;
-            value: Math.round(p.value) + p.unit;
+            column: root.column;
             Slider {
+                accessible-label: p.label;
                 minimum: p.minimum;
                 maximum: p.maximum;
                 value: p.value;
                 changed(v) => { root.changed(p.index, v, p.colour); }
             }
+            BodyText { text: Math.round(p.value) + p.unit; min-width: 38px; horizontal-alignment: right; }
         }
-        // a colour: its name, then the presets and the colour now on the same line
-        if p.kind == 1: HorizontalLayout {
-            horizontal-stretch: 1;
-            spacing: 10px;
-            Emphasis { text: p.label; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
-            ColourChoice { colour: p.colour; pick(c) => { root.changed(p.index, 0, c); } }
-        }
-        if p.kind == 2: Setting {
-            horizontal-stretch: 1;
+        // a colour: the presets and the colour now
+        if p.kind == 1: Line {
             label: p.label;
+            column: root.column;
+            ColourChoice { horizontal-stretch: 1; colour: p.colour; pick(c) => { root.changed(p.index, 0, c); } }
+        }
+        if p.kind == 2: Line {
+            label: p.label;
+            column: root.column;
             ComboBox {
+                horizontal-stretch: 1;
+                accessible-label: p.label;
                 model: p.options;
                 index: Math.round(p.value);
                 selected => { root.changed(p.index, self.current-index, p.colour); }
             }
         }
+        // a part of the effect: its settings follow, set in under its name
         if p.kind == 3: CheckBox {
             horizontal-stretch: 1;
+            low: true;
             text: p.label;
             on: p.value > 0.5;
             toggled => { root.changed(p.index, self.checked ? 1 : 0, p.colour); }
@@ -314,7 +326,7 @@ export component EffectsPage inherits Rectangle {
             grid := VerticalLayout {
                 width: tiles.visible-width;
                 padding: Space.page;
-                spacing: 14px;
+                spacing: 12px;
                 alignment: start;
                 PageTitle { text: "Effects"; }
                 // search and chips (the approved sketch's top bar; My effects and Install from file come with user effects)
@@ -338,7 +350,7 @@ export component EffectsPage inherits Rectangle {
                     }
                 }
                 for row in Math.ceil(EffectState.shown.length / 5): HorizontalLayout {
-                    spacing: 14px;
+                    spacing: 12px;
                     for i in 5: Tile {
                         // the tile in this place (`shown` is never longer than the tiles); the last
                         // row is short: its empty places keep the tiles the same width
