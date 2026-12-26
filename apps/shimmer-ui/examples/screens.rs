@@ -1,10 +1,15 @@
 //! Renders the built pages to PNG files with demo data, without the daemon or any device, to
-//! check layouts by eye: `cargo run -p shimmer-ui --example screens`. Each page is drawn at the
+//! check layouts by eye: `cargo run -p shimmer-ui --example screens`. With `--features sim` it also
+//! looks each page over (`common/audit.rs`) and prints what stands too close, overlaps or is out of
+//! line. Each page is drawn at the
 //! design size (1280 x 800) and at about the smallest window (1230 x 640), into `target/screens/`
 //! (`-- soft light 3`: that theme and variant in colour 3, into `target/screens-soft-light-3/`).
 
 slint::include_modules!();
 
+#[cfg(feature = "sim")]
+#[path = "common/audit.rs"]
+mod audit;
 #[path = "../src/themes.rs"]
 #[allow(dead_code)]
 mod themes;
@@ -599,6 +604,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // the small size is about the window's minimum (set by the widest page, Devices)
     let mut showing_small = false;
     let mut home_shown = false;
+    let mut drawn = 0;
     for (w, h, tag) in [(1280, 800, "1280"), (1230, 640, "small")] {
         window.set_size(slint::PhysicalSize::new(w, h));
         for (page, name) in [
@@ -938,6 +944,20 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             window.draw_if_needed(|r| {
                 r.render(&mut buf, w as usize);
             });
+            // `AUDIT_PART=2/6`: draws every sixth page, so runs side by side share the work
+            {
+                let part = std::env::var("AUDIT_PART").unwrap_or("0/1".into());
+                let (i, n) = part.split_once('/').expect("part/of");
+                let mine = drawn % n.parse::<usize>()? == i.parse::<usize>()?;
+                drawn += 1;
+                if !mine {
+                    continue;
+                }
+                #[cfg(feature = "sim")]
+                for f in audit::faults(&ui) {
+                    println!("{file}-{tag}: {f}");
+                }
+            }
             let path = dir.join(format!("{file}-{tag}.png"));
             let mut enc =
                 png::Encoder::new(std::io::BufWriter::new(std::fs::File::create(&path)?), w, h);
@@ -947,7 +967,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .flat_map(|p| [p.red, p.green, p.blue, 255])
                 .collect();
             enc.write_header()?.write_image_data(&bytes)?;
-            println!("{} ({w} x {h})", path.display());
+            if cfg!(not(feature = "sim")) {
+                println!("{} ({w} x {h})", path.display());
+            }
         }
     }
     Ok(())
