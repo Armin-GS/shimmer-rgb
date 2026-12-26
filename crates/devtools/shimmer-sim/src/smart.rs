@@ -15,6 +15,8 @@ type Rgb = [u8; 3];
 pub struct Told {
     /// The colours it shows, where its commands name them.
     pub colours: Vec<Rgb>,
+    /// The frames it took (Govee).
+    pub frames: u32,
     /// The last command that was no frame, as sent.
     pub last: String,
 }
@@ -131,7 +133,10 @@ fn govee() -> Outcome<(Light, SocketAddr)> {
                 let b = unbase64(msg["data"]["pt"].as_str()?);
                 let whole = b.iter().fold(0, |x, b| x ^ b) == 0;
                 let mut l = l.lock().unwrap();
-                if whole && b.get(3) == Some(&0xB0) {
+                // it has 20 segments and takes no notice of a frame with more
+                if whole && b.get(3) == Some(&0xB0) && b[5] > 20 {
+                } else if whole && b.get(3) == Some(&0xB0) {
+                    l.frames += 1;
                     l.colours = b[6..b.len() - 1].as_chunks().0.to_vec();
                 } else {
                     l.last = msg.to_string();

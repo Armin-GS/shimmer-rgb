@@ -1206,6 +1206,37 @@ export component DevicesPage inherits Rectangle {
                     }
                 }
 
+                // a Govee light does not tell how many zones it has, and ignores a frame with too many
+                if root.header.maker == "Govee" && root.header.total > 1 && root.header.components.length == 1: Card {
+                    HorizontalLayout {
+                        padding: 16px;
+                        spacing: 16px;
+                        VerticalLayout {
+                            alignment: center;
+                            spacing: 4px;
+                            horizontal-stretch: 1;
+                            SectionTitle { text: "How many zones?"; }
+                            Caption { wrap: word-wrap; text: "Govee lights do not say. Raise the number while the light blinks; when it stops blinking, go back by one."; }
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            SpinBox {
+                                width: 90px;
+                                minimum: 2;
+                                maximum: 255;
+                                value: root.header.total;
+                                enabled: root.header.on;
+                                accessible-label: "Zones";
+                                edited(v) => {
+                                    let c = root.header.components[0];
+                                    root.edit-component(root.number, 0, c.name, c.kind, v, c.copies);
+                                    root.identify(root.number, 0, v);
+                                }
+                            }
+                        }
+                    }
+                }
+
                 // the LED finder, on an ARGB header; other devices know their LED count and order
                 if root.header.argb: HorizontalLayout {
                     spacing: 16px;

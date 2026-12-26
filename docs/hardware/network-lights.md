@@ -29,6 +29,10 @@ Only when the user presses "Find my lights" or adds a network device, for two se
 | Elgato | `/elgato/lights`: colour on a strip, brightness and white on a key light | HTTP 9123 | 5 a second | the state read at the start is set again |
 | TP-Link Kasa | `transition_light_state`, `set_light_state` on a strip | TCP 9999 | 4 a second | the state read at the start is set again |
 
+A Govee light's segment is the smallest part that takes a colour of its own (six LEDs on the H6167,
+which has 12): the LEDs of one share a driver chip. Given fewer colours than segments, the light
+fills those between with the mean of their neighbours; a frame with more is ignored.
+
 A light with one colour shows the mean of the canvas under it. While nothing changes nothing is sent,
 apart from the last colours again every five seconds where a packet can get lost.
 
@@ -49,3 +53,4 @@ makers' lights keep their last state for the next time they are switched on.
 ## Tier
 
 Untested on real lights until a user confirms them: the Devices page marks them "needs testing".
+Confirmed so far: the search, the segment frames and their limit on a Govee H6167.

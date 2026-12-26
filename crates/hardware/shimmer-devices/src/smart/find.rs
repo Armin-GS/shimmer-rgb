@@ -17,15 +17,16 @@ const SERVICES: [&str; 4] = ["_wled", "_nanoleafapi", "_hue", "_elg"];
 const GOVEE_ASK: &[u8] = br#"{"msg":{"cmd":"scan","data":{"account_topic":"reserve"}}}"#;
 /// Asks whether a Govee light takes a colour per segment.
 const GOVEE_SEGMENTS: &[u8] = br#"{"msg":{"cmd":"status","data":{}}}"#;
-/// Segments of the Govee models whose number is known; a light spreads the colours it gets over
-/// those it has, so the others start with `GOVEE_USUAL`.
-const GOVEE_MODELS: [(&str, u16); 8] = [
+/// Segments of the Govee models whose number is known. A light spreads fewer colours over all it has
+/// and ignores a frame with more, so the others start with `GOVEE_USUAL`.
+const GOVEE_MODELS: [(&str, u16); 9] = [
     ("H6022", 132),
     ("H6046", 20),
     ("H6069", 20),
     ("H607C", 174),
     ("H612F", 12),
     ("H6159", 1),
+    ("H6167", 12),
     ("H619A", 20),
     ("H70B1", 20),
 ];
@@ -57,6 +58,8 @@ pub struct Found {
     pub address: String,
     /// Empty until a light that `pairs` was paired (`parts`).
     pub parts: Vec<Part>,
+    /// The LED count is a guess: the light does not tell it and its model is not known.
+    pub guessed: bool,
 }
 
 /// Asks who offers `service`: one question, answered to the port it came from.
@@ -205,6 +208,7 @@ fn wled(name: String, host: &str, at: SocketAddr) -> Option<Found> {
         maker: None,
         address: lasting(host, at.ip()),
         parts: strip(leds),
+        guessed: false,
     })
 }
 
@@ -214,6 +218,7 @@ fn details(heard: Heard) -> Option<Found> {
         maker: Some(maker),
         address,
         parts,
+        guessed: false,
     };
     match heard {
         Heard::Service {
@@ -262,12 +267,15 @@ fn details(heard: Heard) -> Option<Found> {
             };
             let rest = if segments { "" } else { "one" };
             let host = at.ip().to_string();
-            Some(found(
-                format!("Govee {model} {id}"),
-                Maker::Govee,
-                address(Maker::Govee, &host, at.port(), super::govee::PORT, rest),
-                strip(leds),
-            ))
+            Some(Found {
+                guessed: segments && known.is_none(),
+                ..found(
+                    format!("Govee {model} {id}"),
+                    Maker::Govee,
+                    address(Maker::Govee, &host, at.port(), super::govee::PORT, rest),
+                    strip(leds),
+                )
+            })
         }
         Heard::Lifx { serial, at } => {
             let s = udp(&at.ip().to_string(), at.port()).ok()?;

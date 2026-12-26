@@ -151,6 +151,7 @@ pub fn network_light(f: &shimmer_devices::smart::find::Found) -> NetworkLight {
         detail: match leds {
             0 => maker.into(),
             1 => format!("{maker} · one colour").into(),
+            _ if f.guessed => format!("{maker} · several zones").into(),
             n => format!("{maker} · {n} LEDs").into(),
         },
     }
