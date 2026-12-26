@@ -2,7 +2,7 @@
 // its lighting and brightness; the background program follows it. Periods can run past midnight
 // and are dragged on the week to move or resize them; each fades in as chosen and can be
 // previewed. The day view and choosing devices come later.
-import { Button, CheckBox, LineEdit, ComboBox, Slider, ScrollView } from "../components/glass.slint";
+import { Button, CheckBox, LineEdit, ComboBox, Slider, ScrollList } from "../components/glass.slint";
 import { Theme } from "../theme/steel.slint";
 import { Raised } from "../components/surfaces.slint";
 import { Card, HoldButton, TimedButton } from "../components/basics.slint";
@@ -346,7 +346,7 @@ export component SchedulePage inherits Rectangle {
                         padding: 14px;
                         spacing: 6px;
                         ItemTitle { text: card.title; }
-                        Caption { text: card.body; wrap: word-wrap; }
+                        Caption { text: card.body; wrap: word-wrap; vertical-stretch: 1; }
                     }
                 }
                 Card {
@@ -354,6 +354,7 @@ export component SchedulePage inherits Rectangle {
                     VerticalLayout {
                         padding: 14px;
                         spacing: 8px;
+                        alignment: start;
                         ItemTitle { text: "When I change things by hand"; }
                         hold-box := ComboBox {
                             model: ["Hold until this period ends", "Hold until I go back"];
@@ -386,19 +387,8 @@ export component SchedulePage inherits Rectangle {
                 padding-top: 20px;
                 spacing: 14px;
                 // what does not fit in a low window scrolls; the buttons stay
-                Rectangle {
-                    vertical-stretch: 1;
-                panel := ScrollView {
-                    // wider than its place, so the shadows at its sides are not cut off
-                    x: -8px;
-                    width: parent.width + 16px;
-                    height: parent.height;
-                    VerticalLayout {
-                        padding-left: 8px;
-                        padding-right: 8px;
-                        width: panel.visible-width;
+                ScrollList {
                         spacing: 14px;
-                        alignment: start;
                         name-edit := LineEdit {
                             value: root.current.name;
                             edited(t) => { ScheduleState.set-name(ScheduleState.selected, t); }
@@ -509,8 +499,6 @@ export component SchedulePage inherits Rectangle {
  
          wrap: word-wrap;
          }
-                    }
-                }
                 }
                 HorizontalLayout {
                     spacing: 8px;

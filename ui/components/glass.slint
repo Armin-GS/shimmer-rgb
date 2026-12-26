@@ -9,8 +9,30 @@ import { Raised, Sunken } from "surfaces.slint";
 
 export { ScrollView }
 
+// A list that scrolls: it reaches a little past its place on both sides, so the shadows of what it
+// holds are not cut off and its bar stands beside them, not over them.
+export component ScrollList inherits Rectangle {
+    in property <length> spacing: 8px;
+    vertical-stretch: 1;
+    view := ScrollView {
+        x: -8px;
+        width: parent.width + 18px;
+        height: parent.height;
+        VerticalLayout {
+            width: view.visible-width;
+            padding-left: 8px;
+            padding-right: 10px;
+            padding-top: 4px;
+            padding-bottom: 8px;
+            spacing: root.spacing;
+            alignment: start;
+            @children
+        }
+    }
+}
+
 // A pressed-in well, for fields.
-component InputWell inherits Rectangle {
+export component InputWell inherits Rectangle {
     in property <bool> focused;
     Sunken {
         border-radius: root.border-radius;
@@ -298,10 +320,10 @@ export component Slider inherits Rectangle {
             root.changed(next);
         }
     }
+    // as wide as the slider, in line with what stands above and below it
     Sunken {
-        x: root.knob-size / 2;
         y: (root.height - self.height) / 2;
-        width: root.width - root.knob-size;
+        width: root.width;
         height: Theme.soft ? 6px : 4px;
         border-radius: self.height / 2;
         depth: Theme.soft ? 1px : 0px;
@@ -309,7 +331,8 @@ export component Slider inherits Rectangle {
         opacity: root.enabled ? 1 : 0.5;
         Rectangle {
             x: 0;
-            width: parent.width * root.part;
+            // to the middle of the knob, which stays within the slider
+            width: root.part <= 0 ? 0px : (parent.width - root.knob-size) * root.part + root.knob-size / 2;
             height: parent.height;
             border-radius: self.height / 2;
             background: Theme.accent-text;
@@ -470,6 +493,8 @@ export component SpinBox inherits Rectangle {
     }
     min-width: 90px;
     min-height: 32px;
+    // every control is one height: a row taller than it never stretches it
+    max-height: 32px;
     horizontal-stretch: 1;
     vertical-stretch: 0;
     forward-focus: input;

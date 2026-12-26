@@ -4,7 +4,7 @@
 import { Slider, Button, ScrollView, Switch, ComboBox } from "../components/glass.slint";
 import { Theme } from "../theme/steel.slint";
 import { Raised } from "../components/surfaces.slint";
-import { Card, Chip, Performance, Playing, TimedButton, Tips } from "../components/basics.slint";
+import { StatusDot, Card, Chip, Performance, Playing, TimedButton, Tips } from "../components/basics.slint";
 import { InputsState } from "inputs.slint";
 import { HeaderView } from "devices.slint";
 import { LayoutState } from "layout.slint";
@@ -84,19 +84,8 @@ component DeviceTile inherits Rectangle {
     touch := TouchArea { clicked => { root.clicked(); } }
     HorizontalLayout {
         padding-left: 12px;
-        padding-right: 10px;
+        padding-right: 12px;
         spacing: 10px;
-        VerticalLayout {
-            alignment: center;
-            Rectangle {
-                width: 10px;
-                height: 10px;
-                border-radius: 5px;
-                background: root.lit ? Theme.verified : root.h.on ? Theme.attention : transparent;
-                border-width: root.lit || root.h.on ? 0px : 1.5px;
-                border-color: Theme.text-low;
-            }
-        }
         // the output's short title, then the device it is part of, cut first
         HorizontalLayout {
             spacing: 6px;
@@ -131,6 +120,7 @@ component DeviceTile inherits Rectangle {
                 clicked => { root.clicked(); }
             }
         }
+        StatusDot { lit: root.h.on; colour: root.lit ? Theme.verified : Theme.attention; }
     }
 }
 
@@ -405,7 +395,7 @@ export component HomePage inherits Rectangle {
                         Hint { text: HomeState.now-detail == "" ? "Set by hand" : HomeState.now-detail; overflow: elide; }
                     }
                     GridLayout {
-                        spacing-horizontal: 12px;
+                        spacing-horizontal: 20px;
                         spacing-vertical: 6px;
                         for input[i] in [
                             { bit: 4, name: "Game" }, { bit: 1, name: "Sound" }, { bit: 2, name: "Screen" },
@@ -415,11 +405,8 @@ export component HomePage inherits Rectangle {
                             row: i / 3;
                             col: Math.mod(i, 3);
                             spacing: 6px;
-                            VerticalLayout {
-                                alignment: center;
-                                Rectangle { width: 7px; height: 7px; border-radius: 3.5px; background: on ? Theme.verified : Theme.line; }
-                            }
-                            Text { text: input.name; color: on ? Theme.text-high : Theme.text-low; font-size: 12px; horizontal-stretch: 1; }
+                            Text { text: input.name; color: on ? Theme.text-high : Theme.text-low; font-size: 12px; horizontal-stretch: 1; vertical-alignment: center; }
+                            StatusDot { lit: on; }
                         }
                     }
                     if HomeState.next != "": Hint { text: "Next: " + HomeState.next; overflow: elide; }

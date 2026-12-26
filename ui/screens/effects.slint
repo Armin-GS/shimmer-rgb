@@ -1,10 +1,10 @@
 // Effects page: the built-in effects as tiles and
 // the settings of the one chosen. Choosing a tile runs it at once.
 // Search, the category chips and installing effects come with inputs (P4) and user effects (P5).
-import { Slider, Button, ScrollView, LineEdit, ComboBox, CheckBox } from "../components/glass.slint";
+import { Slider, Button, ScrollView, ScrollList, LineEdit, ComboBox, CheckBox } from "../components/glass.slint";
 import { Theme } from "../theme/steel.slint";
 import { Raised } from "../components/surfaces.slint";
-import { Chip, IconButton, Playing, TimedButton } from "../components/basics.slint";
+import { StatusDot, Chip, IconButton, Playing, TimedButton } from "../components/basics.slint";
 import { ColourChoice } from "../components/colours.slint";
 import { PageTitle, SectionTitle, BodyText, Emphasis, Caption, Hint } from "../components/classes.slint";
 
@@ -402,53 +402,40 @@ export component EffectsPage inherits Rectangle {
  }
                         // a game effect: green while the game's data arrives, a pulse while it
                         // runs without data (no match yet, or the game is not set up)
-                        if root.shown.game: VerticalLayout {
-                            alignment: center;
-                            Rectangle {
-                                property <bool> on: EffectState.receiving[EffectState.selected];
-                                property <bool> waiting: !self.on && EffectState.running == EffectState.selected;
-                                width: 8px;
-                                height: 8px;
-                                border-radius: 4px;
-                                accessible-role: text;
-                                accessible-label: self.on ? "Receiving the game's data" : "No data from the game";
-                                background: self.on ? Theme.verified : self.waiting ? Theme.attention : Theme.line;
-                                opacity: self.waiting ? 0.5 + 0.5 * Math.sin(animation-tick() / 1ms * 0.2deg) : 1;
-                            }
+                        if root.shown.game: StatusDot {
+                            property <bool> on: EffectState.receiving[EffectState.selected];
+                            lit: self.on || self.waiting;
+                            waiting: !self.on && EffectState.running == EffectState.selected;
+                            colour: self.on ? Theme.verified : Theme.attention;
+                            label: self.on ? "Receiving the game's data" : "No data from the game";
                         }
                     }
                 }
-                list := ScrollView {
-                    vertical-stretch: 1;
-                    VerticalLayout {
-                        width: list.visible-width;
-                        spacing: 16px;
-                        padding-right: 12px;
-                        alignment: start;
-                        EffectSettings {
-                            params: EffectState.params;
-                            changed(i, v, c) => { EffectState.param(i, v, c); }
-                            demo(n) => { EffectState.demo(EffectState.selected, n); }
-                        }
-                        if root.shown.setup != "": Button {
-                            text: root.shown.setup;
-                            clicked => { EffectState.set-up(); }
-                        }
-                        if root.shown.own: Button {
-                            text: EffectState.adding-picture ? "Adding..." : "Add a picture or GIF";
-                            enabled: !EffectState.adding-picture;
-                            clicked => { EffectState.add-picture(); }
-                        }
-                        if root.shown.own: Button {
-                            text: "Open the folder";
-                            clicked => { EffectState.open-folder(); }
-                        }
-                if root.shown.hint != "": Hint {
+                ScrollList {
+                    spacing: 16px;
+                    EffectSettings {
+                        params: EffectState.params;
+                        changed(i, v, c) => { EffectState.param(i, v, c); }
+                        demo(n) => { EffectState.demo(EffectState.selected, n); }
+                    }
+                    if root.shown.setup != "": Button {
+                        text: root.shown.setup;
+                        clicked => { EffectState.set-up(); }
+                    }
+                    if root.shown.own: Button {
+                        text: EffectState.adding-picture ? "Adding..." : "Add a picture or GIF";
+                        enabled: !EffectState.adding-picture;
+                        clicked => { EffectState.add-picture(); }
+                    }
+                    if root.shown.own: Button {
+                        text: "Open the folder";
+                        clicked => { EffectState.open-folder(); }
+                    }
+            if root.shown.hint != "": Hint {
  text: root.shown.hint;
  
  wrap: word-wrap;
  }
-                    }
                 }
                 Button {
                     text: EffectState.running == EffectState.selected ? "Reset to defaults" : "Run this effect";

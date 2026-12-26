@@ -3,7 +3,7 @@
 // The glue works the lines out when the page opens and on Check again, never in the background.
 import { Button, ScrollView } from "../components/glass.slint";
 import { Theme } from "../theme/steel.slint";
-import { Card } from "../components/basics.slint";
+import { Card, StatusDot } from "../components/basics.slint";
 import { PageTitle, ItemText, Hint } from "../components/classes.slint";
 
 export struct CheckLine {
@@ -38,16 +38,6 @@ component Line inherits Rectangle {
         padding-bottom: 12px;
         spacing: 14px;
         VerticalLayout {
-            padding-top: 6px;
-            alignment: start;
-            Rectangle {
-                width: 8px;
-                height: 8px;
-                border-radius: 4px;
-                background: root.c.level == 0 ? Theme.danger : root.c.level == 1 ? Theme.attention : Theme.verified;
-            }
-        }
-        VerticalLayout {
             spacing: 3px;
             horizontal-stretch: 1;
             ItemText { text: root.c.title; wrap: word-wrap; }
@@ -57,6 +47,7 @@ component Line inherits Rectangle {
             alignment: center;
             Button { text: root.c.action; clicked => { root.act(); } }
         }
+        StatusDot { colour: root.c.level == 0 ? Theme.danger : root.c.level == 1 ? Theme.attention : Theme.verified; }
     }
     Rectangle { y: 0; height: 1px; background: Theme.well-edge; }
 }

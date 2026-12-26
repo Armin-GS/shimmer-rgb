@@ -4,7 +4,7 @@
 // panel sets the same by number, the shape and the LED direction; Delete or the panel's Remove
 // takes it off the canvas, back to the tray. The bar picks, makes, renames
 // and deletes saved layouts and has Undo and Redo. Auto-arrange and zoom come later.
-import { Button, CheckBox, LineEdit, ComboBox, ScrollView } from "../components/glass.slint";
+import { Button, CheckBox, LineEdit, ComboBox, ScrollView, ScrollList } from "../components/glass.slint";
 import { Theme } from "../theme/steel.slint";
 import { Field, IconButton, Units, HoldButton, TimedButton, Playing, Chip, Segment } from "../components/basics.slint";
 import { EffectSettings, EffectState, EffectList, ParamView } from "effects.slint";
@@ -810,12 +810,18 @@ export component LayoutPage inherits FocusScope {
                                 tray.content-x = Math.clamp(tray.content-x + e.delta-y, Math.min(0, tray.visible-width - tray.content-width), 0);
                                 accept
                             }
+                            // wider than its place, so the buttons' shadows are not cut off
                             tray := ScrollView {
-                                width: 100%;
-                                height: 100%;
+                                x: -8px;
+                                y: -10px;
+                                width: parent.width + 16px;
+                                height: parent.height + 20px;
                                 content-width: row.preferred-width;
                                 content-height: self.visible-height;
                                 row := HorizontalLayout {
+                                    padding: 10px;
+                                    padding-left: 8px;
+                                    padding-right: 8px;
                                     spacing: 10px;
                                     alignment: start;
                                     for item in LayoutState.unplaced: Button {
@@ -869,30 +875,18 @@ export component LayoutPage inherits FocusScope {
                         if root.effect-shown: VerticalLayout { alignment: center; Playing { on: true; } }
                     }
                 }
-                if canvas-panel.main && root.effect-shown: effect-list := ScrollView {
-                    vertical-stretch: 1;
-                    VerticalLayout {
-                        width: effect-list.visible-width;
-                        padding-right: 8px;
-                        alignment: start;
-                        EffectSettings {
-                            params: EffectState.params;
-                            changed(i, v, c) => { EffectState.param(i, v, c); }
-                            demo(n) => { EffectState.demo(EffectState.running, n); }
-                        }
+                if canvas-panel.main && root.effect-shown: ScrollList {
+                    EffectSettings {
+                        params: EffectState.params;
+                        changed(i, v, c) => { EffectState.param(i, v, c); }
+                        demo(n) => { EffectState.demo(EffectState.running, n); }
                     }
                 }
                 if canvas-panel.main && root.effect-shown: Button { text: "Open on the Effects page"; clicked => { root.open-effects(); } }
-                if !canvas-panel.main && canvas-panel.sp.effect > 0: space-list := ScrollView {
-                    vertical-stretch: 1;
-                    VerticalLayout {
-                        width: space-list.visible-width;
-                        padding-right: 8px;
-                        alignment: start;
-                        EffectSettings {
-                            params: canvas-panel.sp.params;
-                            changed(i, v, c) => { LayoutState.space-param(canvas-panel.sp.id, i, v, c); }
-                        }
+                if !canvas-panel.main && canvas-panel.sp.effect > 0: ScrollList {
+                    EffectSettings {
+                        params: canvas-panel.sp.params;
+                        changed(i, v, c) => { LayoutState.space-param(canvas-panel.sp.id, i, v, c); }
                     }
                 }
                 if !canvas-panel.main && canvas-panel.sp.effect == 0: Hint {

@@ -430,8 +430,8 @@ component LayerRow inherits Rectangle {
     in property <int> index;
     in property <int> count;
     in property <bool> chosen;
-    height: 38px;
-    border-radius: 6px;
+    height: 44px;
+    border-radius: 10px;
     Raised {
         width: 100%;
         height: 100%;
@@ -445,13 +445,16 @@ component LayerRow inherits Rectangle {
     }
     TouchArea { clicked => { SceneState.pick(0, root.index, 0, false); } }
     HorizontalLayout {
-        padding-left: 6px;
-        padding-right: 6px;
-        spacing: 6px;
+        padding-left: 12px;
+        padding-right: 10px;
+        spacing: 10px;
+        VerticalLayout {
+            alignment: center;
         CheckBox {
             accessible-label: "Layer on";
             on: root.l.visible;
             toggled => { SceneState.set-layer(SceneState.selected, root.index, { kind: root.l.kind, target: root.l.target, blend: root.l.blend, opacity: root.l.opacity, visible: self.checked, follows: root.l.follows }); }
+        }
         }
         ItemTitle {
  text: EffectList.tiles[root.l.kind].name;
@@ -470,10 +473,10 @@ component LayerRow inherits Rectangle {
         VerticalLayout {
             alignment: center;
             HorizontalLayout {
-                spacing: 2px;
-                Button { text: "↑"; width: 28px; enabled: root.index > 0; clicked => { SceneState.move-layer(SceneState.selected, root.index, -1); } }
-                Button { text: "↓"; width: 28px; enabled: root.index < root.count - 1; clicked => { SceneState.move-layer(SceneState.selected, root.index, 1); } }
-                Button { text: "×"; width: 28px; accessible-label: "Remove layer"; clicked => { SceneState.remove-layer(SceneState.selected, root.index); } }
+                spacing: 6px;
+                IconButton { small: true; label: "Move up"; commands: "M 8 13 L 8 3 M 4 7 L 8 3 L 12 7"; enabled: root.index > 0; clicked => { SceneState.move-layer(SceneState.selected, root.index, -1); } }
+                IconButton { small: true; label: "Move down"; commands: "M 8 3 L 8 13 M 4 9 L 8 13 L 12 9"; enabled: root.index < root.count - 1; clicked => { SceneState.move-layer(SceneState.selected, root.index, 1); } }
+                IconButton { small: true; label: "Remove layer"; commands: "M 4 4 L 12 12 M 12 4 L 4 12"; clicked => { SceneState.remove-layer(SceneState.selected, root.index); } }
             }
         }
     }
@@ -487,20 +490,23 @@ component PartRow inherits Rectangle {
     in property <int> index;
     in property <int> count;
     in property <bool> chosen;
-    height: 30px;
-    border-radius: 6px;
+    height: 36px;
+    border-radius: 8px;
     background: root.chosen ? Theme.glass : transparent;
     border-width: root.chosen ? 1px : 0px;
     border-color: Theme.accent;
     TouchArea { clicked => { SceneState.pick(1, root.layer, root.p.bit, false); } }
     HorizontalLayout {
         padding-left: 22px;
-        padding-right: 6px;
+        padding-right: 10px;
         spacing: 8px;
-        CheckBox {
-            accessible-label: root.p.label + " on";
-            on: root.p.on;
-            toggled => { SceneState.set-layer-param(SceneState.selected, root.layer, root.p.index, self.checked ? 1 : 0, root.p.colour); }
+        VerticalLayout {
+            alignment: center;
+            CheckBox {
+                accessible-label: root.p.label + " on";
+                on: root.p.on;
+                toggled => { SceneState.set-layer-param(SceneState.selected, root.layer, root.p.index, self.checked ? 1 : 0, root.p.colour); }
+            }
         }
         VerticalLayout { alignment: center; Rectangle { width: 10px; height: 10px; border-radius: 5px; background: root.p.colour; border-width: 1px; border-color: Theme.well-edge; } }
         Caption { text: root.p.label; color: root.p.on ? Theme.text-high : Theme.text-low; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
@@ -508,9 +514,9 @@ component PartRow inherits Rectangle {
         VerticalLayout {
             alignment: center;
             HorizontalLayout {
-                spacing: 2px;
-                Button { text: "↑"; width: 28px; enabled: root.index > 0; clicked => { SceneState.move-part(SceneState.selected, root.layer, root.p.bit, true); } }
-                Button { text: "↓"; width: 28px; enabled: root.index < root.count - 1; clicked => { SceneState.move-part(SceneState.selected, root.layer, root.p.bit, false); } }
+                spacing: 6px;
+                IconButton { small: true; label: "Move up"; commands: "M 8 13 L 8 3 M 4 7 L 8 3 L 12 7"; enabled: root.index > 0; clicked => { SceneState.move-part(SceneState.selected, root.layer, root.p.bit, true); } }
+                IconButton { small: true; label: "Move down"; commands: "M 8 3 L 8 13 M 4 9 L 8 13 L 12 9"; enabled: root.index < root.count - 1; clicked => { SceneState.move-part(SceneState.selected, root.layer, root.p.bit, false); } }
             }
         }
     }
@@ -731,7 +737,7 @@ export component ScenesPage inherits FocusScope {
                             Button { text: "Add layer"; clicked => { SceneState.add-layer(SceneState.selected); SceneState.pick(0, 0, 0, false); } }
                         }
                         for l[j] in root.current.layers: VerticalLayout {
-                            spacing: 2px;
+                            spacing: 4px;
                             LayerRow {
                                 l: l;
                                 index: j;

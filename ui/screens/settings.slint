@@ -1,6 +1,6 @@
 // Settings page: General, Safety (the limits this build always applies), Backup (one file out and
 // in), Performance (the background program's resources and the frame rate), Updates and About.
-import { Switch, Button, CheckBox, ComboBox, Slider, ScrollView } from "../components/glass.slint";
+import { InputWell, Switch, Button, CheckBox, ComboBox, Slider, ScrollView } from "../components/glass.slint";
 import { SetupPage, SetupState } from "setup.slint";
 import { AboutSlint } from "std-widgets.slint";
 import { Theme } from "../theme/steel.slint";
@@ -38,10 +38,12 @@ component KeyField inherits Rectangle {
     property <string> keys: Shortcuts.keys[root.action];
     width: 240px;
     height: 32px;
-    border-radius: 6px;
-    border-width: 1px;
-    border-color: root.waiting ? Theme.accent : Theme.well-edge;
-    background: touch.has-hover ? Theme.glass-hover : Theme.glass;
+    InputWell {
+        width: 100%;
+        height: 100%;
+        border-radius: 10px;
+        focused: root.waiting;
+    }
     accessible-role: button;
     accessible-label: root.keys == "" ? "No shortcut, click to set one" : "Shortcut " + root.keys + ", click to change";
     touch := TouchArea {
@@ -193,8 +195,9 @@ export component SettingsPage inherits Rectangle {
             width: 220px;
             VerticalLayout {
                 padding: 14px;
-                spacing: 4px;
+                spacing: 6px;
                 SectionTitle { text: "Settings"; }
+                Rectangle { height: 2px; }
                 ListItem { text: "Setup check"; detail: SetupState.count > 0 ? SetupState.count + " to look at" : "Is this PC set up"; mark: SetupState.count > 0 ? Marks.problem : ""; mark-label: SetupState.count + " to look at"; active: root.section == 8; clicked => { root.section = 8; } }
                 ListItem { text: "General"; detail: "Start, look, RAM lighting"; active: root.section == 0; clicked => { root.section = 0; } }
                 ListItem { text: "Performance"; detail: "Frame rate, resources, frames"; active: root.section == 4; clicked => { root.section = 4; } }

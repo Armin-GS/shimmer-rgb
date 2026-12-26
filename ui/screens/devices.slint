@@ -2,9 +2,9 @@
 // devices and their ARGB headers) with what is plugged into it, and the other lighting devices
 // plugged in (Other devices), with the device report.
 import { Theme } from "../theme/steel.slint";
-import { ListItem, Card, HoldButton, TimedButton, IconButton, Chip } from "../components/basics.slint";
+import { StatusDot, GroupLabel, ListItem, Card, HoldButton, TimedButton, IconButton, Chip } from "../components/basics.slint";
 import { ColourChoice } from "../components/colours.slint";
-import { LineEdit, SpinBox, ComboBox, Slider, Button, ScrollView, CheckBox, Switch } from "../components/glass.slint";
+import { ScrollList, LineEdit, SpinBox, ComboBox, Slider, Button, ScrollView, CheckBox, Switch } from "../components/glass.slint";
 import { Marks, Floating, Scrim, Well, PageTitle, SectionTitle, ItemTitle, ItemText, BodyText, Emphasis, Caption, Hint } from "../components/classes.slint";
 
 export struct ComponentRow {
@@ -193,7 +193,7 @@ export global FoundState {
     callback request-device();
 }
 
-// One device of Other devices: a filled dot when Shimmer RGB drives it, a ring otherwise.
+// One device of Other devices: a lit dot when Shimmer RGB drives it, a ring otherwise.
 component FoundRow inherits Rectangle {
     in property <FoundView> item;
     in property <int> status;
@@ -206,22 +206,12 @@ component FoundRow inherits Rectangle {
         spacing: 12px;
         VerticalLayout {
             alignment: center;
-            Rectangle {
-                width: 10px;
-                height: 10px;
-                border-radius: 5px;
-                background: root.status == 0 ? Theme.verified : transparent;
-                border-width: root.status == 0 ? 0px : 1px;
-                border-color: root.status == 2 ? Theme.accent-text : Theme.text-low;
-            }
-        }
-        VerticalLayout {
-            alignment: center;
             spacing: 2px;
             horizontal-stretch: 1;
             ItemText { text: root.item.name; overflow: elide; }
             Caption { text: root.item.detail; overflow: elide; }
         }
+        StatusDot { lit: root.status == 0; }
     }
 }
 
@@ -381,11 +371,13 @@ component BalanceCard inherits Card {
         @children
         Caption { wrap: word-wrap; text: "Set the device colour to white, then lower the colour that shows too strongly."; }
         HorizontalLayout {
-            spacing: 6px;
+            spacing: 10px;
             Caption { text: "R"; vertical-alignment: center; }
             red := Slider { minimum: 0; maximum: 100; step: 1; enabled: root.names.length > 0; changed(v) => { root.set(round(v), round(green.value), round(blue.value)); } }
+            Rectangle { width: 6px; horizontal-stretch: 0; }
             Caption { text: "G"; vertical-alignment: center; }
             green := Slider { minimum: 0; maximum: 100; step: 1; enabled: root.names.length > 0; changed(v) => { root.set(round(red.value), round(v), round(blue.value)); } }
+            Rectangle { width: 6px; horizontal-stretch: 0; }
             Caption { text: "B"; vertical-alignment: center; }
             blue := Slider { minimum: 0; maximum: 100; step: 1; enabled: root.names.length > 0; changed(v) => { root.set(round(red.value), round(green.value), round(v)); } }
         }
@@ -425,8 +417,8 @@ component OutputLevel inherits HorizontalLayout {
     callback set(int);
     init => { slider.value = root.level; }
     changed number => { slider.value = root.level; }
-    spacing: 8px;
-    Caption { text: "Brightness"; vertical-alignment: center; }
+    spacing: 12px;
+    Caption { text: "Brightness"; horizontal-alignment: right; vertical-alignment: center; }
     slider := Slider {
         width: 140px;
         minimum: 0;
@@ -435,7 +427,7 @@ component OutputLevel inherits HorizontalLayout {
         enabled: root.enabled;
         changed(v) => { root.set(round(v)); }
     }
-    Caption { text: round(slider.value) + "%"; min-width: 36px; vertical-alignment: center; }
+    Caption { text: round(slider.value) + "%"; min-width: 36px; horizontal-alignment: right; vertical-alignment: center; }
 }
 
 // The first line of the Colour calibration card: a colour to light the whole output in, and its
@@ -467,7 +459,7 @@ component TestColours inherits HorizontalLayout {
             }
         }
     }
-    Caption { text: round(root.brightness) + "%"; width: 36px; vertical-alignment: center; }
+    Caption { text: round(root.brightness) + "%"; width: 36px; horizontal-alignment: right; vertical-alignment: center; }
 }
 
 // A light found on the network.
@@ -608,7 +600,7 @@ export component DevicesPage inherits Rectangle {
             width: 220px;
             VerticalLayout {
                 padding: 14px;
-                spacing: 6px;
+                spacing: 8px;
                 SectionTitle { text: "Devices"; }
                 LineEdit {
                     placeholder-text: "Search devices";
@@ -626,13 +618,9 @@ export component DevicesPage inherits Rectangle {
                         clicked => { root.filter = k; }
                     }
                 }
-                devices := ScrollView {
-                    vertical-stretch: 1;
-                    VerticalLayout {
-                        width: devices.visible-width;
+                ScrollList {
                         spacing: 6px;
-                        alignment: start;
-                        Hint { text: "Network devices"; }
+                        GroupLabel { text: "Network devices"; }
                         // one block, so hidden devices leave no gaps
                         VerticalLayout {
                             for i in root.network-count: network-item := VerticalLayout {
@@ -660,17 +648,14 @@ export component DevicesPage inherits Rectangle {
                                 NetworkState.find();
                             }
                         }
-                        if root.openrgb-state > 0 || root.openrgb-count > 0: HorizontalLayout {
-                            spacing: 6px;
-                            alignment: start;
-                            Hint { text: "Through OpenRGB"; }
-                            // connected: steady; waiting for its SDK server: pulsing; not running: dim
-                            Rectangle {
-                                width: 8px;
-                                height: 8px;
-                                border-radius: 4px;
-                                background: root.openrgb-state == 2 ? Theme.verified : root.openrgb-state == 1 ? Theme.attention : Theme.line;
-                                opacity: root.openrgb-state == 1 ? 0.5 + 0.5 * Math.sin(animation-tick() / 1ms * 0.2deg) : 1;
+                        // connected: steady; waiting for its SDK server: pulsing; not running: a ring
+                        if root.openrgb-state > 0 || root.openrgb-count > 0: GroupLabel {
+                            text: "Through OpenRGB";
+                            StatusDot {
+                                lit: root.openrgb-state > 0;
+                                waiting: root.openrgb-state == 1;
+                                colour: root.openrgb-state == 2 ? Theme.verified : Theme.attention;
+                                label: root.openrgb-state == 2 ? "Connected" : root.openrgb-state == 1 ? "Waiting for its SDK server" : "OpenRGB is not running";
                             }
                         }
                         if root.openrgb-state == 1: Hint {
@@ -697,17 +682,14 @@ export component DevicesPage inherits Rectangle {
                                 }
                             }
                         }
-                        if root.lamps-count > 0: HorizontalLayout {
-                            spacing: 6px;
-                            alignment: start;
-                            Hint { text: "Windows Dynamic Lighting"; }
-                            // lit: steady; Windows keeps them from Shimmer RGB: pulsing; another app owns the devices: dim
-                            Rectangle {
-                                width: 8px;
-                                height: 8px;
-                                border-radius: 4px;
-                                background: root.lamps-state == 2 ? Theme.verified : root.lamps-state == 1 ? Theme.attention : Theme.line;
-                                opacity: root.lamps-state == 1 ? 0.5 + 0.5 * Math.sin(animation-tick() / 1ms * 0.2deg) : 1;
+                        // lit: steady; Windows keeps them from Shimmer RGB: pulsing; another app has the devices: a ring
+                        if root.lamps-count > 0: GroupLabel {
+                            text: "Windows Dynamic Lighting";
+                            StatusDot {
+                                lit: root.lamps-state > 0;
+                                waiting: root.lamps-state == 1;
+                                colour: root.lamps-state == 2 ? Theme.verified : Theme.attention;
+                                label: root.lamps-state == 2 ? "Lit by Shimmer RGB" : root.lamps-state == 1 ? "Waiting for Windows" : "Another app has the devices";
                             }
                         }
                         if root.lamps-count > 0 && root.lamps-state == 1: Hint {
@@ -734,7 +716,7 @@ export component DevicesPage inherits Rectangle {
                                 }
                             }
                         }
-                        if root.usb-count > 0: Hint { text: "Connected to this PC"; }
+                        if root.usb-count > 0: GroupLabel { text: "Connected to this PC"; }
                         // one block, so hidden devices leave no gaps
                         VerticalLayout {
                             for i in root.usb-count: usb-item := VerticalLayout {
@@ -755,14 +737,13 @@ export component DevicesPage inherits Rectangle {
                                 }
                             }
                         }
-                        Hint { text: "Other devices"; }
+                        GroupLabel { text: "Other devices"; }
                         ListItem {
                             text: "Plugged in";
                             detail: !FoundState.scanned ? "Lighting devices on USB" : FoundState.total == 1 ? "1 device" : FoundState.total + " devices";
                             active: root.selected == 4;
                             clicked => { root.selected = 4; FoundState.detect(); }
                         }
-                    }
                 }
                 Button { text: "All lights off"; clicked => { root.all-off(); } }
             }
@@ -1071,7 +1052,7 @@ export component DevicesPage inherits Rectangle {
                         }
                         for c[j] in root.header.components: HorizontalLayout {
                             spacing: 8px;
-                            height: 36px;
+                            height: 32px;
                             LineEdit {
                                 min-width: 100px;
                                 horizontal-stretch: 1;
@@ -1177,7 +1158,7 @@ export component DevicesPage inherits Rectangle {
                         }
                         HorizontalLayout {
                             spacing: 8px;
-                            BodyText { text: "Name"; width: 64px; vertical-alignment: center; }
+                            BodyText { text: "Name"; min-width: 40px; horizontal-stretch: 0; vertical-alignment: center; }
                             name := LineEdit {
                                 min-width: 160px;
                                 horizontal-stretch: 1;
@@ -1245,7 +1226,7 @@ export component DevicesPage inherits Rectangle {
                             padding: 16px;
                             spacing: 8px;
                             SectionTitle { text: "Find the LED count"; }
-                            Caption { wrap: word-wrap; text: "Lights the device from the chosen LED (white) to the end (red), blue between. Move it up until nothing lights: that is the LED count (counting from 0). The device goes back to its lighting 10 s after the last move."; }
+                            Caption { vertical-stretch: 1; wrap: word-wrap; text: "Lights the device from the chosen LED (white) to the end (red), blue between. Move it up until nothing lights: that is the LED count (counting from 0). The device goes back to its lighting 10 s after the last move."; }
                             HorizontalLayout {
                                 spacing: 12px;
                                 Slider {
@@ -1278,7 +1259,7 @@ export component DevicesPage inherits Rectangle {
                             padding: 16px;
                             spacing: 8px;
                             SectionTitle { text: "Map LED positions"; }
-                            Caption { wrap: word-wrap; text: "Lights one LED at a time to show where each sits. The device goes back to its lighting 10 s after the last click."; }
+                            Caption { vertical-stretch: 1; wrap: word-wrap; text: "Lights one LED at a time to show where each sits. The device goes back to its lighting 10 s after the last click."; }
                             HorizontalLayout {
                                 spacing: 8px;
                                 alignment: start;

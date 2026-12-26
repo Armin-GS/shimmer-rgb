@@ -3,10 +3,10 @@
 // The selected rule is edited on the right. The background program runs the rules, so they work
 // with the window closed.
 
-import { Button, CheckBox, ComboBox, LineEdit, ScrollView, Slider } from "../components/glass.slint";
+import { Button, CheckBox, ComboBox, LineEdit, ScrollList, Slider } from "../components/glass.slint";
 import { Theme } from "../theme/steel.slint";
 import { Raised } from "../components/surfaces.slint";
-import { Card, HoldButton, IconButton } from "../components/basics.slint";
+import { Card, HoldButton, IconButton, StatusDot } from "../components/basics.slint";
 import { ScheduleState } from "schedule.slint";
 import { PageTitle, SectionTitle, ItemTitle, BodyText, Caption, Hint } from "../components/classes.slint";
 
@@ -103,21 +103,9 @@ component RuleRow inherits Rectangle {
     TouchArea { clicked => { AutomaticState.selected = root.index; } }
     HorizontalLayout {
         padding-left: 12px;
-        padding-right: 10px;
-        spacing: 12px;
+        padding-right: 12px;
+        spacing: 10px;
         alignment: stretch;
-        // a dot that glows while the rule holds, grey otherwise
-        VerticalLayout {
-            alignment: center;
-            Rectangle {
-                width: 10px;
-                height: 10px;
-                border-radius: 5px;
-                background: root.rule.holds ? Theme.verified : Theme.line;
-                drop-shadow-blur: root.rule.holds ? 6px : 0px;
-                drop-shadow-color: Theme.verified;
-            }
-        }
         VerticalLayout {
             alignment: center;
             KindIcon { kind: root.rule.kind; }
@@ -137,12 +125,16 @@ component RuleRow inherits Rectangle {
             alignment: center;
             IconButton { label: "Move down"; commands: "M 8 3 L 8 13 M 4 9 L 8 13 L 12 9"; enabled: !root.last; clicked => { AutomaticState.move(root.index, 1); } }
         }
-        CheckBox {
-            text: "";
-            on: root.rule.on;
-            accessible-label: "Rule on";
-            toggled => { AutomaticState.set-on(root.index, self.checked); }
+        VerticalLayout {
+            alignment: center;
+            CheckBox {
+                text: "";
+                on: root.rule.on;
+                accessible-label: "Rule on";
+                toggled => { AutomaticState.set-on(root.index, self.checked); }
+            }
         }
+        StatusDot { lit: root.rule.holds; label: root.rule.holds ? "Holds now" : "Does not hold now"; }
     }
 }
 
@@ -183,30 +175,17 @@ export component AutomaticPage inherits Rectangle {
  
  wrap: word-wrap;
  }
-            Rectangle {
-                vertical-stretch: 1;
-            ScrollView {
-                // wider than its place, so the shadows at its sides are not cut off
-                x: -8px;
-                width: parent.width + 16px;
-                height: parent.height;
-                VerticalLayout {
-                    padding-left: 8px;
-                    padding-right: 8px;
-                    spacing: 8px;
-                    alignment: start;
-                    for rule[i] in AutomaticState.rules: RuleRow {
-                        rule: rule;
-                        index: i;
-                        last: i == AutomaticState.rules.length - 1;
-                    }
-                    if AutomaticState.rules.length == 0: Hint {
+            ScrollList {
+                for rule[i] in AutomaticState.rules: RuleRow {
+                    rule: rule;
+                    index: i;
+                    last: i == AutomaticState.rules.length - 1;
+                }
+                if AutomaticState.rules.length == 0: Hint {
  text: "No rules yet. Add one to switch the lighting when a game is in front, during a call, when you step away, or when the PC is locked.";
  
  wrap: word-wrap;
  }
-                }
-            }
             }
         }
         Card {
