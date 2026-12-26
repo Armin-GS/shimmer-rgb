@@ -1,7 +1,8 @@
 # Builds Shimmer RGB in release mode and puts it in dist\Shimmer RGB (the window, the background
 # program and shimmerctl; settings live in %APPDATA%\Shimmer RGB), plus a zip of that folder.
 # Run from anywhere: powershell -ExecutionPolicy Bypass -File tools\package.ps1
-# With -Msi, also a Windows Installer package (needs the WiX 5 command `wix` on PATH); its
+# With -Msi, also a Windows Installer package (needs the WiX 5 command `wix` on PATH, with its
+# extension WixToolset.UI.wixext); its
 # version drops a pre-release suffix (0.2.0-beta.1 installs as 0.2.0), which Windows Installer
 # cannot hold.
 # With -Identity, rgbd.exe names its package identity (packaging\rgbd.manifest) and the folder
@@ -67,7 +68,7 @@ try {
     Write-Host "Ready: $out (start shimmer-ui.exe), and $zip"
     if ($Msi) {
         $msiFile = Join-Path $root "dist\Shimmer-RGB-$version-setup.msi"
-        wix build (Join-Path $root "packaging\shimmer.wxs") -arch x64 -d "Version=$($version -replace '-.*')" -d "Dist=$out" -o $msiFile
+        wix build (Join-Path $root "packaging\shimmer.wxs") -arch x64 -ext WixToolset.UI.wixext -d "Version=$($version -replace '-.*')" -d "Dist=$out" -o $msiFile
         if ($LASTEXITCODE -ne 0) { throw "The installer build failed." }
         # the build's debug database is not part of the release
         Remove-Item ([IO.Path]::ChangeExtension($msiFile, ".wixpdb")) -ErrorAction SilentlyContinue

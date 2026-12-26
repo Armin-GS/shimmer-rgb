@@ -110,16 +110,25 @@ pub fn app_dir() -> Option<PathBuf> {
         .map(Path::to_path_buf)
 }
 
-/// Whether this copy was installed (it runs from Program Files) rather than unzipped.
+/// Whether this copy was installed rather than unzipped: it runs from Program Files, or from the
+/// folder the installer wrote down.
 pub fn installed() -> bool {
+    use windows_sys::Win32::System::Registry::HKEY_LOCAL_MACHINE;
     let Some(dir) = app_dir() else { return false };
-    ["ProgramFiles", "ProgramW6432"].iter().any(|v| {
-        std::env::var_os(v).is_some_and(|p| {
-            dir.to_string_lossy()
-                .to_lowercase()
-                .starts_with(&p.to_string_lossy().to_lowercase())
-        })
-    })
+    let chosen = crate::reg_string(HKEY_LOCAL_MACHINE, r"SOFTWARE\Shimmer RGB", "InstallFolder");
+    let programs = ["ProgramFiles", "ProgramW6432"].map(|v| std::env::var(v).ok());
+    is_installed(&dir, chosen.as_deref(), programs.iter().flatten())
+}
+
+fn is_installed<'a>(
+    dir: &Path,
+    chosen: Option<&str>,
+    mut programs: impl Iterator<Item = &'a String>,
+) -> bool {
+    let lower = |p: &Path| PathBuf::from(p.to_string_lossy().to_lowercase());
+    let dir = lower(dir);
+    chosen.is_some_and(|c| dir == lower(Path::new(c)))
+        || programs.any(|p| dir.starts_with(lower(Path::new(p))))
 }
 
 /// Asks GitHub for the newest release after `current`; `Ok(None)` when this is the newest.
@@ -145,6 +154,25 @@ fn system_dir() -> PathBuf {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_installed_copy_is_known_in_program_files_and_in_a_folder_of_the_users_choice() {
+        let programs = [r"C:\Program Files".to_string()];
+        let installed = |dir: &str, chosen| is_installed(Path::new(dir), chosen, programs.iter());
+        assert!(installed(r"c:\program files\Shimmer RGB", None));
+        // the installer writes the folder with a backslash at its end
+        assert!(installed(
+            r"D:\Apps\Shimmer RGB",
+            Some(r"d:\apps\shimmer rgb\")
+        ));
+        // unzipped, also beside an installed copy
+        assert!(!installed(r"D:\Apps\Shimmer RGB", None));
+        assert!(!installed(
+            r"D:\Zip\Shimmer RGB",
+            Some(r"D:\Apps\Shimmer RGB\")
+        ));
+        assert!(!installed(r"C:\Program Files (x86)\Shimmer RGB", None));
+    }
 
     #[test]
     fn versions_order_by_semver_with_betas_before_release_candidates_before_releases() {

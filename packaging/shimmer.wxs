@@ -1,10 +1,15 @@
 <!--
-  Windows Installer package for Shimmer RGB (WiX 5): every file of the release folder into
-  Program Files\Shimmer RGB, a Start menu shortcut to the window, and an entry in Installed apps.
-  Built by tools\package.ps1 -Msi: wix build packaging\shimmer.wxs -d Version=1.2.3 -d Dist=<folder>
-  A newer version replaces an older one in place; settings in %APPDATA%\Shimmer RGB are kept.
+  Windows Installer package for Shimmer RGB (WiX 5): every file of the release folder into a folder
+  of the user's choice (Program Files\Shimmer RGB unless changed), shortcuts in the Start menu and
+  on the desktop if wanted, and an entry in Installed apps.
+  Built by tools\package.ps1 -Msi:
+    wix build packaging\shimmer.wxs -ext WixToolset.UI.wixext -d Version=1.2.3 -d Dist=<folder>
+  A newer version replaces an older one in place, with the folder and shortcuts chosen before, also
+  without its pages (as the app's own update runs it); settings in %APPDATA%\Shimmer RGB are kept.
+  Without the pages, the choices of a first installation are properties:
+    msiexec /i <file> /qn INSTALLFOLDER="D:\Apps\Shimmer RGB" DESKTOPSHORTCUT=1 STARTMENUSHORTCUT=""
 -->
-<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs" xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
   <Package Name="Shimmer RGB" Manufacturer="Shimmer RGB" Version="$(Version)"
            UpgradeCode="2217A06D-A631-4752-89E0-14EEA5D726F5" Scope="perMachine">
     <!-- pre-releases share their final version's number, so the same number upgrades too -->
@@ -16,19 +21,112 @@
     <Property Id="ARPPRODUCTICON" Value="shimmer.ico" />
     <Property Id="ARPURLINFOABOUT" Value="https://github.com/Armin-GS/shimmer-rgb" />
 
+    <!-- â”€â”€ Choices, and those made before â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ -->
+    <Property Id="INSTALLFOLDER" Secure="yes">
+      <RegistrySearch Root="HKLM" Key="Software\Shimmer RGB" Name="InstallFolder" Type="raw" />
+    </Property>
+    <Property Id="STARTMENUSHORTCUT" Value="1" Secure="yes" />
+    <Property Id="DESKTOPSHORTCUT" Secure="yes" />
+    <!-- "on" or "off"; empty when nothing was installed, or a version without the choice -->
+    <Property Id="STARTMENUBEFORE">
+      <RegistrySearch Root="HKLM" Key="Software\Shimmer RGB" Name="StartMenu" Type="raw" />
+    </Property>
+    <Property Id="DESKTOPBEFORE">
+      <RegistrySearch Root="HKLM" Key="Software\Shimmer RGB" Name="Desktop" Type="raw" />
+    </Property>
+    <SetProperty Id="STARTMENUSHORTCUT" Value="{}" After="AppSearch" Sequence="first"
+                 Condition="STARTMENUBEFORE = &quot;off&quot;" />
+    <SetProperty Id="DESKTOPSHORTCUT" Value="1" After="AppSearch" Sequence="first"
+                 Condition="DESKTOPBEFORE = &quot;on&quot;" />
+    <Property Id="STARTMENUNOW" Value="off" />
+    <Property Id="DESKTOPNOW" Value="off" />
+    <SetProperty Id="STARTMENUNOW" Value="on" Before="CostFinalize" Sequence="execute"
+                 Condition="STARTMENUSHORTCUT" />
+    <SetProperty Id="DESKTOPNOW" Value="on" Before="CostFinalize" Sequence="execute"
+                 Condition="DESKTOPSHORTCUT" />
+
+    <!-- â”€â”€ What is installed â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ -->
     <StandardDirectory Id="ProgramFiles64Folder">
       <Directory Id="INSTALLFOLDER" Name="Shimmer RGB">
         <Files Include="$(Dist)\**" />
+        <!-- the app reads the folder to know an installed copy from an unzipped one -->
+        <Component Id="Choices">
+          <RegistryKey Root="HKLM" Key="Software\Shimmer RGB">
+            <RegistryValue Name="InstallFolder" Type="string" Value="[INSTALLFOLDER]" KeyPath="yes" />
+            <RegistryValue Name="StartMenu" Type="string" Value="[STARTMENUNOW]" />
+            <RegistryValue Name="Desktop" Type="string" Value="[DESKTOPNOW]" />
+          </RegistryKey>
+        </Component>
       </Directory>
     </StandardDirectory>
 
     <StandardDirectory Id="ProgramMenuFolder">
-      <Component Id="StartMenuShortcut">
+      <Component Id="StartMenuShortcut" Condition="STARTMENUSHORTCUT">
         <Shortcut Id="ShimmerShortcut" Name="Shimmer RGB" Target="[INSTALLFOLDER]shimmer-ui.exe"
                   WorkingDirectory="INSTALLFOLDER" Icon="shimmer.ico" />
         <RegistryValue Root="HKMU" Key="Software\Shimmer RGB" Name="StartMenuShortcut"
                        Type="integer" Value="1" KeyPath="yes" />
       </Component>
     </StandardDirectory>
+
+    <StandardDirectory Id="DesktopFolder">
+      <Component Id="DesktopShortcut" Condition="DESKTOPSHORTCUT">
+        <Shortcut Id="ShimmerDesktopShortcut" Name="Shimmer RGB" Target="[INSTALLFOLDER]shimmer-ui.exe"
+                  WorkingDirectory="INSTALLFOLDER" Icon="shimmer.ico" />
+        <RegistryValue Root="HKMU" Key="Software\Shimmer RGB" Name="DesktopShortcut"
+                       Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+    </StandardDirectory>
+
+    <!-- â”€â”€ Pages: welcome, folder, shortcuts, confirm, done â”€â”€â”€â”€â”€â”€ -->
+    <ui:WixUI Id="WixUI_InstallDir" InstallDirectory="INSTALLFOLDER" />
+    <WixVariable Id="WixUIBannerBmp" Value="packaging\installer-banner.bmp" />
+    <WixVariable Id="WixUIDialogBmp" Value="packaging\installer-welcome.bmp" />
+    <UI>
+      <Dialog Id="ShortcutsDlg" Width="370" Height="270" Title="!(loc.InstallDirDlg_Title)">
+        <Control Id="BannerBitmap" Type="Bitmap" X="0" Y="0" Width="370" Height="44" TabSkip="no"
+                 Text="WixUI_Bmp_Banner" />
+        <Control Id="Title" Type="Text" X="15" Y="6" Width="300" Height="15" Transparent="yes"
+                 NoPrefix="yes" Text="{\WixUI_Font_Title}Shortcuts" />
+        <Control Id="Description" Type="Text" X="25" Y="23" Width="280" Height="15" Transparent="yes"
+                 NoPrefix="yes" Text="Choose where to start Shimmer RGB from." />
+        <Control Id="BannerLine" Type="Line" X="0" Y="44" Width="370" Height="0" />
+        <Control Id="StartMenu" Type="CheckBox" X="20" Y="62" Width="320" Height="18"
+                 Property="STARTMENUSHORTCUT" CheckBoxValue="1" Text="Add it to the &amp;Start menu" />
+        <Control Id="Desktop" Type="CheckBox" X="20" Y="84" Width="320" Height="18"
+                 Property="DESKTOPSHORTCUT" CheckBoxValue="1" Text="Put a shortcut on the &amp;desktop" />
+        <Control Id="Folder" Type="Text" X="20" Y="118" Width="330" Height="36" NoPrefix="yes"
+                 Text="Shimmer RGB will be installed in [INSTALLFOLDER]" />
+        <Control Id="Login" Type="Text" X="20" Y="158" Width="330" Height="36" NoPrefix="yes"
+                 Text="It does not start with Windows unless you turn that on in its Settings." />
+        <Control Id="BottomLine" Type="Line" X="0" Y="234" Width="370" Height="0" />
+        <Control Id="Back" Type="PushButton" X="180" Y="243" Width="56" Height="17" Text="!(loc.WixUIBack)">
+          <Publish Event="NewDialog" Value="InstallDirDlg" />
+        </Control>
+        <Control Id="Next" Type="PushButton" X="236" Y="243" Width="56" Height="17" Default="yes"
+                 Text="!(loc.WixUINext)">
+          <Publish Event="NewDialog" Value="VerifyReadyDlg" />
+        </Control>
+        <Control Id="Cancel" Type="PushButton" X="304" Y="243" Width="56" Height="17" Cancel="yes"
+                 Text="!(loc.WixUICancel)">
+          <Publish Event="SpawnDialog" Value="CancelDlg" />
+        </Control>
+      </Dialog>
+      <!-- the last of a button's pages that apply is the one shown -->
+      <Publish Dialog="WelcomeDlg" Control="Next" Event="NewDialog" Value="InstallDirDlg" Order="9"
+               Condition="NOT Installed" />
+      <Publish Dialog="InstallDirDlg" Control="Back" Event="NewDialog" Value="WelcomeDlg" Order="9" />
+      <Publish Dialog="InstallDirDlg" Control="Next" Event="NewDialog" Value="ShortcutsDlg" Order="9"
+               Condition="WIXUI_DONTVALIDATEPATH OR WIXUI_INSTALLDIR_VALID=&quot;1&quot;" />
+      <Publish Dialog="VerifyReadyDlg" Control="Back" Event="NewDialog" Value="ShortcutsDlg" Order="9"
+               Condition="NOT Installed" />
+      <Publish Dialog="ExitDialog" Control="Finish" Event="DoAction" Value="StartShimmer" Order="1"
+               Condition="WIXUI_EXITDIALOGOPTIONALCHECKBOX = 1 AND NOT Installed" />
+    </UI>
+    <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT" Value="Start Shimmer RGB now" />
+    <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOX" Value="1" />
+    <!-- started by the pages, which run as the user, not as the administrator who installs -->
+    <CustomAction Id="StartShimmer" Directory="INSTALLFOLDER" Return="asyncNoWait"
+                  ExeCommand="&quot;[INSTALLFOLDER]shimmer-ui.exe&quot;" />
   </Package>
 </Wix>

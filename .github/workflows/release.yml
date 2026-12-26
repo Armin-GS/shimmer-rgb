@@ -116,7 +116,9 @@ jobs:
         run: cargo test --workspace
 
       - name: WiX 5
-        run: dotnet tool install --global wix --version 5.0.2
+        run: |
+          dotnet tool install --global wix --version 5.0.2
+          wix extension add --global WixToolset.UI.wixext/5.0.2
 
       - name: Package
         shell: pwsh
@@ -127,6 +129,11 @@ jobs:
           foreach ($file in Get-ChildItem dist/* -File -Include *.zip, *.msi -Name) {
             (Get-FileHash "dist/$file" -Algorithm SHA256).Hash.ToLower() + "  $file" | Out-File "dist/$file.sha256" -Encoding ascii
           }
+
+      # the folder and shortcuts chosen are used, and kept by an update
+      - name: Try the installer
+        shell: pwsh
+        run: ./tools/test-installer.ps1
 
       - name: Publish release
         if: startsWith(github.ref, 'refs/tags/')
@@ -140,7 +147,7 @@ jobs:
           $pre = if ($tag.Contains("-")) { "--prerelease" } else { "--latest" }
           $download = @(
             "## Download", "",
-            "- **Shimmer-RGB-$version-setup.msi**: installer (Program Files and a Start menu entry).",
+            "- **Shimmer-RGB-$version-setup.msi**: installer; asks for the folder and shortcuts.",
             "- **Shimmer-RGB-$version-portable.zip**: no install; unzip anywhere and start ``shimmer-ui.exe``.",
             "",
             "The packages are not code-signed yet: on the first start Windows shows ""Windows protected your PC""; choose ""More info"", then ""Run anyway"". Each file has a ``.sha256`` beside it.",

@@ -5,7 +5,7 @@ This is an early version. Thank you for trying it.
 
 Starting it
 -----------
-1. Run the installer (Shimmer-RGB-x.y.z-setup.msi), or unzip the portable zip anywhere, for example in Documents.
+1. Run the installer (Shimmer-RGB-x.y.z-setup.msi; it asks for the folder and shortcuts), or unzip the portable zip anywhere, for example in Documents.
 2. Quit other lighting apps first (Armoury Crate, G-Helper, SignalRGB, iCUE, Synapse,
    SteelSeries GG, G HUB, RGB Fusion, MSI Center, Mystic Light, NZXT CAM, L-Connect, ASRock
    Polychrome, Alienware Command Center or AlienFX tools), also from the system tray. Shimmer RGB
@@ -14,7 +14,7 @@ Starting it
    (its background services too) or AlienFX tools runs, and says which one it found; for MSI, uninstall Mystic
    Light in MSI Center or stop its service. If OpenRGB runs, Shimmer RGB opens no device itself
    and lights everything through OpenRGB's SDK server instead.
-3. Start Shimmer RGB from the Start menu, or shimmer-ui.exe in the unzipped folder. If Windows warns
+3. Start Shimmer RGB from the installer's last page or its shortcut, or shimmer-ui.exe in the unzipped folder. If Windows warns
    about an unknown publisher (an unsigned copy), choose "More info", then "Run anyway".
 4. Read the short notice, then press Scan on the Devices page.
 

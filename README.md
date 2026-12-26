@@ -87,7 +87,7 @@ panel on the Devices page open the report form on GitHub with the device filled 
 ## Install
 
 Download from [Releases](https://github.com/Armin-GS/shimmer-rgb/releases): the installer
-(`Shimmer-RGB-<version>-setup.msi`) or the portable zip (`Shimmer-RGB-<version>-portable.zip`, unzip
+(`Shimmer-RGB-<version>-setup.msi`, which asks for the folder and shortcuts) or the portable zip (`Shimmer-RGB-<version>-portable.zip`, unzip
 anywhere and start `shimmer-ui.exe`). Versions marked "Pre-release" (`-beta.N`, `-rc.N`) are test
 builds. Releases are not code-signed yet: on the first start Windows shows "Windows protected
 your PC"; choose "More info", then "Run anyway".
@@ -143,7 +143,8 @@ cargo run -p shimmer-ui
 
 | Command | What it does |
 |---|---|
-| `tools\package.ps1` | Release build into `dist\Shimmer RGB`, plus a zip (`-Msi` adds the installer, with WiX 5) |
+| `tools\package.ps1` | Release build into `dist\Shimmer RGB`, plus a zip (`-Msi` adds the installer, with WiX 5 and its UI extension) |
+| `tools\test-installer.ps1` | Installs, updates and removes that installer, for a build runner (it stops where Shimmer RGB is installed) |
 | `cargo test` | Every test; none of them touches a device |
 | `cargo run -p shimmer-ui --example screens` | Draws every page with demo data into `target/screens/`, without devices |
 | `tools\soak.ps1` | Watches the background program's memory and handles for 72 hours and reports the growth |
