@@ -3,6 +3,7 @@
 // Search, the category chips and installing effects come with inputs (P4) and user effects (P5).
 import { Slider, Button, ScrollView, ScrollList, LineEdit, ComboBox, CheckBox } from "../components/glass.slint";
 import { Theme } from "../theme/steel.slint";
+import { Space } from "../theme/space.slint";
 import { Raised } from "../components/surfaces.slint";
 import { StatusDot, Chip, IconButton, Playing, TimedButton } from "../components/basics.slint";
 import { ColourChoice } from "../components/colours.slint";
@@ -312,7 +313,7 @@ export component EffectsPage inherits Rectangle {
             min-width: grid.min-width;
             grid := VerticalLayout {
                 width: tiles.visible-width;
-                padding: 20px;
+                padding: Space.page;
                 spacing: 14px;
                 alignment: start;
                 PageTitle { text: "Effects"; }
@@ -377,7 +378,7 @@ export component EffectsPage inherits Rectangle {
             width: 320px;
             background: Theme.card;
             VerticalLayout {
-                padding: 18px;
+                padding: Space.card;
                 spacing: 16px;
                 VerticalLayout {
                     spacing: 4px;

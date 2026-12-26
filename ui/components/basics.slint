@@ -1,6 +1,7 @@
 // Small building blocks shared by the screens.
 import { LineEdit } from "glass.slint";
 import { Theme } from "../theme/steel.slint";
+import { Space } from "../theme/space.slint";
 import { Raised, Sunken } from "surfaces.slint";
 import { Floating, ItemText, BodyText, Emphasis, Caption, Hint } from "classes.slint";
 
@@ -107,20 +108,19 @@ export component NavItem inherits Rectangle {
 }
 
 // A small light that tells a state. It stands at the right edge of its row, card or heading, always
-// at the same distance (`StatusDot.inset` from the edge), so the lights of a page make one line.
+// at the same distance, so the lights of a page make one line.
 export component StatusDot inherits VerticalLayout {
     in property <color> colour: Theme.verified;
     // on, waiting (it pulses) or off (a ring)
     in property <bool> lit: true;
     in property <bool> waiting;
     in property <string> label;
-    out property <length> inset: 12px;
     alignment: center;
     horizontal-stretch: 0;
     Rectangle {
-        width: 10px;
-        height: 10px;
-        border-radius: 5px;
+        width: Space.light;
+        height: Space.light;
+        border-radius: Space.light / 2;
         background: root.lit ? root.colour : transparent;
         border-width: root.lit ? 0px : 1.5px;
         border-color: Theme.text-low;
@@ -134,11 +134,27 @@ export component StatusDot inherits VerticalLayout {
     }
 }
 
+// What a row holds, on one middle line whatever the parts' heights, with room to the row's edge;
+// a row with a state (`has-light`) shows its light at the right end.
+export component Row inherits HorizontalLayout {
+    in property <bool> has-light;
+    in property <bool> lit;
+    in property <bool> waiting;
+    in property <color> light: Theme.verified;
+    in property <string> light-label;
+    padding-left: Space.edge;
+    padding-right: Space.edge;
+    spacing: Space.gap;
+    cross-axis-alignment: center;
+    @children
+    if root.has-light: StatusDot { lit: root.lit; waiting: root.waiting; colour: root.light; label: root.light-label; }
+}
+
 // The name of a group in a list, with its state at the right edge.
 export component GroupLabel inherits HorizontalLayout {
     in property <string> text;
-    padding-left: 10px;
-    padding-right: 12px;
+    padding-left: Space.edge;
+    padding-right: Space.edge;
     padding-top: 8px;
     padding-bottom: 2px;
     spacing: 8px;
@@ -162,7 +178,7 @@ export component ListItem inherits Rectangle {
     // a colour over the row, kept under hover and choice (Theme.source-tints)
     in property <color> tint: transparent;
     callback clicked;
-    height: max(50px, lines.preferred-height);
+    height: max(Space.row-tall, lines.preferred-height);
     border-radius: 13px;
     if root.active || touch.has-hover: Raised {
         width: 100%;
@@ -181,7 +197,7 @@ export component ListItem inherits Rectangle {
         clicked => { root.clicked(); }
     }
     if root.mark != "": Path {
-        x: parent.width - (root.level > 0 ? 48px : 25px);
+        x: parent.width - Space.edge - self.width - (root.level > 0 ? Space.light + Space.gap : 0px);
         y: (parent.height - 16px) / 2;
         width: 16px;
         height: 16px;
@@ -222,15 +238,15 @@ export component ListItem inherits Rectangle {
         }
     }
     if root.level > 0: Rectangle {
-        x: parent.width - 22px;
-        y: (parent.height - 10px) / 2;
+        x: parent.width - Space.edge - self.width;
+        y: (parent.height - self.height) / 2;
         width: 10px;
         height: 10px;
         border-radius: 5px;
         background: Theme.levels[root.level - 1];
     }
     lines := VerticalLayout {
-        padding-left: 10px;
+        padding-left: Space.edge;
         padding-right: 10px + (root.mark == "" ? 0px : 24px) + (root.level > 0 ? 20px : 0px) + (root.alert == "" ? 0px : 32px);
         padding-top: 6px;
         padding-bottom: 6px;
@@ -332,16 +348,17 @@ export component Field inherits VerticalLayout {
     in property <float> value;
     in property <bool> mm;
     property <float> k: root.mm && Units.inches ? 25.4 : 1;
-    // two side by side fill the 264 px inside the side panel
-    in property <length> field-width: 127px;
     callback accepted(float);
     changed value => { edit.text = Math.round(self.value / self.k * 100) / 100; }
     changed k => { edit.text = Math.round(self.value / self.k * 100) / 100; }
+    // fields side by side are as wide
+    preferred-width: 0px;
     spacing: 4px;
     horizontal-stretch: 1;
     Caption { text: root.mm ? root.label + (Units.inches ? " (in)" : " (mm)") : root.label; }
     edit := LineEdit {
-        width: root.field-width;
+        min-width: 80px;
+        horizontal-stretch: 1;
         text: Math.round(root.value / root.k * 100) / 100;
         input-type: decimal;
         accepted(t) => { root.accepted(t.to-float() * root.k); }

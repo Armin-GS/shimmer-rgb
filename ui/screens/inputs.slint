@@ -5,7 +5,8 @@
 
 import { Button, ComboBox, ScrollView, Slider } from "../components/glass.slint";
 import { Theme } from "../theme/steel.slint";
-import { Card, HoldButton, StatusDot } from "../components/basics.slint";
+import { Space } from "../theme/space.slint";
+import { Card, HoldButton, Row, StatusDot } from "../components/basics.slint";
 import { PageTitle, SectionTitle, ItemTitle, BodyText, Emphasis, Caption, Hint, Tiny } from "../components/classes.slint";
 
 export global InputsState {
@@ -42,9 +43,7 @@ component Tile inherits Card {
     in property <bool> on;
     min-width: 420px;
     VerticalLayout {
-        padding: 16px;
-        padding-left: 18px;
-        padding-right: 18px;
+        padding: Space.card;
         spacing: 12px;
         HorizontalLayout {
             spacing: 10px;
@@ -89,28 +88,21 @@ component GameRow inherits Rectangle {
     in property <int> setup;
     callback set-up();
     callback remove();
-    height: 48px;
+    height: Space.row-tall;
     border-radius: 10px;
     background: Theme.glass;
-    HorizontalLayout {
-        padding-left: 12px;
-        padding-right: 12px;
-        spacing: 10px;
+    Row {
+        has-light: true;
+        lit: root.receiving;
+        light-label: root.receiving ? "Receiving the game's data" : "No data from the game";
         VerticalLayout {
             alignment: center;
             horizontal-stretch: 1;
             ItemTitle { text: root.name; overflow: elide; }
             Caption { text: root.detail; overflow: elide; }
         }
-        if root.setup > 0: VerticalLayout {
-            alignment: center;
-            Button { text: root.setup == 2 ? "Set up again" : "Set up"; clicked => { root.set-up(); } }
-        }
-        if root.setup == 2: VerticalLayout {
-            alignment: center;
-            HoldButton { text: "Remove"; hint: "Hold to remove"; confirmed => { root.remove(); } }
-        }
-        StatusDot { lit: root.receiving; label: root.receiving ? "Receiving the game's data" : "No data from the game"; }
+        if root.setup > 0: Button { text: root.setup == 2 ? "Set up again" : "Set up"; clicked => { root.set-up(); } }
+        if root.setup == 2: HoldButton { text: "Remove"; hint: "Hold to remove"; confirmed => { root.remove(); } }
     }
 }
 
@@ -122,9 +114,7 @@ export component InputsPage inherits Rectangle {
     scroll := ScrollView {
         VerticalLayout {
             width: max(scroll.visible-width, 900px);
-            padding: 24px;
-            padding-left: 28px;
-            padding-right: 28px;
+            padding: Space.page;
             spacing: 14px;
             alignment: start;
             PageTitle { text: "Inputs"; }

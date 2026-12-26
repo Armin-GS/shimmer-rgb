@@ -2,7 +2,8 @@
 // devices and their ARGB headers) with what is plugged into it, and the other lighting devices
 // plugged in (Other devices), with the device report.
 import { Theme } from "../theme/steel.slint";
-import { StatusDot, GroupLabel, ListItem, Card, HoldButton, TimedButton, IconButton, Chip } from "../components/basics.slint";
+import { Space } from "../theme/space.slint";
+import { Row, StatusDot, GroupLabel, ListItem, Card, HoldButton, TimedButton, IconButton, Chip } from "../components/basics.slint";
 import { ColourChoice } from "../components/colours.slint";
 import { ScrollList, LineEdit, SpinBox, ComboBox, Slider, Button, ScrollView, CheckBox, Switch } from "../components/glass.slint";
 import { Marks, Floating, Scrim, Well, PageTitle, SectionTitle, ItemTitle, ItemText, BodyText, Emphasis, Caption, Hint } from "../components/classes.slint";
@@ -197,13 +198,12 @@ export global FoundState {
 component FoundRow inherits Rectangle {
     in property <FoundView> item;
     in property <int> status;
-    height: 52px;
-    border-radius: 8px;
+    height: Space.row-tall;
+    border-radius: 10px;
     background: Theme.glass;
-    HorizontalLayout {
-        padding-left: 14px;
-        padding-right: 14px;
-        spacing: 12px;
+    Row {
+        has-light: true;
+        lit: root.status == 0;
         VerticalLayout {
             alignment: center;
             spacing: 2px;
@@ -211,7 +211,6 @@ component FoundRow inherits Rectangle {
             ItemText { text: root.item.name; overflow: elide; }
             Caption { text: root.item.detail; overflow: elide; }
         }
-        StatusDot { lit: root.status == 0; }
     }
 }
 
@@ -260,7 +259,7 @@ component ReportButtons inherits Rectangle {
         height: panel.preferred-height;
         Floating { }
         panel := VerticalLayout {
-            padding: 16px;
+            padding: Space.card;
             spacing: 10px;
             SectionTitle { text: root.kind == 0 ? "Report that it works" : "Report a problem"; }
             if root.kind > 0: VerticalLayout {
@@ -355,7 +354,7 @@ component BalanceCard inherits Card {
     changed item => { self.sync(); }
     changed names => { self.sync(); }
     VerticalLayout {
-        padding: 16px;
+        padding: Space.card;
         spacing: 10px;
         HorizontalLayout {
             spacing: 8px;
@@ -599,7 +598,7 @@ export component DevicesPage inherits Rectangle {
         Rectangle {
             width: 220px;
             VerticalLayout {
-                padding: 14px;
+                padding: Space.card;
                 spacing: 8px;
                 SectionTitle { text: "Devices"; }
                 LineEdit {
@@ -757,7 +756,7 @@ export component DevicesPage inherits Rectangle {
             horizontal-stretch: 1;
             panel := VerticalLayout {
                 width: scroll.visible-width;
-                padding: 24px;
+                padding: Space.page;
                 spacing: 16px;
                 alignment: start;
                 HorizontalLayout {
@@ -912,7 +911,7 @@ export component DevicesPage inherits Rectangle {
                 // a product ID several models share: which one this device is
                 if root.header.models.length > 1: Card {
                     VerticalLayout {
-                        padding: 16px;
+                        padding: Space.card;
                         spacing: 8px;
                         SectionTitle { text: "Model"; }
                         Caption { wrap: word-wrap; text: "Several models share this device's ID. Pick the one plugged in so its LEDs sit where they are."; }
@@ -931,7 +930,7 @@ export component DevicesPage inherits Rectangle {
                 // a Slash bar: the settings it keeps itself, each sent once when changed here
                 if root.header.mono == 2: Card {
                     VerticalLayout {
-                        padding: 16px;
+                        padding: Space.card;
                         spacing: 4px;
                         HorizontalLayout {
                             SectionTitle { text: "Slash controller"; vertical-alignment: center; horizontal-stretch: 1; }
@@ -973,7 +972,7 @@ export component DevicesPage inherits Rectangle {
                 // a device that can write its memory: off unless turned on here, with what is known
                 if root.header.save > 0: Card {
                     VerticalLayout {
-                        padding: 16px;
+                        padding: Space.card;
                         spacing: 8px;
                         SectionTitle { text: "Device memory"; }
                         Caption { wrap: word-wrap; text: "Keeps the lighting on the device while Shimmer RGB is not running. Sent once when the device starts, never with each frame."; }
@@ -1010,7 +1009,7 @@ export component DevicesPage inherits Rectangle {
                     border-color: Theme.levels[root.header.level - 1];
                     border-radius: Theme.card-radius;
                     VerticalLayout {
-                        padding: 18px;
+                        padding: Space.card;
                         spacing: 8px;
                         SectionTitle { text: "This device is experimental"; }
                         BodyText {
@@ -1036,7 +1035,7 @@ export component DevicesPage inherits Rectangle {
 
                 if !root.unchosen: Card {
                     VerticalLayout {
-                        padding: 16px;
+                        padding: Space.card;
                         spacing: 8px;
                         SectionTitle { text: root.header.maker == "" ? "What is plugged in" : "Its parts"; }
                         Caption { wrap: word-wrap; text: root.header.argb ? "In chain order, starting at the header. Fans on a splitter show the same colours: add them as one component with copies." : root.header.usb ? "In the device's own LED order (row by row on a keyboard); the device gives the count." : root.header.lamps ? "In the order of the device's lamps, placed where the device reports them; Windows gives their count." : root.header.openrgb ? "In OpenRGB's order of the zone's LEDs, whose count is set in OpenRGB. Parts that show the same colours can be one component with copies." : root.header.maker != "" ? "In the light's own order. Name each part, and place it on the Layout page." : root.header.network ? "In chain order, starting at the WLED controller. Parts that show the same colours can be one component with copies." : "In chain order, starting at the header. Fans on a splitter show the same colours: add them as one component with copies."; }
@@ -1118,7 +1117,7 @@ export component DevicesPage inherits Rectangle {
 
                 if root.header.network && !root.header.openrgb && !root.header.lamps && !root.header.usb: Card {
                     VerticalLayout {
-                        padding: 16px;
+                        padding: Space.card;
                         spacing: 8px;
                         SectionTitle { text: root.unchosen ? "Find your light" : "Network device"; }
                         Caption { wrap: word-wrap; text: root.header.address == "" ? "WLED, Govee, Nanoleaf, Philips Hue, LIFX, WiZ, Elgato and TP-Link Kasa lights. For Govee, turn on LAN Control in the light's settings in the Govee Home app first." : root.header.maker == "" ? "Shimmer RGB streams to it while it runs; WLED goes back to its own lighting 2 s after the stream stops." : "Shimmer RGB lights it while it runs. Turned off here, or after you quit, it goes back to what it showed before."; }
@@ -1190,7 +1189,7 @@ export component DevicesPage inherits Rectangle {
                 // a Govee light does not tell how many zones it has, and ignores a frame with too many
                 if root.header.maker == "Govee" && root.header.total > 1 && root.header.components.length == 1: Card {
                     HorizontalLayout {
-                        padding: 16px;
+                        padding: Space.card;
                         spacing: 16px;
                         VerticalLayout {
                             alignment: center;
@@ -1223,7 +1222,7 @@ export component DevicesPage inherits Rectangle {
                     spacing: 16px;
                     Card {
                         VerticalLayout {
-                            padding: 16px;
+                            padding: Space.card;
                             spacing: 8px;
                             SectionTitle { text: "Find the LED count"; }
                             Caption { vertical-stretch: 1; wrap: word-wrap; text: "Lights the device from the chosen LED (white) to the end (red), blue between. Move it up until nothing lights: that is the LED count (counting from 0). The device goes back to its lighting 10 s after the last move."; }
@@ -1256,7 +1255,7 @@ export component DevicesPage inherits Rectangle {
                     }
                     Card {
                         VerticalLayout {
-                            padding: 16px;
+                            padding: Space.card;
                             spacing: 8px;
                             SectionTitle { text: "Map LED positions"; }
                             Caption { vertical-stretch: 1; wrap: word-wrap; text: "Lights one LED at a time to show where each sits. The device goes back to its lighting 10 s after the last click."; }
@@ -1308,7 +1307,7 @@ export component DevicesPage inherits Rectangle {
             min-width: others.min-width;
             others := VerticalLayout {
                 width: list.visible-width;
-                padding: 24px;
+                padding: Space.page;
                 spacing: 12px;
                 alignment: start;
                 HorizontalLayout {
@@ -1351,7 +1350,7 @@ export component DevicesPage inherits Rectangle {
             width: Math.min(parent.width - 48px, 560px);
             height: Math.min(parent.height - 48px, 640px);
             VerticalLayout {
-                padding: 18px;
+                padding: Space.card;
                 spacing: 10px;
                 HorizontalLayout {
                     spacing: 12px;

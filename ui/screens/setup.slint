@@ -3,6 +3,7 @@
 // The glue works the lines out when the page opens and on Check again, never in the background.
 import { Button, ScrollView } from "../components/glass.slint";
 import { Theme } from "../theme/steel.slint";
+import { Space } from "../theme/space.slint";
 import { Card, StatusDot } from "../components/basics.slint";
 import { PageTitle, ItemText, Hint } from "../components/classes.slint";
 
@@ -56,9 +57,7 @@ export component SetupPage inherits Rectangle {
     scroll := ScrollView {
         VerticalLayout {
             width: scroll.visible-width;
-            padding: 24px;
-            padding-left: 28px;
-            padding-right: 28px;
+            padding: Space.page;
             spacing: 14px;
             alignment: start;
             HorizontalLayout {
@@ -76,8 +75,7 @@ export component SetupPage inherits Rectangle {
             }
             Card {
                 VerticalLayout {
-                    padding: 20px;
-                    padding-top: 14px;
+                    padding: Space.card;
                     spacing: 0px;
                     for title[g] in ["To fix", "Worth a look", "Fine"]: VerticalLayout {
                         for c[i] in SetupState.checks: VerticalLayout {

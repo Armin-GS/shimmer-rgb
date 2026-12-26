@@ -3,6 +3,7 @@
 // its own small graph and the numbers of the last second. Counting runs only while it is open.
 
 import { Theme } from "../theme/steel.slint";
+import { Space } from "../theme/space.slint";
 import { Card } from "../components/basics.slint";
 import { SectionTitle, ItemTitle, BodyText, Emphasis, Caption, Hint } from "../components/classes.slint";
 
@@ -84,7 +85,7 @@ export component DiagnosticsSection inherits VerticalLayout {
  }
     Card {
         VerticalLayout {
-            padding: 18px;
+            padding: Space.card;
             spacing: 10px;
             HorizontalLayout {
                 ItemTitle { text: "Frames a second, every device together"; horizontal-stretch: 1; }

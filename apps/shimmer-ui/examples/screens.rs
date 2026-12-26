@@ -10,6 +10,8 @@ slint::include_modules!();
 #[cfg(feature = "sim")]
 #[path = "common/audit.rs"]
 mod audit;
+#[path = "../src/font.rs"]
+mod font;
 #[path = "../src/themes.rs"]
 #[allow(dead_code)]
 mod themes;
@@ -328,6 +330,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .map_err(|e| format!("{e:?}"))?;
     shimmer_api::sample_when_idle(true);
     let ui = MainWindow::new()?;
+    ui.set_font(font::centred().expect("the window's font").into());
     ui.set_version(env!("CARGO_PKG_VERSION").into());
     views::colour_text(&ui);
     ui.global::<EffectState>()

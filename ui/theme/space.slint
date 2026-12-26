@@ -1,0 +1,29 @@
+// The room between things and the size of things, one number for each purpose. Pages and
+// components take theirs from here, so a new one is spaced and aligned like the others.
+//
+// What a component settles, so that no page has to:
+//   Row          its parts stand on one middle line with room to the edge, its light at the right
+//   StatusDot    a light: always at the right end, 12 px from the edge
+//   GroupLabel   the name of a group in a list, in line with the text and lights of its rows
+//   ScrollList   a list that scrolls: whole shadows, its bar beside the rows
+//   Field        a labelled number; fields side by side share the width
+//   Controls     32 px high in a row of any height
+// Text needs nothing: the window's font holds letters in the middle of their line.
+
+export global Space {
+    // around a page, and around what a card, side panel or sheet holds
+    out property <length> page: 24px;
+    out property <length> card: 16px;
+    // from a row's edge to what it holds, and between the parts of a row
+    out property <length> edge: 12px;
+    out property <length> gap: 10px;
+    // between rows of a list, and between cards
+    out property <length> rows: 8px;
+    out property <length> cards: 16px;
+    // a control, a status light, and a row: with one line, with two, and one under another
+    out property <length> control: 32px;
+    out property <length> light: 10px;
+    out property <length> row: 40px;
+    out property <length> row-tall: 52px;
+    out property <length> row-low: 36px;
+}

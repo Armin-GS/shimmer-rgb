@@ -45,7 +45,9 @@ export component MainWindow inherits Window {
     // the navigation, its line and the widest page: the window never cuts a page off
     min-width: 200px + pages.min-width;
     background: Theme.window;
-    default-font-family: "Segoe UI Variable Text";
+    // the font with its letters centred in the line, once loaded
+    in property <string> font: "Segoe UI Variable Text";
+    default-font-family: root.font;
     icon: @image-url("icons/shimmer.png");
 
     in property <[HeaderView]> headers;

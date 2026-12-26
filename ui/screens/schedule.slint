@@ -4,6 +4,7 @@
 // previewed. The day view and choosing devices come later.
 import { Button, CheckBox, LineEdit, ComboBox, Slider, ScrollList } from "../components/glass.slint";
 import { Theme } from "../theme/steel.slint";
+import { Space } from "../theme/space.slint";
 import { Raised } from "../components/surfaces.slint";
 import { Card, HoldButton, TimedButton } from "../components/basics.slint";
 import { PageTitle, ItemTitle, ItemText, BodyText, Caption, Hint, Tiny } from "../components/classes.slint";
@@ -343,7 +344,7 @@ export component SchedulePage inherits Rectangle {
                 ]: Card {
                     horizontal-stretch: 1;
                     VerticalLayout {
-                        padding: 14px;
+                        padding: Space.card;
                         spacing: 6px;
                         ItemTitle { text: card.title; }
                         Caption { text: card.body; wrap: word-wrap; vertical-stretch: 1; }
@@ -352,7 +353,7 @@ export component SchedulePage inherits Rectangle {
                 Card {
                     horizontal-stretch: 1;
                     VerticalLayout {
-                        padding: 14px;
+                        padding: Space.card;
                         spacing: 8px;
                         alignment: start;
                         ItemTitle { text: "When I change things by hand"; }
@@ -373,7 +374,7 @@ export component SchedulePage inherits Rectangle {
             background: Theme.card;
             VerticalLayout {
                 visible: !root.editing;
-                padding: 18px;
+                padding: Space.card;
                 alignment: start;
                 BodyText {
  text: "Click a period in the week to edit it, or add one.";
@@ -383,7 +384,7 @@ export component SchedulePage inherits Rectangle {
             }
             VerticalLayout {
                 visible: root.editing;
-                padding: 18px;
+                padding: Space.card;
                 padding-top: 20px;
                 spacing: 14px;
                 // what does not fit in a low window scrolls; the buttons stay

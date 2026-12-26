@@ -4,6 +4,7 @@
 // its import.
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "../theme/steel.slint";
+import { Space } from "../theme/space.slint";
 import { Floating, BodyText, Emphasis } from "classes.slint";
 import { Raised, Sunken } from "surfaces.slint";
 
@@ -56,9 +57,9 @@ export component Button inherits Rectangle {
     out property <bool> has-hover: touch.has-hover;
     callback clicked;
     min-width: max(32px, label.preferred-width + 32px);
-    min-height: 32px;
+    min-height: Space.control;
     // every control is one height: a row taller than it never stretches it
-    max-height: 32px;
+    max-height: Space.control;
     horizontal-stretch: 0;
     vertical-stretch: 0;
     forward-focus: focus;
@@ -122,9 +123,9 @@ export component CheckBox inherits Rectangle {
     changed on => { root.checked = root.on; }
     out property <bool> has-focus: focus.has-focus;
     callback toggled;
-    min-height: 32px;
+    min-height: Space.control;
     // every control is one height: a row taller than it never stretches it
-    max-height: 32px;
+    max-height: Space.control;
     min-width: row.preferred-width;
     horizontal-stretch: 0;
     forward-focus: focus;
@@ -213,9 +214,9 @@ export component Switch inherits Rectangle {
     in-out property <bool> checked: root.on;
     changed on => { root.checked = root.on; }
     callback toggled;
-    min-height: 32px;
+    min-height: Space.control;
     // every control is one height: a row taller than it never stretches it
-    max-height: 32px;
+    max-height: Space.control;
     min-width: row.preferred-width;
     horizontal-stretch: 0;
     forward-focus: focus;
@@ -421,9 +422,9 @@ export component LineEdit inherits Rectangle {
     public function clear-selection() { input.clear-selection(); }
     public function set-selection-offsets(anchor: int, focus: int) { input.set-selection-offsets(anchor, focus); }
     min-width: 60px;
-    min-height: 32px;
+    min-height: Space.control;
     // every control is one height: a row taller than it never stretches it
-    max-height: 32px;
+    max-height: Space.control;
     horizontal-stretch: 1;
     vertical-stretch: 0;
     forward-focus: input;
@@ -492,9 +493,9 @@ export component SpinBox inherits Rectangle {
         root.edited(next);
     }
     min-width: 90px;
-    min-height: 32px;
+    min-height: Space.control;
     // every control is one height: a row taller than it never stretches it
-    max-height: 32px;
+    max-height: Space.control;
     horizontal-stretch: 1;
     vertical-stretch: 0;
     forward-focus: input;
@@ -586,9 +587,9 @@ export component ComboBox inherits Rectangle {
         root.selected(root.current-value);
     }
     min-width: max(120px, value.preferred-width + 48px);
-    min-height: 32px;
+    min-height: Space.control;
     // every control is one height: a row taller than it never stretches it
-    max-height: 32px;
+    max-height: Space.control;
     horizontal-stretch: 1;
     vertical-stretch: 0;
     forward-focus: focus;

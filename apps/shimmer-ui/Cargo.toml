@@ -20,7 +20,7 @@ sim = [
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "bmp"] }
 i-slint-backend-testing = { version = "1.19", optional = true }
 png = { version = "0.18", optional = true }
-slint = "1.19"
+slint = { version = "~1.19", features = ["unstable-fontique-012"] } # the feature may change with a minor version
 shimmer-api = { path = "../../crates/interface/shimmer-api" }
 shimmer-canvas = { path = "../../crates/render/shimmer-canvas" }
 shimmer-config = { path = "../../crates/control/shimmer-config" }

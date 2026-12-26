@@ -6,6 +6,7 @@
 // and deletes saved layouts and has Undo and Redo. Auto-arrange and zoom come later.
 import { Button, CheckBox, LineEdit, ComboBox, ScrollView, ScrollList } from "../components/glass.slint";
 import { Theme } from "../theme/steel.slint";
+import { Space } from "../theme/space.slint";
 import { Field, IconButton, Units, HoldButton, TimedButton, Playing, Chip, Segment } from "../components/basics.slint";
 import { EffectSettings, EffectState, EffectList, ParamView } from "effects.slint";
 import { Floating, Plate, Tag, SectionTitle, ItemText, BodyText, Emphasis, Caption, Hint, Tiny, OnPicture } from "../components/classes.slint";
@@ -846,7 +847,7 @@ export component LayoutPage inherits FocusScope {
             if !root.current.placed: canvas-panel := VerticalLayout {
                 property <SpaceView> sp: LayoutState.canvases[LayoutState.canvas];
                 property <bool> main: LayoutState.canvas == 0;
-                padding: 16px;
+                padding: Space.card;
                 spacing: 12px;
                 VerticalLayout {
                     spacing: 4px;
@@ -903,7 +904,7 @@ export component LayoutPage inherits FocusScope {
                 Hint { text: "Choose a device on a canvas to edit it; Esc comes back here."; wrap: word-wrap; }
             }
             if root.current.placed: VerticalLayout {
-                padding: 18px;
+                padding: Space.card;
                 spacing: 10px;
                 VerticalLayout {
                     spacing: 4px;
@@ -972,6 +973,8 @@ export component LayoutPage inherits FocusScope {
                         accepted(v) => { LayoutState.set(root.current.header, root.current.index, root.current.x, root.current.y, v, root.current.scale-x, root.current.scale-y); }
                     }
                     VerticalLayout {
+                        preferred-width: 0px;
+                        horizontal-stretch: 1;
                         alignment: end;
                         Button {
                             text: "Turn 90°";
@@ -1010,6 +1013,7 @@ export component LayoutPage inherits FocusScope {
  
  wrap: word-wrap;
  vertical-alignment: center;
+ preferred-width: 0px;
  horizontal-stretch: 1;
  }
                 }

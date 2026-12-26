@@ -5,6 +5,7 @@
 // fits the component's box to its LEDs.
 import { Button, ComboBox } from "../components/glass.slint";
 import { Theme } from "../theme/steel.slint";
+import { Space } from "../theme/space.slint";
 import { Field, Units, Segment } from "../components/basics.slint";
 import { LayoutState, LayoutItem, LayoutDot } from "layout.slint";
 import { SectionTitle, BodyText, Hint } from "../components/classes.slint";
@@ -304,7 +305,7 @@ export component LedEditor inherits Rectangle {
                 width: 240px;
                 background: Theme.card;
                 VerticalLayout {
-                    padding: 18px;
+                    padding: Space.card;
                     spacing: 10px;
                     alignment: start;
                     if LayoutState.picked-count > 1: VerticalLayout {
@@ -318,7 +319,6 @@ export component LedEditor inherits Rectangle {
                         }
                         Field {
                             label: "Turn by (degrees, clockwise)";
-                            field-width: 204px;
                             value: 90;
                             accepted(v) => { LayoutState.turn-picked(root.item.header, root.item.index, v); }
                         }
@@ -332,14 +332,12 @@ export component LedEditor inherits Rectangle {
                             Field {
                                 label: "X";
                                 mm: true;
-                                field-width: 97px;
                                 value: root.dot.x;
                                 accepted(v) => { LayoutState.move-led(root.item.header, root.item.index, root.led, v, root.dot.y); }
                             }
                             Field {
                                 label: "Y";
                                 mm: true;
-                                field-width: 97px;
                                 value: root.dot.y;
                                 accepted(v) => { LayoutState.move-led(root.item.header, root.item.index, root.led, root.dot.x, v); }
                             }

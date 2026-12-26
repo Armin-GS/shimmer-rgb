@@ -19,6 +19,7 @@ use std::{
 
 slint::include_modules!();
 
+mod font;
 mod picture;
 #[cfg(feature = "sim")]
 mod sim;
@@ -137,6 +138,9 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             .select()?;
     }
     let ui = MainWindow::new()?;
+    if let Some(name) = font::centred() {
+        ui.set_font(name.into());
+    }
     ui.set_version(env!("CARGO_PKG_VERSION").into());
     colour_text(&ui);
     ui.global::<EffectState>()

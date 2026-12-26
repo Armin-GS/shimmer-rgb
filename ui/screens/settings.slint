@@ -4,6 +4,7 @@ import { InputWell, Switch, Button, CheckBox, ComboBox, Slider, ScrollView } fro
 import { SetupPage, SetupState } from "setup.slint";
 import { AboutSlint } from "std-widgets.slint";
 import { Theme } from "../theme/steel.slint";
+import { Space } from "../theme/space.slint";
 import { ListItem, Card, Units, Performance, TimedButton, Tips } from "../components/basics.slint";
 import { HomeState, Stat } from "home.slint";
 import { DiagnosticsSection } from "diagnostics.slint";
@@ -106,9 +107,7 @@ export global UpdateState {
 component SettingRow inherits HorizontalLayout {
     in property <string> name;
     in property <string> detail;
-    padding: 16px;
-    padding-left: 18px;
-    padding-right: 18px;
+    padding: Space.card;
     spacing: 16px;
     VerticalLayout {
         alignment: center;
@@ -194,7 +193,7 @@ export component SettingsPage inherits Rectangle {
         Rectangle {
             width: 220px;
             VerticalLayout {
-                padding: 14px;
+                padding: Space.card;
                 spacing: 6px;
                 SectionTitle { text: "Settings"; }
                 Rectangle { height: 2px; }
@@ -217,9 +216,7 @@ export component SettingsPage inherits Rectangle {
             visible: root.section == 0;
             width: parent.width;
             height: parent.height;
-            padding: 24px;
-            padding-left: 28px;
-            padding-right: 28px;
+            padding: Space.page;
             spacing: 14px;
             alignment: start;
             PageTitle { text: "General"; }
@@ -261,8 +258,8 @@ export component SettingsPage inherits Rectangle {
                     // Risky tier (docs/safety.md rule 13): detection itself moves these modules, so the
                     // consent comes before the scan, for the whole family; a sub-item of RAM lighting
                     HorizontalLayout {
-                        padding-left: 36px;
-                        padding-right: 18px;
+                        padding-left: 2 * Space.card;
+                        padding-right: Space.card;
                         padding-bottom: 14px;
                         spacing: 8px;
                         BodyText {
@@ -394,9 +391,7 @@ export component SettingsPage inherits Rectangle {
             height: parent.height;
             VerticalLayout {
                 width: about.visible-width;
-                padding: 24px;
-                padding-left: 28px;
-                padding-right: 28px;
+                padding: Space.page;
                 spacing: 14px;
                 alignment: start;
                 PageTitle { text: "About"; }
@@ -430,9 +425,7 @@ export component SettingsPage inherits Rectangle {
                         Line { }
                         // fixed limits after every effect, so no effect or scene goes past them
                         VerticalLayout {
-                            padding: 16px;
-                            padding-left: 18px;
-                            padding-right: 18px;
+                            padding: Space.card;
                             spacing: 6px;
                             ItemTitle { text: "Built-in limits"; }
                             for l in [
@@ -472,16 +465,14 @@ export component SettingsPage inherits Rectangle {
             height: parent.height;
         VerticalLayout {
             width: perf.visible-width;
-            padding: 24px;
-            padding-left: 28px;
-            padding-right: 28px;
+            padding: Space.page;
             spacing: 14px;
             alignment: start;
             PageTitle { text: "Performance"; }
             BodyText { text: "What the background program uses, measured every 10 seconds."; }
             Card {
                 HorizontalLayout {
-                    padding: 18px;
+                    padding: Space.card;
                     spacing: 16px;
                     Stat { label: "Memory"; value: HomeState.memory == "" ? "..." : HomeState.memory; }
                     Stat { label: "Growth"; value: HomeState.growth == "" ? "..." : HomeState.growth; warn: HomeState.rising && Performance.warn-growth; }
@@ -557,9 +548,7 @@ export component SettingsPage inherits Rectangle {
             visible: root.section == 6;
             width: parent.width;
             height: parent.height;
-            padding: 24px;
-            padding-left: 28px;
-            padding-right: 28px;
+            padding: Space.page;
             spacing: 14px;
             alignment: start;
             PageTitle { text: "Shortcuts"; }
@@ -586,9 +575,7 @@ export component SettingsPage inherits Rectangle {
             visible: root.section == 5;
             width: parent.width;
             height: parent.height;
-            padding: 24px;
-            padding-left: 28px;
-            padding-right: 28px;
+            padding: Space.page;
             spacing: 14px;
             alignment: start;
             PageTitle { text: "Updates"; }
@@ -669,11 +656,11 @@ export component SettingsPage inherits Rectangle {
             sheet-scroll := ScrollView {
                 body := VerticalLayout {
                     width: sheet-scroll.visible-width;
-                    padding-top: 18px;
+                    padding-top: Space.card;
                     spacing: 0px;
                     VerticalLayout {
-                        padding-left: 18px;
-                        padding-right: 18px;
+                        padding-left: Space.card;
+                        padding-right: Space.card;
                         padding-bottom: 14px;
                         spacing: 4px;
                         SectionTitle { text: "RAM lighting"; }
@@ -681,8 +668,8 @@ export component SettingsPage inherits Rectangle {
                     }
         // PawnIO missing: what it is, and its installer to run
         if PawnState.state > 0: HorizontalLayout {
-            padding-left: 18px;
-            padding-right: 18px;
+            padding-left: Space.card;
+            padding-right: Space.card;
             padding-bottom: 16px;
             spacing: 16px;
             BodyText {
@@ -704,8 +691,8 @@ export component SettingsPage inherits Rectangle {
         }
         // how to keep memory safe, before and while RAM lighting is on (docs/safety.md rule 5)
         VerticalLayout {
-            padding-left: 18px;
-            padding-right: 18px;
+            padding-left: Space.card;
+            padding-right: Space.card;
             padding-bottom: 16px;
             spacing: 4px;
             ItemTitle { text: "Keeping your memory safe"; }
@@ -743,9 +730,7 @@ export component SettingsPage inherits Rectangle {
         }
                     Line { }
                     HorizontalLayout {
-                        padding: 16px;
-                        padding-left: 18px;
-                        padding-right: 18px;
+                        padding: Space.card;
                         spacing: 8px;
                         alignment: end;
                         if !root.ram-lighting: Button { text: "Cancel"; clicked => { root.ram-sheet = false; } }

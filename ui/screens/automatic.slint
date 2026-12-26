@@ -5,8 +5,9 @@
 
 import { Button, CheckBox, ComboBox, LineEdit, ScrollList, Slider } from "../components/glass.slint";
 import { Theme } from "../theme/steel.slint";
+import { Space } from "../theme/space.slint";
 import { Raised } from "../components/surfaces.slint";
-import { Card, HoldButton, IconButton, StatusDot } from "../components/basics.slint";
+import { Card, HoldButton, IconButton, Row } from "../components/basics.slint";
 import { ScheduleState } from "schedule.slint";
 import { PageTitle, SectionTitle, ItemTitle, BodyText, Caption, Hint } from "../components/classes.slint";
 
@@ -85,7 +86,7 @@ component RuleRow inherits Rectangle {
     in property <RuleView> rule;
     in property <int> index;
     in property <bool> last;
-    height: 56px;
+    height: Space.row-tall;
     border-radius: 8px;
     Raised {
         width: 100%;
@@ -101,15 +102,11 @@ component RuleRow inherits Rectangle {
     accessible-role: button;
     accessible-label: root.rule.title + (root.rule.holds ? ", holds now" : "");
     TouchArea { clicked => { AutomaticState.selected = root.index; } }
-    HorizontalLayout {
-        padding-left: 12px;
-        padding-right: 12px;
-        spacing: 10px;
-        alignment: stretch;
-        VerticalLayout {
-            alignment: center;
-            KindIcon { kind: root.rule.kind; }
-        }
+    Row {
+        has-light: true;
+        lit: root.rule.holds;
+        light-label: root.rule.holds ? "Holds now" : "Does not hold now";
+        KindIcon { kind: root.rule.kind; }
         VerticalLayout {
             alignment: center;
             spacing: 2px;
@@ -117,24 +114,14 @@ component RuleRow inherits Rectangle {
             ItemTitle { text: root.rule.title; color: root.rule.on ? Theme.text-high : Theme.text-low; overflow: elide; }
             Caption { text: root.rule.detail; overflow: elide; }
         }
-        VerticalLayout {
-            alignment: center;
-            IconButton { label: "Move up"; commands: "M 8 13 L 8 3 M 4 7 L 8 3 L 12 7"; enabled: root.index > 0; clicked => { AutomaticState.move(root.index, -1); } }
+        IconButton { label: "Move up"; commands: "M 8 13 L 8 3 M 4 7 L 8 3 L 12 7"; enabled: root.index > 0; clicked => { AutomaticState.move(root.index, -1); } }
+        IconButton { label: "Move down"; commands: "M 8 3 L 8 13 M 4 9 L 8 13 L 12 9"; enabled: !root.last; clicked => { AutomaticState.move(root.index, 1); } }
+        CheckBox {
+            text: "";
+            on: root.rule.on;
+            accessible-label: "Rule on";
+            toggled => { AutomaticState.set-on(root.index, self.checked); }
         }
-        VerticalLayout {
-            alignment: center;
-            IconButton { label: "Move down"; commands: "M 8 3 L 8 13 M 4 9 L 8 13 L 12 9"; enabled: !root.last; clicked => { AutomaticState.move(root.index, 1); } }
-        }
-        VerticalLayout {
-            alignment: center;
-            CheckBox {
-                text: "";
-                on: root.rule.on;
-                accessible-label: "Rule on";
-                toggled => { AutomaticState.set-on(root.index, self.checked); }
-            }
-        }
-        StatusDot { lit: root.rule.holds; label: root.rule.holds ? "Holds now" : "Does not hold now"; }
     }
 }
 
@@ -145,7 +132,7 @@ export component AutomaticPage inherits Rectangle {
     // the apps with a window open change while the page is away
     changed visible => { if self.visible { AutomaticState.refresh-apps(); } }
     HorizontalLayout {
-        padding: 24px;
+        padding: Space.page;
         padding-left: 28px;
         spacing: 24px;
         VerticalLayout {
@@ -192,12 +179,12 @@ export component AutomaticPage inherits Rectangle {
             min-width: 340px;
             horizontal-stretch: 1;
             if !root.editing: VerticalLayout {
-                padding: 18px;
+                padding: Space.card;
                 alignment: start;
                 BodyText { text: "Select a rule to change it, or add one."; wrap: word-wrap; }
             }
             if root.editing: VerticalLayout {
-                padding: 18px;
+                padding: Space.card;
                 spacing: 14px;
                 alignment: start;
                 HorizontalLayout {

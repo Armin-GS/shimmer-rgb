@@ -3,8 +3,9 @@
 // the window's notice line.
 import { Slider, Button, ScrollView, Switch, ComboBox } from "../components/glass.slint";
 import { Theme } from "../theme/steel.slint";
+import { Space } from "../theme/space.slint";
 import { Raised } from "../components/surfaces.slint";
-import { StatusDot, Card, Chip, Performance, Playing, TimedButton, Tips } from "../components/basics.slint";
+import { Row, StatusDot, Card, Chip, Performance, Playing, TimedButton, Tips } from "../components/basics.slint";
 import { InputsState } from "inputs.slint";
 import { HeaderView } from "devices.slint";
 import { LayoutState } from "layout.slint";
@@ -65,7 +66,7 @@ component DeviceTile inherits Rectangle {
         : root.h.source >= 4 && !root.h.accepted ? "Experimental: driven like a similar device, so it starts off until you accept that on the Devices page."
         : root.h.untested ? "Needs testing: not yet confirmed on this device."
         : "";
-    height: 40px;
+    height: Space.row;
     border-radius: 13px;
     Raised {
         width: 100%;
@@ -82,10 +83,10 @@ component DeviceTile inherits Rectangle {
         background: Theme.source-tints[root.h.through];
     }
     touch := TouchArea { clicked => { root.clicked(); } }
-    HorizontalLayout {
-        padding-left: 12px;
-        padding-right: 12px;
-        spacing: 10px;
+    Row {
+        has-light: true;
+        lit: root.h.on;
+        light: root.lit ? Theme.verified : Theme.attention;
         // the output's short title, then the device it is part of, cut first
         HorizontalLayout {
             spacing: 6px;
@@ -106,6 +107,7 @@ component DeviceTile inherits Rectangle {
         }
         if root.warning != "": warn := Rectangle {
             width: 16px;
+            height: 16px;
             Path {
                 width: 16px;
                 height: 16px;
@@ -120,7 +122,6 @@ component DeviceTile inherits Rectangle {
                 clicked => { root.clicked(); }
             }
         }
-        StatusDot { lit: root.h.on; colour: root.lit ? Theme.verified : Theme.attention; }
     }
 }
 
@@ -165,8 +166,7 @@ export component HomePage inherits Rectangle {
     property <int> tile-rows: Math.ceil(root.headers.length / 3);
 
     HorizontalLayout {
-        padding: 24px;
-        padding-top: 22px;
+        padding: Space.page;
         spacing: 18px;
 
         // ── What shows now, the canvas and the devices ───────────
@@ -221,7 +221,7 @@ export component HomePage inherits Rectangle {
                 vertical-stretch: 1;
                 min-height: 260px;
                 VerticalLayout {
-                    padding: 16px;
+                    padding: Space.card;
                     spacing: 10px;
                     HorizontalLayout {
                         spacing: 10px;
@@ -286,7 +286,7 @@ export component HomePage inherits Rectangle {
             Card {
                 vertical-stretch: 0;
                 VerticalLayout {
-                    padding: 16px;
+                    padding: Space.card;
                     spacing: 10px;
                     HorizontalLayout {
                         SectionTitle { text: "Brightness"; vertical-alignment: center; horizontal-stretch: 1; }
@@ -323,7 +323,7 @@ export component HomePage inherits Rectangle {
             Card {
                 vertical-stretch: 0;
                 VerticalLayout {
-                    padding: 16px;
+                    padding: Space.card;
                     spacing: 12px;
                     SectionTitle { text: "Quick switches"; }
                     Quick {
@@ -350,7 +350,7 @@ export component HomePage inherits Rectangle {
             if SetupState.count > 0: Card {
                 vertical-stretch: 0;
                 HorizontalLayout {
-                    padding: 16px;
+                    padding: Space.card;
                     spacing: 12px;
                     VerticalLayout {
                         padding-top: 1px;
@@ -378,7 +378,7 @@ export component HomePage inherits Rectangle {
             Card {
                 vertical-stretch: 0;
                 VerticalLayout {
-                    padding: 16px;
+                    padding: Space.card;
                     spacing: 10px;
                     SectionTitle { text: "Lighting now"; }
                     VerticalLayout {

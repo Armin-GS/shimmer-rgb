@@ -6,9 +6,10 @@
 import { Button, CheckBox, ComboBox, Slider, LineEdit, ScrollView } from "../components/glass.slint";
 import { LayoutItem, LedDots } from "layout.slint";
 import { Theme } from "../theme/steel.slint";
+import { Space } from "../theme/space.slint";
 import { Raised } from "../components/surfaces.slint";
 import { Setting, EffectList, EffectSettings, EffectState, EventDemo, ParamView } from "effects.slint";
-import { Playing, HoldButton, IconButton, Chip } from "../components/basics.slint";
+import { Row, Playing, HoldButton, IconButton, Chip } from "../components/basics.slint";
 import { Plate, Tag, SectionTitle, ItemTitle, ItemText, Caption, Hint, Tiny } from "../components/classes.slint";
 
 // A part of a layer's effect: `bit` names it, `index` is its switch among the effect's settings,
@@ -430,7 +431,7 @@ component LayerRow inherits Rectangle {
     in property <int> index;
     in property <int> count;
     in property <bool> chosen;
-    height: 44px;
+    height: Space.row;
     border-radius: 10px;
     Raised {
         width: 100%;
@@ -444,17 +445,11 @@ component LayerRow inherits Rectangle {
         border-color: Theme.accent;
     }
     TouchArea { clicked => { SceneState.pick(0, root.index, 0, false); } }
-    HorizontalLayout {
-        padding-left: 12px;
-        padding-right: 10px;
-        spacing: 10px;
-        VerticalLayout {
-            alignment: center;
+    Row {
         CheckBox {
             accessible-label: "Layer on";
             on: root.l.visible;
             toggled => { SceneState.set-layer(SceneState.selected, root.index, { kind: root.l.kind, target: root.l.target, blend: root.l.blend, opacity: root.l.opacity, visible: self.checked, follows: root.l.follows }); }
-        }
         }
         ItemTitle {
  text: EffectList.tiles[root.l.kind].name;
@@ -490,16 +485,14 @@ component PartRow inherits Rectangle {
     in property <int> index;
     in property <int> count;
     in property <bool> chosen;
-    height: 36px;
+    height: Space.row-low;
     border-radius: 8px;
     background: root.chosen ? Theme.glass : transparent;
     border-width: root.chosen ? 1px : 0px;
     border-color: Theme.accent;
     TouchArea { clicked => { SceneState.pick(1, root.layer, root.p.bit, false); } }
-    HorizontalLayout {
-        padding-left: 22px;
-        padding-right: 10px;
-        spacing: 8px;
+    Row {
+        padding-left: 24px;
         VerticalLayout {
             alignment: center;
             CheckBox {
@@ -729,7 +722,7 @@ export component ScenesPage inherits FocusScope {
                     height: parent.height;
                     VerticalLayout {
                         width: side.visible-width;
-                        padding: 14px;
+                        padding: Space.card;
                         spacing: 6px;
                         alignment: start;
                         HorizontalLayout {
