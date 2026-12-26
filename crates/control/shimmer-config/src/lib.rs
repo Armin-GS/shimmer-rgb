@@ -1572,6 +1572,37 @@ pub struct Preferences {
     /// The display the Screen effect follows, by its device name (`\\.\DISPLAY2`); empty: the main one.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub display: String,
+    #[serde(default)]
+    pub shuffle: Shuffle,
+}
+
+/// Effects and scenes shown in turn (the Home page's Shuffle).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Shuffle {
+    pub on: bool,
+    /// Minutes each one shows.
+    pub every: u16,
+    /// Mixed, each once before any comes again; else in the list's order.
+    pub random: bool,
+    pub effects: Vec<shimmer_effects::Kind>,
+    /// By name.
+    pub scenes: Vec<String>,
+    /// When the last turn came, in seconds since 1970, so the wait goes on over a restart.
+    pub turned: u64,
+}
+
+impl Default for Shuffle {
+    fn default() -> Self {
+        Self {
+            on: false,
+            every: 30,
+            random: true,
+            effects: Vec::new(),
+            scenes: Vec::new(),
+            turned: 0,
+        }
+    }
 }
 
 /// Everything the user made, in one file (Settings, Backup): the components on each header with
@@ -1660,6 +1691,7 @@ impl Default for Preferences {
             audio_output: String::new(),
             sensitivity: full(),
             display: String::new(),
+            shuffle: Shuffle::default(),
         }
     }
 }

@@ -15,7 +15,7 @@ use std::path::PathBuf;
 type Check = (&'static str, fn(&mut World) -> Outcome);
 
 /// The checks by name, in the order they run.
-const CHECKS: [Check; 19] = [
+const CHECKS: [Check; 20] = [
     ("devices", device_list),
     ("smoke", smoke),
     ("parts", parts),
@@ -26,6 +26,7 @@ const CHECKS: [Check; 19] = [
     ("rules", rules),
     ("sun", sun),
     ("timer", timer),
+    ("shuffle", shuffle),
     ("crash", crash),
     ("picture", picture),
     ("editing", editing),
@@ -971,6 +972,101 @@ fn timer(w: &mut World) -> Outcome {
     std::thread::sleep(std::time::Duration::from_millis(500));
     window.shot(&w.dir.join("timer.png"))?;
     drop(window);
+    daemon.quit(w)?;
+    no_crash(w)
+}
+
+/// The shuffle shows an effect and a scene in turn (a simulated minute is a second), waits while a
+/// rule shows, goes on after a restart, and stops when something else is picked by hand; the
+/// lights switch turns them dark and back.
+fn shuffle(w: &mut World) -> Outcome {
+    use shimmer_api::{Layer, Lighting, Rule, Scene, Schedule, Shuffle, When};
+    let wled = lights::Wled::start(30)?;
+    let daemon = Rgbd::start(w)?;
+    let link = Link::open();
+    link.send(Command::Network(vec![(4, wled.address.clone())]));
+    link.send(across(4, 30));
+    let solid = |rgb| {
+        let mut e = Kind::Solid.defaults();
+        e.colour = rgb;
+        e
+    };
+    let (red, blue, green) = ([200, 0, 0], [0, 0, 200], [0, 200, 0]);
+    link.send(Command::SetScenes(vec![Scene {
+        name: "Red".into(),
+        layer: vec![Layer::whole(solid(red))],
+        ..Default::default()
+    }]));
+    link.send(Command::Effect(Some(solid(blue))));
+    until("the effect by hand", 5.0, || all(&wled, blue))?;
+    let set = Shuffle {
+        on: true,
+        every: 3,
+        random: false,
+        effects: vec![Kind::Solid],
+        scenes: vec!["Red".into(), "Deleted".into()],
+        turned: 0,
+    };
+    link.send(Command::SetShuffle(set));
+    until("the first turn at once", 2.0, || all(&wled, red))?;
+    link.wait("what comes next", |e| match e {
+        Event::Shuffle { set, next, at } => {
+            (set.on && next == "Solid colour" && at.is_some()).then_some(())
+        }
+        _ => None,
+    })?;
+    until("the effect's turn", 6.0, || all(&wled, blue))?;
+    // a setting of the effect that shows is no other effect
+    link.send(Command::Effect(Some(solid(green))));
+    until("a changed setting", 2.0, || all(&wled, green))?;
+    until("the scene's turn", 6.0, || all(&wled, red))?;
+    until("the effect as it was left", 6.0, || all(&wled, green))?;
+    link.send(Command::ToggleLights);
+    until("the lights off", 3.0, || all(&wled, [0; 3]))?;
+    link.send(Command::ToggleLights);
+    until("the lights on", 3.0, || {
+        all(&wled, red).or(all(&wled, green))
+    })?;
+    let rule = [90, 0, 90];
+    link.send(Command::SetSchedule(Schedule {
+        rule: vec![Rule {
+            on: true,
+            when: When::Locked,
+            lighting: Lighting::Effect(solid(rule)),
+            brightness: 100,
+            fade: 0,
+        }],
+        ..Default::default()
+    }));
+    w.set("locked", json!(true))?;
+    until("the rule", 6.0, || all(&wled, rule))?;
+    std::thread::sleep(std::time::Duration::from_secs(5));
+    must(all(&wled, rule).is_some(), "a turn came over the rule")?;
+    w.set("locked", json!(false))?;
+    until("the turns after the rule", 8.0, || all(&wled, red))?;
+    until("the next one", 6.0, || all(&wled, green))?;
+    let mut window = {
+        drop(link);
+        Window::open(w)?
+    };
+    std::thread::sleep(std::time::Duration::from_millis(1500));
+    window.shot(&w.dir.join("shuffle.png"))?;
+    drop(window);
+    daemon.quit(w)?;
+    let daemon = Rgbd::start(w)?;
+    let link = Link::open();
+    link.send(Command::Network(vec![(4, wled.address.clone())]));
+    link.send(across(4, 30));
+    until("red after a restart", 12.0, || all(&wled, red))?;
+    until("green after a restart", 8.0, || all(&wled, green))?;
+    link.send(Command::Effect(Some(Kind::Plasma.defaults())));
+    link.wait("the stop", |e| match e {
+        Event::Shuffle { set, next, .. } => (!set.on && next.is_empty()).then_some(()),
+        _ => None,
+    })?;
+    std::thread::sleep(std::time::Duration::from_secs(4));
+    must(all(&wled, red).is_none(), "a turn came after the stop")?;
+    drop(link);
     daemon.quit(w)?;
     no_crash(w)
 }

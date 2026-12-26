@@ -568,6 +568,20 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         ],
     );
     ui.global::<HomeState>().set_brightness(80.0);
+    views::show_shuffle(
+        &ui,
+        &shimmer_api::Shuffle {
+            effects: vec![
+                shimmer_api::Kind::Fire,
+                shimmer_api::Kind::Aurora,
+                shimmer_api::Kind::Plasma,
+            ],
+            scenes: vec!["Gaming".into(), "Evening".into()],
+            ..Default::default()
+        },
+        &scenes,
+    );
+
     // Wednesday 19:30, as on the Schedule page
     ui.global::<HomeState>()
         .set_next(views::next_period(&schedule, 2, 19 * 60 + 30).into());
@@ -659,6 +673,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             (1, "effects-forza"),
             (1, "effects-typing"),
             (1, "effects-audio"),
+            (0, "home-dark"),
+            (0, "home-shuffle"),
             (0, "home-tip"),
             (0, "readme-home"),
             (1, "readme-effects"),
@@ -922,11 +938,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 );
             }
             // the G.Skill stick's warning hovered: its tooltip, after the pause it waits
+            let lit = if name == "home-dark" { 0.0 } else { 80.0 };
+            ui.global::<HomeState>().set_brightness(lit);
+            ui.global::<ShuffleState>().set_open(name == "home-shuffle");
             let tips = ui.global::<Tips>();
             if name == "home-tip" {
-                tips.set_x(885.0);
-                tips.set_top(487.0);
-                tips.set_bottom(503.0);
+                tips.set_x(663.0);
+                tips.set_top(698.0);
+                tips.set_bottom(714.0);
                 tips.set_text(format!("Risk: {RISK}").into());
                 std::thread::sleep(std::time::Duration::from_millis(700));
                 slint::platform::update_timers_and_animations();

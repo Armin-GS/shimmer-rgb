@@ -295,6 +295,7 @@ export component Slider inherits Rectangle {
     in property <float> step: 1;
     in property <bool> enabled: true;
     out property <bool> has-focus: focus.has-focus;
+    out property <bool> has-hover: touch.has-hover;
     callback changed(float);
     callback released(float);
     property <float> span: Math.max(root.maximum - root.minimum, 0.0001);

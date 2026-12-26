@@ -2,15 +2,15 @@
 //! and the page renderer (`examples/screens.rs`); both include the Slint modules at their root.
 
 use crate::{
-    AutomaticState, ColourText, ComponentRow, DiagRow, DiagSecond, DiagState, EffectState,
-    FoundGroup, FoundState, FoundView, HeaderView, HomeState, InputsState, LayerView, LayoutDot,
-    LayoutItem, LayoutState, LayoutZone, MainWindow, ModelDot, ModelView, NetworkLight, ParamView,
-    PartView, Performance, PeriodView, RuleView, SceneBox, SceneCell, SceneState, SceneView,
-    ScheduleState, SpaceView,
+    AutomaticState, ColourText, ComponentRow, DiagRow, DiagSecond, DiagState, EffectList,
+    EffectState, FoundGroup, FoundState, FoundView, HeaderView, HomeState, InputsState, LayerView,
+    LayoutDot, LayoutItem, LayoutState, LayoutZone, MainWindow, ModelDot, ModelView, NetworkLight,
+    ParamView, PartView, Performance, PeriodView, RuleView, SceneBox, SceneCell, SceneState,
+    SceneView, ScheduleState, ShuffleChoice, ShuffleState, SpaceView,
 };
 use shimmer_api::{
     Blend, Effect, Follows, Found, FoundStatus, Kind, Layer, Lighting, Param, Scene, Schedule,
-    Target, When,
+    Shuffle, Target, When,
 };
 use shimmer_canvas::{Canvas, HEIGHT, Shape, WIDTH};
 use shimmer_config::{Component, Place, Scenes, Setup};
@@ -2397,6 +2397,63 @@ pub fn show_resources(
             .into(),
     );
     s.set_rising(rising);
+}
+
+/// The times each turn of the shuffle can last, in minutes, as the Home page lists them.
+pub const SHUFFLE_TIMES: [u16; 5] = [5, 15, 30, 60, 24 * 60];
+
+/// Fills the Shuffle card: its settings, and every scene and effect that can take a turn. An effect
+/// that follows a game is left out: without its game it shows nothing.
+pub fn show_shuffle(ui: &MainWindow, set: &Shuffle, scenes: &Scenes) {
+    let scene = |s: &shimmer_api::Scene| ShuffleChoice {
+        name: s.name.as_str().into(),
+        scene: true,
+        tile: 0,
+        marked: set.scenes.contains(&s.name),
+    };
+    let own = shimmer_api::user_effect_loaded(&shimmer_api::user_effect(0));
+    let tiles = ui.global::<EffectList>().get_tiles();
+    let effects = Kind::ALL.iter().enumerate().filter_map(|(i, &k)| {
+        let tile = tiles.row_data(i)?;
+        (!tile.game && (k != Kind::User || own)).then(|| ShuffleChoice {
+            name: tile.name,
+            scene: false,
+            tile: i as i32,
+            marked: set.effects.contains(&k),
+        })
+    });
+    let choices: Vec<_> = scenes.scene.iter().map(scene).chain(effects).collect();
+    let g = ui.global::<ShuffleState>();
+    g.set_count(choices.iter().filter(|c| c.marked).count() as i32);
+    // the same rows are kept, so an open list stays where it was scrolled to
+    let shown = g.get_choices();
+    if shown.row_count() == choices.len() {
+        for (i, c) in choices.into_iter().enumerate() {
+            if shown.row_data(i).as_ref() != Some(&c) {
+                shown.set_row_data(i, c);
+            }
+        }
+    } else {
+        g.set_choices(ModelRc::new(VecModel::from(choices)));
+    }
+    g.set_on(set.on);
+    let every = SHUFFLE_TIMES.iter().position(|&t| t == set.every);
+    g.set_every(every.unwrap_or(2) as i32);
+    g.set_order((!set.random).into());
+}
+
+/// Marks a scene or effect to take a turn, or takes the mark away.
+pub fn mark_turn(set: &mut Shuffle, choice: &ShuffleChoice) {
+    fn flip<T: PartialEq>(list: &mut Vec<T>, item: T) {
+        match list.iter().position(|i| *i == item) {
+            Some(i) => drop(list.remove(i)),
+            None => list.push(item),
+        }
+    }
+    match choice.scene {
+        true => flip(&mut set.scenes, choice.name.to_string()),
+        false => flip(&mut set.effects, Kind::ALL[choice.tile as usize]),
+    }
 }
 
 /// Fills the Home page's "Now" line: what the schedule shows (`scheduled`), else what was set by

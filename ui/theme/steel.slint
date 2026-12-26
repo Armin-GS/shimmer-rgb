@@ -21,6 +21,8 @@ export global Theme {
     in-out property <color> attention: #F2B544;
     in-out property <color> attention-fill: #2A2614;
     in-out property <color> danger: #F06A6A;
+    // a lamp that is lit
+    out property <color> lamp: root.light ? #F2A500 : #FFCB66;
     // risk levels 1 to 5: green, blue, yellow, orange, red
     out property <[color]> levels: root.light ? [#0E8F76, #2F6FB5, #B79A00, #D06A10, #C2302C] : [#4FD1B4, #7DA9DA, #EADB6A, #E8913A, #D8433F];
     // the look of the surfaces (`components/surfaces.slint`): false glass, true soft. Each role

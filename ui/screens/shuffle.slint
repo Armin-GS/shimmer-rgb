@@ -1,0 +1,184 @@
+// The Home page's Shuffle card: effects and scenes shown in turn. One list marks which, two small
+// lists say how often and in what order, and a round button starts and stops it.
+
+import { Theme } from "../theme/steel.slint";
+import { Space } from "../theme/space.slint";
+import { Raised } from "../components/surfaces.slint";
+import { ComboBox, ScrollView } from "../components/glass.slint";
+import { Card, IconButton } from "../components/basics.slint";
+import { Floating, SectionTitle, BodyText, Hint } from "../components/classes.slint";
+import { EffectList, EffectState } from "effects.slint";
+
+// A scene, or an effect by its tile, that can take a turn.
+export struct ShuffleChoice {
+    name: string,
+    scene: bool,
+    tile: int,
+    marked: bool,
+}
+
+export global ShuffleState {
+    // the scenes, then the effects; listed anew by `list` when the list opens
+    in property <[ShuffleChoice]> choices;
+    callback list();
+    // how many are marked
+    in property <int> count;
+    in property <bool> on;
+    // what comes next and when ("at 18:45"; empty while the schedule or a rule shows)
+    in property <string> next;
+    in property <string> at;
+    in property <int> every;
+    in property <int> order;
+    callback mark(int);
+    callback set-every(int);
+    callback set-order(int);
+    callback set-on(bool);
+    // opens the list (the page renders)
+    in-out property <bool> open;
+}
+
+component Choice inherits Rectangle {
+    in property <ShuffleChoice> c;
+    callback clicked;
+    height: Space.control;
+    border-radius: 8px;
+    background: touch.has-hover ? Theme.row-hover : transparent;
+    accessible-role: checkbox;
+    accessible-label: root.c.name + " takes a turn";
+    accessible-checkable: true;
+    accessible-checked: root.c.marked;
+    accessible-action-default => { root.clicked(); }
+    touch := TouchArea { clicked => { root.clicked(); } }
+    HorizontalLayout {
+        padding-left: 6px;
+        padding-right: 8px;
+        spacing: Space.gap;
+        cross-axis-alignment: center;
+        Rectangle {
+            width: 34px;
+            height: 22px;
+            border-radius: 5px;
+            clip: true;
+            background: root.c.scene ? Theme.track : EffectList.tiles[root.c.tile].preview;
+            if !root.c.scene && EffectState.thumbs[root.c.tile].width > 0: Image {
+                width: 100%;
+                height: 100%;
+                source: EffectState.thumbs[root.c.tile];
+                image-fit: fill;
+            }
+            if root.c.scene: Path {
+                width: 9px;
+                height: 10px;
+                viewbox-width: 9;
+                viewbox-height: 12;
+                commands: "M 0 0 L 9 6 L 0 12 Z";
+                fill: Theme.text-mid;
+            }
+        }
+        BodyText { text: root.c.name; color: root.c.marked ? Theme.text-high : Theme.text-mid; overflow: elide; horizontal-stretch: 1; }
+        Path {
+            width: 12px;
+            height: 12px;
+            viewbox-width: 12;
+            viewbox-height: 12;
+            commands: "M 2.5 6.5 L 5 9 L 9.5 3.5";
+            stroke: root.c.marked ? Theme.accent-text : transparent;
+            stroke-width: 1.6px;
+        }
+    }
+}
+
+export component ShuffleCard inherits Card {
+    vertical-stretch: 0;
+    VerticalLayout {
+        padding: Space.card;
+        spacing: Space.gap;
+        HorizontalLayout {
+            spacing: Space.gap;
+            cross-axis-alignment: center;
+            VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: 2px;
+                SectionTitle { text: "Shuffle"; }
+                Hint {
+                    overflow: elide;
+                    text: !ShuffleState.on ? (ShuffleState.count > 1 ? "Your scenes and effects in turn" : "Choose two or more to start")
+                        : ShuffleState.next == "" ? "Nothing left to show"
+                        : ShuffleState.at == "" ? "Waits for the schedule or rule"
+                        : "Next: " + ShuffleState.next + " " + ShuffleState.at;
+                }
+            }
+            IconButton {
+                label: ShuffleState.on ? "Stop the shuffle" : "Start the shuffle";
+                enabled: ShuffleState.on || ShuffleState.count > 1;
+                tint: ShuffleState.on ? Theme.verified : Theme.text-high;
+                commands: ShuffleState.on ? "M 4.5 4.5 L 11.5 4.5 L 11.5 11.5 L 4.5 11.5 Z" : "M 5 3.5 L 12.5 8 L 5 12.5 Z";
+                clicked => { ShuffleState.set-on(!ShuffleState.on); }
+            }
+        }
+        list-button := Rectangle {
+            height: Space.control;
+            accessible-role: button;
+            accessible-label: "Choose what takes turns";
+            accessible-action-default => { list-touch.clicked(); }
+            Raised { width: 100%; height: 100%; border-radius: 10px; hover: list-touch.has-hover; down: list-touch.pressed; }
+            HorizontalLayout {
+                padding-left: Space.edge;
+                padding-right: Space.edge;
+                cross-axis-alignment: center;
+                BodyText { text: ShuffleState.count == 0 ? "Choose scenes and effects" : ShuffleState.count + " chosen"; color: Theme.text-high; horizontal-stretch: 1; overflow: elide; }
+                Path {
+                    width: 10px;
+                    height: 10px;
+                    viewbox-width: 12;
+                    viewbox-height: 12;
+                    commands: "M 2 4 L 6 8 L 10 4";
+                    stroke: Theme.text-mid;
+                    stroke-width: 1.4px;
+                }
+            }
+            list-touch := TouchArea { clicked => { ShuffleState.list(); popup.show(); } }
+            property <bool> show-it: ShuffleState.open;
+            changed show-it => { if self.show-it { list-touch.clicked(); } else { popup.close(); } }
+            popup := PopupWindow {
+                // wider than the card, in line with it at the right
+                x: list-button.width - self.width;
+                y: list-button.height + 4px;
+                width: 400px;
+                height: 304px;
+                close-policy: close-on-click-outside;
+                Floating { radius: 12px; }
+                ScrollView {
+                    x: 8px;
+                    y: 8px;
+                    width: parent.width - 12px;
+                    height: parent.height - 16px;
+                    content-height: Math.ceil(ShuffleState.choices.length / 2) * Space.control;
+                    for c[i] in ShuffleState.choices: Choice {
+                        x: Math.mod(i, 2) * 190px;
+                        y: Math.floor(i / 2) * Space.control;
+                        width: 186px;
+                        c: c;
+                        clicked => { ShuffleState.mark(i); }
+                    }
+                }
+            }
+        }
+        HorizontalLayout {
+            spacing: Space.gap;
+            ComboBox {
+                accessible-label: "How long each one shows";
+                model: ["Every 5 min", "Every 15 min", "Every 30 min", "Every hour", "Every day"];
+                index: ShuffleState.every;
+                selected => { ShuffleState.set-every(self.current-index); }
+            }
+            ComboBox {
+                min-width: 100px;
+                accessible-label: "Order";
+                model: ["Mixed", "In order"];
+                index: ShuffleState.order;
+                selected => { ShuffleState.set-order(self.current-index); }
+            }
+        }
+    }
+}

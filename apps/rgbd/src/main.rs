@@ -13,7 +13,7 @@ use devices::Job;
 use devices::network::Through;
 use shimmer_api::{
     API_VERSION, COMMAND_PIPE, CONTROL_PIPE, Command, EVENT_PIPE, Effect, Event, Kind, Layer,
-    Lighting, Scene, Schedule, Shown,
+    Lighting, Scene, Schedule, Shown, Shuffle,
 };
 use shimmer_config::{EffectSettings, Preferences, Scenes};
 use shimmer_platform::{
@@ -63,6 +63,160 @@ fn off_in() -> Event {
         left,
         of,
         dark: TIMED_OFF.load(Relaxed),
+    }
+}
+
+/// What comes in one turn of the shuffle.
+#[derive(Clone, Debug, PartialEq)]
+enum Turn {
+    Effect(Kind),
+    Scene(String),
+}
+
+impl Turn {
+    fn name(&self) -> &str {
+        match self {
+            Turn::Effect(k) => k.name(),
+            Turn::Scene(name) => name,
+        }
+    }
+
+    /// What a change by hand shows; `None` for one that leaves the effect or scene as it is.
+    fn of(command: &Command) -> Option<Option<Self>> {
+        match command {
+            Command::Effect(e) => Some(e.map(|e| Turn::Effect(e.kind))),
+            Command::Scene(s) => Some(s.as_ref().map(|s| Turn::Scene(s.name.clone()))),
+            Command::AllOff => Some(None),
+            _ => None,
+        }
+    }
+
+    /// What was last set by hand or by a turn.
+    fn showing<W>(o: &Outbox<W>) -> Option<Self> {
+        let scene = o.scene.clone().flatten().map(Turn::Scene);
+        scene.or_else(|| Some(Turn::Effect(o.effect.flatten()?.kind)))
+    }
+}
+
+/// The shuffle: what it is set to, the turns still to come before all begin again, the last one
+/// it showed, and whether it was just started.
+#[derive(Default)]
+struct ShuffleRun {
+    set: Shuffle,
+    queue: Vec<Turn>,
+    shown: Option<Turn>,
+    start: bool,
+}
+
+static SHUFFLE: std::sync::LazyLock<Mutex<ShuffleRun>> = std::sync::LazyLock::new(Mutex::default);
+
+impl ShuffleRun {
+    /// The turn after `now`, among what is chosen and exists; `None` with fewer than two.
+    fn next(&mut self, now: Option<&Turn>, scenes: &[Scene]) -> Option<&Turn> {
+        let there = |n: &&String| scenes.iter().any(|s| s.name == **n);
+        let own = |k: &&Kind| {
+            **k != Kind::User || shimmer_api::user_effect_loaded(&shimmer_api::user_effect(0))
+        };
+        let (named, kinds) = (&self.set.scenes, &self.set.effects);
+        let mut all: Vec<_> = named
+            .iter()
+            .filter(there)
+            .cloned()
+            .map(Turn::Scene)
+            .collect();
+        all.extend(kinds.iter().filter(own).copied().map(Turn::Effect));
+        if all.len() < 2 {
+            return None;
+        }
+        self.queue.retain(|t| all.contains(t));
+        if self.queue.is_empty() {
+            if self.set.random {
+                use std::hash::{BuildHasher, RandomState};
+                let dice = RandomState::new();
+                all.sort_by_cached_key(|t| dice.hash_one(t.name()));
+                if all.first() == now {
+                    all.rotate_left(1);
+                }
+            } else if let Some(i) = all.iter().position(|t| Some(t) == now) {
+                all.rotate_left(i + 1);
+            }
+            self.queue = all;
+        }
+        self.queue.first()
+    }
+}
+
+/// Shows the shuffle's next turn when its time came (called every second) and tells the UI what
+/// comes next. A turn waits while the lights are dark and while the schedule's period or a rule
+/// shows; the first one after a start waits for neither.
+fn turn_shuffle(
+    outbox: &Mutex<Outbox<&File>>,
+    queues: &Mutex<Option<Queues>>,
+    schedule: &Sender<ScheduleMsg>,
+    prefs: &Path,
+) {
+    let clock = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+    let now = clock.unwrap_or_default().as_secs();
+    let command = {
+        let mut o = outbox.lock().unwrap();
+        let mut run = SHUFFLE.lock().unwrap();
+        let ready = o.ready && o.scenes.is_some();
+        if !ready && run.set.on {
+            return;
+        }
+        let minute = if cfg!(feature = "sim") { 1 } else { 60 }; // a simulated minute is a second
+        let wait = u64::from(run.set.every.max(1)) * minute;
+        run.set.turned = run.set.turned.min(now); // the clock went back
+        let scheduled =
+            matches!(o.schedule_state, Some((p, None, r)) if p.is_some() || r.is_some());
+        let showing = Turn::showing(&o);
+        let scenes = o.scenes.clone().unwrap_or_default();
+        let due = run.start || (!scheduled && !DARK.load(Relaxed) && now >= run.set.turned + wait);
+        let turn = if run.set.on && due {
+            run.next(showing.as_ref(), &scenes).cloned()
+        } else {
+            None
+        };
+        run.start = false;
+        let after = turn.clone().or(showing);
+        if let Some(turn) = &turn {
+            run.queue.remove(0);
+            run.shown = Some(turn.clone());
+            run.set.turned = now;
+            shimmer_platform::note(LOG, &format!("shuffle: {}", turn.name()));
+        }
+        let next = if run.set.on {
+            let next = run.next(after.as_ref(), &scenes);
+            next.map_or(String::new(), |t| t.name().into())
+        } else {
+            String::new()
+        };
+        let waits = scheduled && turn.is_none();
+        let event = Event::Shuffle {
+            at: (!next.is_empty() && !waits).then_some(run.set.turned + wait),
+            set: run.set.clone(),
+            next,
+        };
+        if o.shuffle.as_ref() != Some(&event) {
+            o.send(event);
+        }
+        turn.map(|t| {
+            (
+                t.clone(),
+                run.set.clone(),
+                scenes
+                    .into_iter()
+                    .find(|s| t == Turn::Scene(s.name.clone())),
+            )
+        })
+    };
+    if let Some((turn, set, scene)) = command {
+        change_prefs(prefs, outbox, |p| p.shuffle = set);
+        let command = match turn {
+            Turn::Effect(kind) => Command::Pick(kind),
+            Turn::Scene(_) => Command::Scene(scene),
+        };
+        handle(command, outbox, queues, schedule, prefs);
     }
 }
 
@@ -303,9 +457,14 @@ fn run() -> std::io::Result<()> {
     }
     let o = outbox.clone();
     thread::spawn(move || watch_memory(&o));
-    let o = outbox.clone();
-    let q = queues.clone();
-    thread::spawn(move || watch_inputs(&o, &q, &effects));
+    SHUFFLE.lock().unwrap().set = prefs.shuffle.clone();
+    let (o, q, s, p) = (
+        outbox.clone(),
+        queues.clone(),
+        to_schedule.clone(),
+        prefs_path.clone(),
+    );
+    thread::spawn(move || watch_inputs(&o, &q, &s, &p));
 
     let ui = std::env::current_exe()?.with_file_name("shimmer-ui.exe");
     let o = outbox.clone();
@@ -594,7 +753,38 @@ fn handle(
         follow_power(queues, None);
         outbox.lock().unwrap().send(off_in());
     }
+    // another effect or scene picked by hand, or all off, stops the shuffle
+    if let Some(what) = Turn::of(&command) {
+        let showing = Turn::showing(&outbox.lock().unwrap());
+        let mut run = SHUFFLE.lock().unwrap();
+        if run.set.on && (what.is_none() || (what != run.shown && what != showing)) {
+            run.set.on = false;
+            let set = run.set.clone();
+            drop(run);
+            change_prefs(prefs, outbox, |p| p.shuffle = set);
+        }
+    }
     match command {
+        Command::ToggleLights => {
+            let commands = hotkey_commands(0, &outbox.lock().unwrap());
+            for c in commands {
+                handle(c, outbox, queues, schedule, prefs);
+            }
+        }
+        Command::SetShuffle(new) => {
+            let set = {
+                let mut run = SHUFFLE.lock().unwrap();
+                run.start = new.on && !run.set.on;
+                run.set = Shuffle {
+                    turned: run.set.turned,
+                    ..new
+                };
+                run.queue.clear();
+                run.set.clone()
+            };
+            change_prefs(prefs, outbox, |p| p.shuffle = set);
+            turn_shuffle(outbox, queues, schedule, prefs);
+        }
         Command::OffIn(minutes) => {
             let wait = Duration::from_secs(u64::from(minutes) * 60);
             #[cfg(feature = "sim")]
@@ -1314,10 +1504,16 @@ fn keep_rocket_league(outbox: &Mutex<Outbox<&File>>, prefs: &Path) {
 /// Tells the UI which games' data arrives (checked once a second, sent on change), each device's
 /// frame counts every second while Settings, Diagnostics is open (`Event::Rates`) and, about ten
 /// times a second while effects follow inputs, what the inputs give them (`Event::Inputs`).
-/// It turns the lights dark when `Command::OffIn` says so.
+/// It turns the lights dark when `Command::OffIn` says so, and shows the shuffle's turns.
 /// Every two seconds it also reads the user's effects folder again when it changed, and sends
 /// what failed in loading or in drawing as problems.
-fn watch_inputs(outbox: &Mutex<Outbox<&File>>, queues: &Mutex<Option<Queues>>, effects: &Path) {
+fn watch_inputs(
+    outbox: &Mutex<Outbox<&File>>,
+    queues: &Mutex<Option<Queues>>,
+    schedule: &Sender<ScheduleMsg>,
+    prefs: &Path,
+) {
+    let effects = &prefs.with_file_name("effects");
     let (mut told, mut was_running) = (Vec::new(), 0);
     for tick in 0u64.. {
         if tick % 10 == 0 {
@@ -1330,6 +1526,7 @@ fn watch_inputs(outbox: &Mutex<Outbox<&File>>, queues: &Mutex<Option<Queues>>, e
             if due == Some(true) || (due.is_some() && tick % 300 == 0) {
                 outbox.lock().unwrap().send(off_in());
             }
+            turn_shuffle(outbox, queues, schedule, prefs);
             let now = shimmer_inputs::receiving();
             if now != told {
                 outbox.lock().unwrap().send(Event::Receiving(now.clone()));
@@ -1496,6 +1693,7 @@ struct Outbox<W> {
     scene: Option<Option<String>>,
     scenes: Option<Vec<Scene>>,
     memory: Option<Event>,
+    shuffle: Option<Event>,
     brightness: Option<u8>,
     off_with_display: Option<bool>,
     ram_lighting: Option<bool>,
@@ -1536,6 +1734,7 @@ impl<W: Write> Outbox<W> {
             scene: None,
             scenes: None,
             memory: None,
+            shuffle: None,
             brightness: None,
             off_with_display: None,
             ram_lighting: None,
@@ -1591,6 +1790,7 @@ impl<W: Write> Outbox<W> {
             Event::Scene(ref s) => self.scene = Some(s.clone()),
             Event::Scenes(ref s) => self.scenes = Some(s.clone()),
             Event::Memory { .. } => self.memory = Some(event.clone()),
+            Event::Shuffle { .. } => self.shuffle = Some(event.clone()),
             Event::Brightness(v) => self.brightness = Some(v),
             Event::OffWithDisplay(on) => self.off_with_display = Some(on),
             Event::Notify(on) => NOTIFY.store(on, Relaxed),
@@ -1699,6 +1899,9 @@ impl<W: Write> Outbox<W> {
         if let Some(k) = self.hotkeys.clone() {
             self.send(Event::Hotkeys(k));
         }
+        if let Some(shuffle) = self.shuffle.clone() {
+            self.send(shuffle);
+        }
         if let Some(memory) = self.memory.clone() {
             self.send(memory);
         }
@@ -1750,6 +1953,55 @@ mod tests {
             Command::Effect(None)
         );
         let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn a_shuffle_shows_everything_once_before_anything_comes_again() {
+        let scene = |name: &str| Scene {
+            name: name.into(),
+            ..Default::default()
+        };
+        let scenes = [scene("Evening"), scene("Gaming")];
+        let mut run = ShuffleRun {
+            set: Shuffle {
+                random: false,
+                effects: vec![Kind::Fire, Kind::Plasma],
+                scenes: vec!["Gaming".into(), "Deleted".into()],
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        fn turns(
+            run: &mut ShuffleRun,
+            scenes: &[Scene],
+            now: &mut Option<Turn>,
+            n: usize,
+        ) -> Vec<String> {
+            (0..n)
+                .map(|_| {
+                    let turn = run.next(now.as_ref(), scenes).unwrap().clone();
+                    run.queue.remove(0);
+                    *now = Some(turn.clone());
+                    turn.name().to_string()
+                })
+                .collect()
+        }
+        // in order it goes on from what shows, without the scene that is gone
+        let mut now = Some(Turn::Effect(Kind::Fire));
+        let got = turns(&mut run, &scenes, &mut now, 5);
+        assert_eq!(got, ["Plasma", "Gaming", "Fire", "Plasma", "Gaming"]);
+        run.set.random = true;
+        run.queue.clear();
+        for _ in 0..20 {
+            let before = now.clone().unwrap().name().to_string();
+            let mut got = turns(&mut run, &scenes, &mut now, 3);
+            assert_ne!(got[0], before);
+            got.sort();
+            assert_eq!(got, ["Fire", "Gaming", "Plasma"]);
+        }
+        run.set.effects.pop();
+        run.set.scenes.clear();
+        assert!(run.next(None, &scenes).is_none()); // one alone takes no turns
     }
 
     #[test]

@@ -23,7 +23,7 @@
   <a href="CONTRIBUTING.md">Contributing</a>
 </p>
 
-![The Home page: what is lighting now and why, brightness, the inputs in use and the devices](docs/images/home.png)
+![The Home page: what is lighting now and why, brightness, the scenes, the shuffle and the devices](docs/images/home.png)
 
 ## Why
 
@@ -51,6 +51,7 @@ fight each other over the same controller. Shimmer RGB keeps four promises inste
 | **Games** | Counter-Strike 2, Dota 2, League of Legends, Forza, Rocket League and Microsoft Flight Simulator, from the data each game publishes for this purpose. Health, cooldowns, stuns, bombs and goals each get their own look, so a keyboard shows more than one colour wave. Game memory is never read. |
 | **Pictures and GIFs** | Add your own; they play across the desk as on a screen. |
 | **Scenes** | Stack effects as layers; a layer's opacity can follow the music or a load. Every change can be undone. |
+| **Shuffle** | Chosen effects and scenes take turns, mixed or in order, every few minutes to once a day. |
 | **Schedule and rules** | A weekly schedule that can follow sunrise and sunset, a timer that turns the lights off, and rules that switch the lighting when an app runs or fills the screen, when you are in a call, step away or lock the PC, or when it runs on battery. |
 | **Your own effects** | Write effects in Rust (or anything that compiles to WebAssembly). They run in a sandbox with a memory cap and are reloaded as you rebuild them. |
 | **Control from anywhere** | A tray menu, global shortcuts and `shimmerctl` for scripts and stream decks. |

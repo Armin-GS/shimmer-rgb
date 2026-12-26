@@ -4,7 +4,7 @@
 
 use shimmer_api::{
     Command, Daemon, Effect, Event, Found, Kind, Layer, Lighting, Period, Rule, Scene, Schedule,
-    When,
+    Shuffle, When,
 };
 use shimmer_config::{Backup, Component, Place, Scenes, Setup, WindowState};
 use slint::{Model, VecModel};
@@ -49,6 +49,8 @@ thread_local! {
     /// The schedule as the daemon last sent it (edits apply here first), the period on and the
     /// hold; UI thread only.
     static SCHEDULE: RefCell<(Schedule, Option<usize>, Option<u16>)> = RefCell::default();
+    /// The shuffle as the daemon last sent it (edits apply here first).
+    static SHUFFLE: RefCell<Shuffle> = RefCell::default();
     /// The rule that holds now, as the daemon last reported it.
     static RULE: Cell<Option<usize>> = const { Cell::new(None) };
     /// Settings, Diagnostics: whether it is open (frames are counted only then) and each device's
@@ -317,10 +319,16 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                     handles,
                 } => show_resources(&ui, mb, growth, cpu, fps, handles),
                 Event::Brightness(v) => ui.global::<HomeState>().set_brightness(v.into()),
-                Event::OffIn { left, of, dark } => {
+                Event::Shuffle { set, next, at } => {
+                    SHUFFLE.set(set);
+                    refresh_shuffle(&ui);
+                    let shuffle = ui.global::<ShuffleState>();
+                    shuffle.set_next(next.into());
+                    shuffle.set_at(at.map_or(String::new(), turn_time).into());
+                }
+                Event::OffIn { left, dark, .. } => {
                     let home = ui.global::<HomeState>();
                     home.set_off_left(left as i32);
-                    home.set_off_of(of as i32);
                     home.set_off_dark(dark);
                 }
                 Event::Inputs { inputs, running } => {
@@ -644,9 +652,39 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     let a = api.clone();
     home.on_set_brightness(move |v| a.send(Command::Brightness(v.round().clamp(0.0, 100.0) as u8)));
     let a = api.clone();
-    home.on_lights_off(move || a.send(Command::AllOff));
-    let a = api.clone();
-    home.on_off_in(move |m| a.send(Command::OffIn(m.clamp(0, 1440) as u16)));
+    home.on_toggle_lights(move || a.send(Command::ToggleLights));
+
+    // the shuffle: each change goes to the daemon, which runs it with the window closed too
+    let shuffle = ui.global::<ShuffleState>();
+    let weak = ui.as_weak();
+    shuffle.on_list(move || {
+        if let Some(ui) = weak.upgrade() {
+            refresh_shuffle(&ui);
+        }
+    });
+    let (a, weak) = (api.clone(), ui.as_weak());
+    let change = Rc::new(move |edit: &dyn Fn(&mut Shuffle)| {
+        SHUFFLE.with_borrow_mut(edit);
+        a.send(Command::SetShuffle(SHUFFLE.with_borrow(Shuffle::clone)));
+        if let Some(ui) = weak.upgrade() {
+            refresh_shuffle(&ui);
+        }
+    });
+    let c = change.clone();
+    shuffle.on_set_on(move |on| c(&|s| s.on = on));
+    let c = change.clone();
+    shuffle.on_set_every(move |i| c(&|s| s.every = SHUFFLE_TIMES[i.clamp(0, 4) as usize]));
+    let c = change.clone();
+    shuffle.on_set_order(move |i| c(&|s| s.random = i == 0));
+    let (c, weak) = (change.clone(), ui.as_weak());
+    shuffle.on_mark(move |i| {
+        let Some(ui) = weak.upgrade() else { return };
+        let choices = ui.global::<ShuffleState>().get_choices();
+        let Some(choice) = choices.row_data(i.max(0) as usize) else {
+            return;
+        };
+        c(&|s| mark_turn(s, &choice));
+    });
 
     // Effects page: a tile runs its effect with the default settings; a changed setting runs the
     // effect again with the settings shown.
@@ -1378,6 +1416,14 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 lightings
                     .filter(|l| named(l))
                     .for_each(|l| *l = Lighting::Scene(new.clone()));
+            });
+        }
+        if SHUFFLE.with_borrow(|s| s.scenes.contains(&old)) {
+            change(&|s| {
+                s.scenes
+                    .iter_mut()
+                    .filter(|n| **n == old)
+                    .for_each(|n| n.clone_from(&new))
             });
         }
         // the list shows the new name without a rebuild, so the name box keeps its focus
@@ -3651,6 +3697,24 @@ fn refresh_schedule(ui: &MainWindow) {
         })
     });
     refresh_home(ui);
+}
+
+/// Shows the shuffle's settings and, in its list, the scenes and effects there are.
+fn refresh_shuffle(ui: &MainWindow) {
+    let none = Scenes::default();
+    SHUFFLE.with_borrow(|s| {
+        SCENES.with_borrow(|sc| show_shuffle(ui, s, sc.as_ref().unwrap_or(&none)))
+    });
+}
+
+/// When a turn at `at` (seconds since 1970) comes, as "at 18:45".
+fn turn_time(at: u64) -> String {
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+    let left = at.saturating_sub(now.unwrap_or_default().as_secs());
+    let (_, minute, second) = shimmer_platform::local_time();
+    let then = (u64::from(minute) * 60 + u64::from(second) + left) / 60;
+    let day = if then >= 24 * 60 { "tomorrow at" } else { "at" };
+    format!("{day} {:02}:{:02}", then / 60 % 24, then % 60)
 }
 
 /// Shows on the Home page what is showing now.

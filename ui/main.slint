@@ -8,6 +8,7 @@ import { LayoutPage, LayoutState, LayoutItem, LayoutDot } from "screens/layout.s
 import { SchedulePage, ScheduleState, PeriodView } from "screens/schedule.slint";
 import { ScenesPage, SceneState, SceneView, LayerView } from "screens/scenes.slint";
 import { HomePage, HomeState } from "screens/home.slint";
+import { ShuffleState, ShuffleChoice } from "screens/shuffle.slint";
 import { LedEditor } from "screens/led-editor.slint";
 import { FirstRun } from "screens/first-run.slint";
 import { InputsPage, InputsState } from "screens/inputs.slint";
@@ -19,7 +20,7 @@ import { Units, Tips } from "components/basics.slint";
 import { ColourText } from "components/colours.slint";
 import { Marks, Floating, Scrim, SectionTitle, ItemText, Emphasis, Caption } from "components/classes.slint";
 
-export { SetupState, CheckLine, Theme, Units, ColourText, Tips, Performance, Shortcuts, PawnState, FoundState, NetworkState, NetworkLight, FoundView, FoundGroup, ModelPicker, ModelView, ModelDot, HeaderView, ComponentRow, EffectState, EffectList, LayoutState, LayoutItem, LayoutDot, ScheduleState, PeriodView, SceneState, SceneView, LayerView, HomeState, InputsState, AutomaticState, RuleView, DiagState, DiagRow, DiagSecond , UpdateState }
+export { ShuffleState, ShuffleChoice, SetupState, CheckLine, Theme, Units, ColourText, Tips, Performance, Shortcuts, PawnState, FoundState, NetworkState, NetworkLight, FoundView, FoundGroup, ModelPicker, ModelView, ModelDot, HeaderView, ComponentRow, EffectState, EffectList, LayoutState, LayoutItem, LayoutDot, ScheduleState, PeriodView, SceneState, SceneView, LayerView, HomeState, InputsState, AutomaticState, RuleView, DiagState, DiagRow, DiagSecond , UpdateState }
 
 // The soft light behind every page: three colours of what the lights show, set by the glue while
 // Home or Layout draws the effect, and kept on the other pages.

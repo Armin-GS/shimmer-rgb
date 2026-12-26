@@ -2,7 +2,7 @@
 //! owns the devices, over two one-way local named pipes as JSON lines; `Daemon` is the UI's end.
 
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
-pub use shimmer_config::{Lighting, Period, Rule, Schedule, Sun, When};
+pub use shimmer_config::{Lighting, Period, Rule, Schedule, Shuffle, Sun, When};
 pub use shimmer_effects::{
     Effect, Inputs, Kind, PICTURE, PICTURE_FRAMES, Param, SCREEN, demo, effect_time, inputs,
     load_user_effects, picture_module, sample_when_idle, set_effect_time, set_inputs,
@@ -41,7 +41,7 @@ pub const CONTROL_PIPE: &str = if cfg!(feature = "sim") {
     "shimmer-rgb-control"
 };
 /// Raised whenever a message changes shape.
-pub const API_VERSION: u32 = 62;
+pub const API_VERSION: u32 = 63;
 
 /// The Task Scheduler task that starts `rgbd` at logon with administrator rights; the UI starts
 /// it through the task too when it exists.
@@ -115,6 +115,11 @@ pub enum Command {
     /// Every device dark in so many minutes, keeping what it showed, until something is picked by
     /// hand, the PC wakes or this program starts again; 0 ends the wait or the dark.
     OffIn(u16),
+    /// The brightness to 0, and back to where it was; also ends the dark of `OffIn`.
+    ToggleLights,
+    /// Shows effects and scenes in turn, or stops; the daemon keeps the choice and when the last
+    /// turn came (`turned` is not read). Turned on, the first turn comes at once.
+    SetShuffle(Shuffle),
     /// Every device dark, keeping what it showed: used for sleep.
     Pause,
     /// Every device back to what it showed before `Pause`.
@@ -315,6 +320,14 @@ pub enum Event {
     /// its notification was clicked.
     UpdateOut {
         show: bool,
+    },
+    /// The effects and scenes shown in turn, on connect and after each change: the one that comes
+    /// next (empty while off) and when, in seconds since 1970; `None` while it waits for the
+    /// schedule's period or rule to end.
+    Shuffle {
+        set: Shuffle,
+        next: String,
+        at: Option<u64>,
     },
     /// Whether problems are told while the window is closed, on connect and after each change.
     Notify(bool),
