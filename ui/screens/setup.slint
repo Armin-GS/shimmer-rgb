@@ -1,7 +1,7 @@
 // Setup check page: is this PC set up for Shimmer RGB? One list, what to fix first, then what is
 // worth a look, then what is fine; each line that needs something has one button that does it.
 // The glue works the lines out when the page opens and on Check again, never in the background.
-import { Button, ScrollView } from "../components/glass.slint";
+import { Button, PageScroll } from "../components/glass.slint";
 import { Theme } from "../theme/steel.slint";
 import { Space } from "../theme/space.slint";
 import { Card, StatusDot } from "../components/basics.slint";
@@ -54,12 +54,9 @@ component Line inherits Rectangle {
 }
 
 export component SetupPage inherits Rectangle {
-    scroll := ScrollView {
-        VerticalLayout {
-            width: scroll.visible-width;
-            padding: Space.page;
-            spacing: 14px;
-            alignment: start;
+    PageScroll {
+        width: 100%;
+        height: 100%;
             HorizontalLayout {
                 spacing: 12px;
                 VerticalLayout {
@@ -97,6 +94,5 @@ export component SetupPage inherits Rectangle {
                 }
             }
             Hint { text: "Checked when the page opens or on Check again; nothing runs in the background."; }
-        }
     }
 }

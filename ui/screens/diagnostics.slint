@@ -1,10 +1,10 @@
 // Settings, Diagnostics: how many frames reach the devices each second. One graph for every
-// device together against the target (frame rate times devices), then one row per device with
-// its own small graph and the numbers of the last second. Counting runs only while it is open.
+// device together against the target (frame rate times devices), then a tile for each device with
+// its own small graph and the frames of the last second, as many to a row as fit. Counting runs only while it is open.
 
 import { Theme } from "../theme/steel.slint";
 import { Space } from "../theme/space.slint";
-import { Card } from "../components/basics.slint";
+import { Card, Row } from "../components/basics.slint";
 import { SectionTitle, ItemTitle, BodyText, Emphasis, Caption, Hint } from "../components/classes.slint";
 
 export struct DiagSecond {
@@ -64,25 +64,12 @@ component Spark inherits Rectangle {
     }
 }
 
-component Number inherits Text {
-    width: 64px;
-    color: Theme.text-high;
-    font-size: 13px;
-    font-family: "Cascadia Mono";
-    horizontal-alignment: right;
-    vertical-alignment: center;
-}
-
 // Part of the Performance section of Settings, under its settings.
 export component DiagnosticsSection inherits VerticalLayout {
     spacing: 14px;
     alignment: start;
     SectionTitle { text: "Frames each device gets"; }
-    BodyText {
- text: "Frames reaching each device a second: the frame rate set above while the lights move, 10 while they stand still. Amber means the device showed fewer than were drawn for it: its own pace held frames back (wireless, Dynamic Lighting) or sends failed.";
- 
- wrap: word-wrap;
- }
+    BodyText { text: "Frames reaching each device a second. Amber: some were held back by the device's own pace, or failed."; wrap: word-wrap; }
     Card {
         VerticalLayout {
             padding: Space.card;
@@ -101,42 +88,41 @@ export component DiagnosticsSection inherits VerticalLayout {
             }
         }
     }
-    HorizontalLayout {
-        padding-left: 12px;
-        padding-right: 12px;
-        spacing: 14px;
-        Rectangle { width: 10px; }
-        Hint { text: "Device"; min-width: 120px; horizontal-stretch: 1; }
-        Hint { text: "Last 60 s"; width: 120px; }
-        Hint { text: "Shown"; width: 64px; horizontal-alignment: right; }
-        Hint { text: "Held back"; width: 64px; horizontal-alignment: right; }
-        Hint { text: "Failed"; width: 64px; horizontal-alignment: right; }
-    }
-    for row in DiagState.rows: Rectangle {
-        height: 52px;
-        border-radius: 8px;
-        border-width: 1px;
-        border-color: Theme.well-edge;
-        background: Theme.card;
-        HorizontalLayout {
-            padding-left: 12px;
-            padding-right: 12px;
-            spacing: 14px;
+    tiles := Rectangle {
+        property <length> gap: Space.edge;
+        property <int> columns: max(1, floor((self.width + self.gap) / (230px + self.gap)));
+        property <length> wide: (self.width - (self.columns - 1) * self.gap) / self.columns;
+        property <length> tall: 92px;
+        height: max(0px, Math.ceil(DiagState.rows.length / self.columns) * (self.tall + self.gap) - self.gap);
+        for row[i] in DiagState.rows: Card {
+            x: Math.mod(i, tiles.columns) * (tiles.wide + tiles.gap);
+            y: floor(i / tiles.columns) * (tiles.tall + tiles.gap);
+            width: tiles.wide;
+            height: tiles.tall;
+            border-radius: 13px;
             VerticalLayout {
-                alignment: center;
-                Rectangle {
-                    width: 10px;
-                    height: 10px;
-                    border-radius: 5px;
-                    background: row.state == 0 ? Theme.verified : row.state == 1 ? Theme.attention : Theme.danger;
-                    animate background { duration: 300ms; }
+                padding-top: 10px;
+                padding-bottom: Space.edge;
+                spacing: 2px;
+                Row {
+                    has-light: true;
+                    lit: true;
+                    light: row.state == 0 ? Theme.verified : row.state == 1 ? Theme.attention : Theme.danger;
+                    light-label: row.state == 0 ? "Keeps up" : row.state == 1 ? "Shows fewer than drawn" : "Failing";
+                    Emphasis { text: row.name; overflow: elide; horizontal-stretch: 1; }
+                }
+                HorizontalLayout {
+                    padding-left: Space.edge;
+                    padding-right: Space.edge;
+                    Hint { text: row.shown + " a second" + (row.held == "0" ? "" : " · " + row.held + " held back") + (row.failed == "0" ? "" : " · " + row.failed + " failed"); overflow: elide; }
+                }
+                Rectangle { vertical-stretch: 1; }
+                HorizontalLayout {
+                    padding-left: Space.edge;
+                    padding-right: Space.edge;
+                    Spark { seconds: row.seconds; }
                 }
             }
-            Emphasis { text: row.name; vertical-alignment: center; overflow: elide; min-width: 120px; horizontal-stretch: 1; }
-            VerticalLayout { alignment: center; Spark { width: 120px; seconds: row.seconds; } }
-            Number { text: row.shown; }
-            Number { text: row.held; }
-            Number { text: row.failed; color: row.failed == "0" ? Theme.text-high : Theme.danger; }
         }
     }
     if DiagState.rows.length == 0: Hint {

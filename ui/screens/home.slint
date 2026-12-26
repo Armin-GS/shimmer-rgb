@@ -285,7 +285,7 @@ export component HomePage inherits Rectangle {
             HorizontalLayout {
             spacing: 8px;
             VerticalLayout {
-                padding-bottom: 8px;
+                padding-bottom: Space.shade - 2px;
                 LightsButton { on: root.lights-on; clicked => { HomeState.toggle-lights(); } }
             }
             Rectangle {
@@ -293,18 +293,15 @@ export component HomePage inherits Rectangle {
             height: 40px;
             // wider than its place, so the chips' shadows are not cut off
             scenes := ScrollView {
-                x: -10px;
-                y: -10px;
-                width: parent.width + 20px;
-                height: parent.height + 12px;
+                x: -Space.shade;
+                y: -Space.shade;
+                width: parent.width + 2 * Space.shade;
+                height: parent.height + Space.shade + 2px;
                 content-width: chips.preferred-width;
                 content-height: self.visible-height;
                 chips := HorizontalLayout {
                     spacing: 8px;
-                    padding-left: 10px;
-                    padding-right: 10px;
-                    padding-top: 10px;
-                    padding-bottom: 8px;
+                    padding: Space.shade;
                     alignment: start;
                     for scene[i] in SceneState.scenes: Chip {
                         text: scene.name;

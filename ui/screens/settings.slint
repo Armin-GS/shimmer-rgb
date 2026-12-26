@@ -1,6 +1,6 @@
 // Settings page: General, Safety (the limits this build always applies), Backup (one file out and
 // in), Performance (the background program's resources and the frame rate), Updates and About.
-import { InputWell, Switch, Button, CheckBox, ComboBox, Slider, ScrollView } from "../components/glass.slint";
+import { InputWell, Switch, Button, CheckBox, ComboBox, Slider, ScrollView, PageScroll } from "../components/glass.slint";
 import { SetupPage, SetupState } from "setup.slint";
 import { AboutSlint } from "std-widgets.slint";
 import { Theme } from "../theme/steel.slint";
@@ -212,13 +212,10 @@ export component SettingsPage inherits Rectangle {
         min-width: 600px;
         horizontal-stretch: 1;
         // ── General ──────────────────────────────────────────────
-        VerticalLayout {
+        PageScroll {
             visible: root.section == 0;
             width: parent.width;
             height: parent.height;
-            padding: Space.page;
-            spacing: 14px;
-            alignment: start;
             PageTitle { text: "General"; }
             BodyText { text: "How Shimmer RGB starts, looks and measures."; }
             Card {
@@ -385,15 +382,10 @@ export component SettingsPage inherits Rectangle {
         }
 
         // ── About ────────────────────────────────────────────────
-        about := ScrollView {
+        PageScroll {
             visible: root.section == 2;
             width: parent.width;
             height: parent.height;
-            VerticalLayout {
-                width: about.visible-width;
-                padding: Space.page;
-                spacing: 14px;
-                alignment: start;
                 PageTitle { text: "About"; }
                 Card {
                     VerticalLayout {
@@ -448,7 +440,6 @@ export component SettingsPage inherits Rectangle {
                 }
                 // the attribution Slint's royalty-free licence asks for
                 HorizontalLayout { alignment: start; AboutSlint { height: 110px; } }
-            }
         }
 
         // ── Setup check ──────────────────────────────────────────
@@ -459,15 +450,10 @@ export component SettingsPage inherits Rectangle {
         }
 
         // ── Performance, with the frames each device gets ─────────
-        perf := ScrollView {
+        PageScroll {
             visible: root.section == 4;
             width: parent.width;
             height: parent.height;
-        VerticalLayout {
-            width: perf.visible-width;
-            padding: Space.page;
-            spacing: 14px;
-            alignment: start;
             PageTitle { text: "Performance"; }
             BodyText { text: "What the background program uses, measured every 10 seconds."; }
             Card {
@@ -541,16 +527,12 @@ export component SettingsPage inherits Rectangle {
             }
             DiagnosticsSection { }
         }
-        }
 
         // ── Shortcuts ────────────────────────────────────────────
-        VerticalLayout {
+        PageScroll {
             visible: root.section == 6;
             width: parent.width;
             height: parent.height;
-            padding: Space.page;
-            spacing: 14px;
-            alignment: start;
             PageTitle { text: "Shortcuts"; }
             BodyText { text: "These keys work in every app while Shimmer RGB runs. Click a field and press Ctrl, Alt or Win with a key, or an F key alone. Escape keeps the old keys; Backspace removes them."; wrap: word-wrap; }
             Card {
@@ -571,13 +553,10 @@ export component SettingsPage inherits Rectangle {
         }
 
         // ── Updates ──────────────────────────────────────────────
-        VerticalLayout {
+        PageScroll {
             visible: root.section == 5;
             width: parent.width;
             height: parent.height;
-            padding: Space.page;
-            spacing: 14px;
-            alignment: start;
             PageTitle { text: "Updates"; }
             Card {
                 VerticalLayout {

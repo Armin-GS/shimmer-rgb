@@ -3,7 +3,7 @@
 // position, on a grid when Grid is on; pick several (Ctrl+click or a box) to move or turn them
 // together; light one LED to find it; a second spot for an LED seen in two places. Going back
 // fits the component's box to its LEDs.
-import { Button, ComboBox } from "../components/glass.slint";
+import { Button, ComboBox, ScrollList } from "../components/glass.slint";
 import { Theme } from "../theme/steel.slint";
 import { Space } from "../theme/space.slint";
 import { Field, Units, Segment } from "../components/basics.slint";
@@ -306,8 +306,8 @@ export component LedEditor inherits Rectangle {
                 background: Theme.card;
                 VerticalLayout {
                     padding: Space.card;
+                    ScrollList {
                     spacing: 10px;
-                    alignment: start;
                     if LayoutState.picked-count > 1: VerticalLayout {
                         spacing: 10px;
                         SectionTitle { text: LayoutState.picked-count + " LEDs picked"; }
@@ -367,6 +367,7 @@ export component LedEditor inherits Rectangle {
                         text: "Blink the whole component";
                         enabled: root.devices-found;
                         clicked => { LayoutState.identify(root.item.header, root.item.first, root.item.leds); }
+                    }
                     }
                 }
             }

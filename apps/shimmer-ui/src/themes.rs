@@ -176,18 +176,18 @@ pub fn light(c: &[u32; 13], soft: bool) -> [u32; 13] {
     ]
 }
 
-/// Colour `c` for the dark soft theme: the page is its raised tone, light enough for a shade to be
-/// darker than it, and what stands on it is lightened until it reads there.
+/// Colour `c` for the dark soft theme: the page is its panel tone, just light enough for a shade to
+/// be darker than it, and what stands on it is lightened until it reads there.
 pub fn soft_dark(c: &[u32; 13]) -> [u32; 13] {
     // a page darker than this swallows the shades that shape the surfaces
-    const LEAST: f32 = 0.017;
+    const LEAST: f32 = 0.009;
     let window = (0..=64)
         .map(|by| {
-            let ch = |s: u32| (((c[2] >> s) & 0xFF) + by).min(255) << s;
+            let ch = |s: u32| (((c[1] >> s) & 0xFF) + by).min(255) << s;
             ch(16) | ch(8) | ch(0)
         })
         .find(|&w| luminance(w) >= LEAST)
-        .unwrap_or(c[2]);
+        .unwrap_or(c[1]);
     let up = |f| number(mix(window, 0xFF_FFFF, f));
     let glows = |v, ratio| glows(v, window, ratio);
     [
@@ -285,7 +285,7 @@ mod tests {
                 match (soft, as_light) {
                     // a highlight has to be lighter than the page, and a shade darker
                     (true, true) => assert!((0.6..0.88).contains(&page), "{name}: {page:.2}"),
-                    (true, false) => assert!((0.015..0.07).contains(&page), "{name}: {page:.3}"),
+                    (true, false) => assert!((0.008..0.03).contains(&page), "{name}: {page:.3}"),
                     _ => assert!(page > 0.7, "{name}: {page:.2}"),
                 }
             }

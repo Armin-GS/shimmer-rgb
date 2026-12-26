@@ -10,21 +10,40 @@ import { Raised, Sunken } from "surfaces.slint";
 
 export { ScrollView }
 
-// A list that scrolls: it reaches a little past its place on both sides, so the shadows of what it
-// holds are not cut off and its bar stands beside them, not over them.
+// A list, or what a side panel holds, that scrolls: it reaches past its place above and at the
+// sides by as much as a shadow does, so none is cut off, and its bar stands beside what it holds.
+// Below it ends with its place, so rows never slide under what follows.
 export component ScrollList inherits Rectangle {
-    in property <length> spacing: 8px;
+    in property <length> spacing: Space.rows;
     vertical-stretch: 1;
+    // what does not fit scrolls, so nothing asks for more room
+    min-height: 60px;
+    preferred-height: inner.preferred-height;
     view := ScrollView {
-        x: -8px;
-        width: parent.width + 18px;
-        height: parent.height;
-        VerticalLayout {
+        x: -Space.shade;
+        y: -Space.shade;
+        width: parent.width + 2 * Space.shade;
+        height: parent.height + Space.shade;
+        inner := VerticalLayout {
             width: view.visible-width;
-            padding-left: 8px;
-            padding-right: 10px;
-            padding-top: 4px;
-            padding-bottom: 8px;
+            padding: Space.shade;
+            spacing: root.spacing;
+            alignment: start;
+            @children
+        }
+    }
+}
+
+// A page that scrolls as a whole: its margin holds the shadows of its cards.
+export component PageScroll inherits Rectangle {
+    in property <length> spacing: 14px;
+    min-width: inner.min-width;
+    view := ScrollView {
+        width: 100%;
+        height: 100%;
+        inner := VerticalLayout {
+            width: view.visible-width;
+            padding: Space.page;
             spacing: root.spacing;
             alignment: start;
             @children

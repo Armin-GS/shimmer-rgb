@@ -813,16 +813,14 @@ export component LayoutPage inherits FocusScope {
                             }
                             // wider than its place, so the buttons' shadows are not cut off
                             tray := ScrollView {
-                                x: -8px;
-                                y: -10px;
-                                width: parent.width + 16px;
-                                height: parent.height + 20px;
+                                x: -Space.shade;
+                                y: -Space.shade;
+                                width: parent.width + 2 * Space.shade;
+                                height: parent.height + 2 * Space.shade;
                                 content-width: row.preferred-width;
                                 content-height: self.visible-height;
                                 row := HorizontalLayout {
-                                    padding: 10px;
-                                    padding-left: 8px;
-                                    padding-right: 8px;
+                                    padding: Space.shade;
                                     spacing: 10px;
                                     alignment: start;
                                     for item in LayoutState.unplaced: Button {
@@ -905,6 +903,8 @@ export component LayoutPage inherits FocusScope {
             }
             if root.current.placed: VerticalLayout {
                 padding: Space.card;
+                spacing: 10px;
+                ScrollList {
                 spacing: 10px;
                 VerticalLayout {
                     spacing: 4px;
@@ -1050,7 +1050,7 @@ export component LayoutPage inherits FocusScope {
                         LayoutState.selected = -1;
                     }
                 }
-                Rectangle { }
+                }
                 Hint {
  text: "Drag to move, the handles to turn or stretch. LED 1 is the larger dot: Identify shows where it really is.";
  

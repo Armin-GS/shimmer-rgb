@@ -247,15 +247,14 @@ export component MainWindow inherits Window {
                     }
                 }
             }
-            // The window never gets narrower than the widest page; a page taller than the window
-            // scrolls, so nothing is cut off.
-            pages := ScrollView {
+            // The window never gets narrower than the widest page. Each page scrolls by itself, so
+            // no scrolling region stands inside another.
+            pages := Rectangle {
+                vertical-stretch: 1;
                 min-width: max(devices.min-width, effects.min-width, layout-page.min-width, led-editor.min-width, schedule.min-width, settings.min-width, scenes.min-width, home.min-width, inputs.min-width, automatic.min-width);
-                content-width: self.visible-width;
-                content-height: max(self.visible-height, root.page == 5 ? devices.min-height : root.page == 1 ? effects.min-height : root.page == 2 ? max(layout-page.min-height, led-editor.min-height) : root.page == 4 ? schedule.min-height : root.page == 7 ? settings.min-height : root.page == 3 ? scenes.min-height : root.page == 0 ? home.min-height : root.page == 6 ? inputs.min-height : automatic.min-height);
                 devices := DevicesPage {
-                    width: pages.content-width;
-                    height: pages.content-height;
+                    width: pages.width;
+                    height: pages.height;
                     visible: root.page == 5;
                     headers: root.headers;
                     filter-counts: root.device-counts;
@@ -267,32 +266,32 @@ export component MainWindow inherits Window {
                     owner: root.owner;
                 }
                 effects := EffectsPage {
-                    width: pages.content-width;
-                    height: pages.content-height;
+                    width: pages.width;
+                    height: pages.height;
                     visible: root.page == 1;
                     devices-found: root.devices-found;
                 }
                 layout-page := LayoutPage {
-                    width: pages.content-width;
-                    height: pages.content-height;
+                    width: pages.width;
+                    height: pages.height;
                     visible: root.page == 2 && !LayoutState.editing-leds;
                     devices-found: root.devices-found;
                     open-effects => { root.page = 1; }
                 }
                 led-editor := LedEditor {
-                    width: pages.content-width;
-                    height: pages.content-height;
+                    width: pages.width;
+                    height: pages.height;
                     visible: root.page == 2 && LayoutState.editing-leds;
                     devices-found: root.devices-found;
                 }
                 schedule := SchedulePage {
-                    width: pages.content-width;
-                    height: pages.content-height;
+                    width: pages.width;
+                    height: pages.height;
                     visible: root.page == 4;
                 }
                 settings := SettingsPage {
-                    width: pages.content-width;
-                    height: pages.content-height;
+                    width: pages.width;
+                    height: pages.height;
                     visible: root.page == 7;
                     start-at-login: root.start-at-login;
                     ram-lighting: root.ram-lighting;
@@ -311,14 +310,14 @@ export component MainWindow inherits Window {
                     version: root.version;
                 }
                 scenes := ScenesPage {
-                    width: pages.content-width;
-                    height: pages.content-height;
+                    width: pages.width;
+                    height: pages.height;
                     visible: root.page == 3;
                     devices-found: root.devices-found;
                 }
                 home := HomePage {
-                    width: pages.content-width;
-                    height: pages.content-height;
+                    width: pages.width;
+                    height: pages.height;
                     visible: root.page == 0;
                     devices-found: root.devices-found;
                     headers: root.headers;
@@ -339,13 +338,13 @@ export component MainWindow inherits Window {
                     }
                 }
                 inputs := InputsPage {
-                    width: pages.content-width;
-                    height: pages.content-height;
+                    width: pages.width;
+                    height: pages.height;
                     visible: root.page == 6;
                 }
                 automatic := AutomaticPage {
-                    width: pages.content-width;
-                    height: pages.content-height;
+                    width: pages.width;
+                    height: pages.height;
                     visible: root.page == 8;
                 }
             }

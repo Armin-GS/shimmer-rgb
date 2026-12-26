@@ -5,7 +5,10 @@
 //   Row          its parts stand on one middle line with room to the edge, its light at the right
 //   StatusDot    a light: always at the right end, 12 px from the edge
 //   GroupLabel   the name of a group in a list, in line with the text and lights of its rows
-//   ScrollList   a list that scrolls: whole shadows, its bar beside the rows
+//   PageScroll   a page: it scrolls as a whole when the window is low
+//   ScrollList   a list or a side panel's content that scrolls: whole shadows, its bar beside it
+//   One region of the window has one of these two, never one inside the other, so the wheel
+//   always reaches the end.
 //   Field        a labelled number; fields side by side share the width
 //   Controls     32 px high in a row of any height
 // Text needs nothing: the window's font holds letters in the middle of their line.
@@ -20,6 +23,8 @@ export global Space {
     // between rows of a list, and between cards
     out property <length> rows: 8px;
     out property <length> cards: 16px;
+    // how far a control's shadow reaches: a scrolling region leaves this around what it holds
+    out property <length> shade: 10px;
     // a control, a status light, and a row: with one line, with two, and one under another
     out property <length> control: 32px;
     out property <length> light: 10px;

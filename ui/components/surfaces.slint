@@ -53,7 +53,10 @@ export component Raised inherits Rectangle {
     in property <bool> card;
     private property <bool> pushed: Theme.soft && root.enabled && (root.on || root.down);
     private property <bool> lifted: root.enabled && !root.down && !root.pushed;
-    private property <length> far: root.card ? 6px : 3px;
+    // how far its shadow falls, and how soft it is: together within `Space.shade` for a control,
+    // within a page's margin for a card
+    private property <length> far: root.card ? 5px : 2.5px;
+    private property <length> softness: root.card ? 18px : 7.5px;
     border-radius: self.height / 2;
     // soft: the highlight on the lit side, the shade on the other, and over both the page's own
     // surface, so neither shows through
@@ -61,15 +64,15 @@ export component Raised inherits Rectangle {
         border-radius: root.border-radius;
         background: Theme.window;
         drop-shadow-color: Theme.lit-side;
-        drop-shadow-blur: root.far * 2.4;
+        drop-shadow-blur: root.softness;
         drop-shadow-offset-x: -root.far;
         drop-shadow-offset-y: -root.far;
     }
     if Theme.soft && root.lifted: Rectangle {
         border-radius: root.border-radius;
         background: Theme.window;
-        drop-shadow-color: Theme.shadow;
-        drop-shadow-blur: root.far * 2.4;
+        drop-shadow-color: Theme.shade-side;
+        drop-shadow-blur: root.softness;
         drop-shadow-offset-x: root.far;
         drop-shadow-offset-y: root.far;
     }
@@ -79,8 +82,8 @@ export component Raised inherits Rectangle {
         border-width: 1px;
         border-color: root.enabled ? Theme.rim : transparent;
         drop-shadow-color: root.lifted && !Theme.soft ? Theme.shadow : transparent;
-        drop-shadow-blur: root.card ? 30px : 10px;
-        drop-shadow-offset-y: root.card ? 10px : 3px;
+        drop-shadow-blur: root.card ? 18px : 8px;
+        drop-shadow-offset-y: root.card ? 6px : 2px;
         // the light catching the top edge
         Rectangle {
             y: 0;

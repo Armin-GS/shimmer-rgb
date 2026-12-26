@@ -52,7 +52,10 @@ export global Theme {
     out property <color> sunk-light: root.of(#00000000, #00000000, #FFFFFF14, #FFFFFFD8);
     // under a raised shape, and the highlight on the side the light comes from
     out property <color> shadow: root.of(#0000008C, #14284622, #0000008C, #14284640);
-    out property <color> lit-side: root.of(#00000000, #00000000, #FFFFFF12, #FFFFFFF0);
+    // soft: the two sides of what is raised, mixed from the page's colour and solid: a faint
+    // see-through colour leaves the renderer few steps between it and the page, seen as bands
+    out property <color> lit-side: root.light ? #FFFFFF : root.window.mix(#FFFFFF, 0.9);
+    out property <color> shade-side: root.light ? root.window.mix(#142846, 0.76) : root.window.mix(#000000, 0.3);
     // a row in a list or one of a set of segments: under the mouse, and the chosen one; the line
     // around an empty box or switch
     out property <color> row-hover: root.of(#FFFFFF16, #1428460F, #FFFFFF0E, #1428460C);

@@ -1,5 +1,6 @@
 //! Looks over a page's elements for the faults an eye catches late: a part against its parent's
-//! edge, two controls that touch or overlap, and neighbours a few pixels out of line.
+//! edge, two controls that touch or overlap, neighbours a few pixels out of line, a shadow cut off
+//! by a scrolling region, one such region inside another, and a control below the window's end.
 
 use i_slint_backend_testing::{ElementHandle, ElementQuery};
 use slint::ComponentHandle;
@@ -52,6 +53,9 @@ const CONTROLS: &[&str] = &[
 ];
 const EDGE: f32 = 6.0;
 const GAP: f32 = 4.0;
+/// How far the shadow of a control and of a card reaches (`ui/components/surfaces.slint`).
+const SHADE: f32 = 10.0;
+const CARD_SHADE: f32 = 23.0;
 
 fn kind_of(e: &ElementHandle) -> Option<String> {
     let mut all: Vec<String> = e.type_name().into_iter().map(|t| t.to_string()).collect();
@@ -69,6 +73,10 @@ fn inside(a: &Part, b: &Part) -> bool {
 fn rect(e: &ElementHandle) -> [f32; 4] {
     let (p, s) = (e.absolute_position(), e.size());
     [p.x, p.y, p.x + s.width, p.y + s.height]
+}
+
+fn inside_of(a: &[f32; 4], b: &[f32; 4]) -> bool {
+    a[0] >= b[0] - 0.5 && a[2] <= b[2] + 0.5 && a[1] >= b[1] - 0.5 && a[3] <= b[3] + 0.5
 }
 
 fn is(e: &ElementHandle, kind: &str) -> bool {
@@ -101,6 +109,45 @@ pub fn faults<T: ComponentHandle>(ui: &T) -> Vec<String> {
             r == at && (0..2).any(|i| at[i] < v[i] - 0.5 || at[i + 2] > v[i + 2] + 0.5)
         })
     };
+    let mut out = Vec::new();
+    let views: Vec<&ElementHandle> = all
+        .iter()
+        .filter(|e| is(e, "ScrollView") && e.computed_opacity() > 0.0)
+        .collect();
+    for v in &views {
+        let at = rect(v);
+        for e in v.query_descendants().find_all() {
+            let r = rect(&e);
+            if r[2] <= r[0] || r[3] <= r[1] {
+                continue;
+            }
+            // lists that open over the page and rows that scroll sideways are regions of their own
+            if is(&e, "ScrollView") && r != at && r[3] - r[1] > 80.0 && inside_of(&r, &at) {
+                out.push(format!(
+                    "nested: a scrolling region at {:.0},{:.0} in one at {:.0},{:.0}",
+                    r[0], r[1], at[0], at[1]
+                ));
+            }
+            if is(&e, "Raised") && inside_of(&r, &at) {
+                let room = (r[0] - at[0]).min(at[2] - r[2]);
+                let reach = if r[3] - r[1] > 90.0 {
+                    CARD_SHADE
+                } else {
+                    SHADE
+                };
+                if room < reach - 0.5 {
+                    out.push(format!(
+                        "shadow {room:.0}: {:.0}x{:.0} at {:.0},{:.0}",
+                        r[2] - r[0],
+                        r[3] - r[1],
+                        r[0],
+                        r[1]
+                    ));
+                }
+            }
+        }
+    }
+    let end = ui.window().size().height as f32 / ui.window().scale_factor();
     let mut parts: Vec<Part> = all
         .iter()
         .filter(|e| e.computed_opacity() > 0.0)
@@ -142,7 +189,6 @@ pub fn faults<T: ComponentHandle>(ui: &T) -> Vec<String> {
             .min_by(|&p, &q| area(&parts[p]).total_cmp(&area(&parts[q])));
     }
     let parts = parts;
-    let mut out = Vec::new();
     let say = |p: &Part| {
         let name: String = p.name.chars().take(28).collect();
         format!(
@@ -155,6 +201,9 @@ pub fn faults<T: ComponentHandle>(ui: &T) -> Vec<String> {
         )
     };
     for (i, a) in parts.iter().enumerate() {
+        if a.at[3] > end + 0.5 && a.kind != "Text" {
+            out.push(format!("below the window: {}", say(a)));
+        }
         if let Some(h) = a.row.map(|r| &parts[r]) {
             let room = [
                 a.at[0] - h.at[0],
