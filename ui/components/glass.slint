@@ -1,42 +1,25 @@
-// The controls every screen uses, drawn as frosted glass: a faint fill, a light top edge and a
-// soft shadow under raised parts, a pressed-in well under fields and tracks. They keep the
+// The controls every screen uses, standing on the raised and sunken surfaces of the theme in use
+// (`surfaces.slint`). They keep the
 // properties and callbacks of the standard widgets they stand in for, so a screen only changes
 // its import.
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "../theme/steel.slint";
 import { Floating, BodyText, Emphasis } from "classes.slint";
+import { Raised, Sunken } from "surfaces.slint";
 
 export { ScrollView }
 
-// The raised glass every button-like control sits on.
-component Key inherits Rectangle {
-    in property <bool> hover;
-    in property <bool> down;
-    in property <bool> on;
-    in property <bool> enabled: true;
-    border-radius: self.height / 2;
-    background: !root.enabled ? Theme.glass : root.on ? Theme.glass-on : root.down ? Theme.glass : root.hover ? Theme.glass-hover : Theme.glass;
-    drop-shadow-color: root.enabled && !root.down ? Theme.shadow : transparent;
-    drop-shadow-blur: 10px;
-    drop-shadow-offset-y: 3px;
-    animate background { duration: 120ms; }
-    // the light catching the top edge
-    Rectangle {
-        y: 0;
-        height: 1px;
-        x: parent.border-radius * 0.6;
-        width: parent.width - 2 * self.x;
-        background: @linear-gradient(90deg, transparent 0%, Theme.edge 30%, Theme.edge 70%, transparent 100%);
-        visible: root.enabled;
-    }
-    @children
-}
-
-// A pressed-in well, for fields and slider tracks.
+// A pressed-in well, for fields.
 component InputWell inherits Rectangle {
-    background: Theme.well;
-    border-width: 1px;
-    border-color: Theme.well-edge;
+    in property <bool> focused;
+    Sunken {
+        border-radius: root.border-radius;
+    }
+    Rectangle {
+        border-radius: root.border-radius;
+        border-width: 1px;
+        border-color: root.focused ? Theme.accent-text.with-alpha(0.7) : Theme.well-edge;
+    }
     @children
 }
 
@@ -63,17 +46,17 @@ export component Button inherits Rectangle {
     accessible-checkable: root.checkable;
     accessible-checked: root.checked;
     accessible-action-default => { touch.clicked(); }
-    Key {
+    Raised {
         width: 100%;
         height: 100%;
-        hover: touch.has-hover;
+        hover: touch.has-hover || (root.primary && Theme.soft);
         down: touch.pressed;
-        on: root.primary || root.checked;
+        on: root.checked || (root.primary && !Theme.soft);
         enabled: root.enabled;
     }
     label := BodyText {
  text: root.text;
- color: !root.enabled ? Theme.text-low : root.primary || root.checked || touch.has-hover ? Theme.text-high : Theme.text-mid;
+ color: !root.enabled ? Theme.text-low : root.primary || root.checked ? Theme.chosen : touch.has-hover ? Theme.text-high : Theme.text-mid;
  horizontal-alignment: center;
  vertical-alignment: center;
  overflow: elide;
@@ -138,11 +121,15 @@ export component CheckBox inherits Rectangle {
                 width: 18px;
                 height: 18px;
                 border-radius: 6px;
-                background: root.checked ? Theme.accent.with-alpha(0.55) : Theme.well;
-                border-width: 1px;
-                border-color: root.checked ? Theme.accent-text.with-alpha(0.6) : touch.has-hover && root.enabled ? Theme.text-low : Theme.edge;
                 opacity: root.enabled ? 1 : 0.5;
-                animate background { duration: 120ms; }
+                Sunken { border-radius: 6px; depth: 1.5px; }
+                Rectangle {
+                    border-radius: 6px;
+                    background: root.checked ? Theme.accent.with-alpha(0.55) : transparent;
+                    border-width: 1px;
+                    border-color: root.checked ? Theme.accent-text.with-alpha(0.6) : touch.has-hover && root.enabled ? Theme.text-low : Theme.box-edge;
+                    animate background { duration: 120ms; }
+                }
                 Path {
                     width: 12px;
                     height: 12px;
@@ -225,11 +212,15 @@ export component Switch inherits Rectangle {
                 width: 38px;
                 height: 22px;
                 border-radius: 11px;
-                background: root.checked ? Theme.accent.with-alpha(0.55) : Theme.well;
-                border-width: 1px;
-                border-color: Theme.well-edge;
                 opacity: root.enabled ? 1 : 0.5;
-                animate background { duration: 150ms; }
+                Sunken { border-radius: 11px; }
+                Rectangle {
+                    border-radius: 11px;
+                    background: root.checked ? Theme.accent.with-alpha(0.55) : transparent;
+                    border-width: 1px;
+                    border-color: Theme.box-edge;
+                    animate background { duration: 150ms; }
+                }
                 knob := Rectangle {
                     x: root.checked ? parent.width - self.width - 3px : 3px;
                     y: 3px;
@@ -307,20 +298,20 @@ export component Slider inherits Rectangle {
             root.changed(next);
         }
     }
-    InputWell {
+    Sunken {
         x: root.knob-size / 2;
         y: (root.height - self.height) / 2;
         width: root.width - root.knob-size;
-        height: 4px;
-        border-radius: 2px;
-        border-width: 0;
+        height: Theme.soft ? 6px : 4px;
+        border-radius: self.height / 2;
+        depth: Theme.soft ? 1px : 0px;
         background: Theme.track;
         opacity: root.enabled ? 1 : 0.5;
         Rectangle {
             x: 0;
             width: parent.width * root.part;
             height: parent.height;
-            border-radius: 2px;
+            border-radius: self.height / 2;
             background: Theme.accent-text;
         }
     }
@@ -421,7 +412,7 @@ export component LineEdit inherits Rectangle {
         width: 100%;
         height: 100%;
         border-radius: 10px;
-        border-color: input.has-focus ? Theme.accent-text.with-alpha(0.6) : Theme.well-edge;
+        focused: input.has-focus;
         opacity: root.enabled ? 1 : 0.6;
     }
     if root.text == "" && root.placeholder-text != "": Text {
@@ -495,7 +486,7 @@ export component SpinBox inherits Rectangle {
         width: 100%;
         height: 100%;
         border-radius: 10px;
-        border-color: input.has-focus ? Theme.accent-text.with-alpha(0.6) : Theme.well-edge;
+        focused: input.has-focus;
         opacity: root.enabled ? 1 : 0.6;
     }
     HorizontalLayout {
@@ -581,7 +572,7 @@ export component ComboBox inherits Rectangle {
     accessible-enabled: root.enabled;
     accessible-expandable: true;
     accessible-action-expand => { popup.show(); }
-    Key {
+    Raised {
         width: 100%;
         height: 100%;
         border-radius: 10px;
@@ -687,7 +678,7 @@ export component ComboBox inherits Rectangle {
                 height: root.item-height;
                 width: parent.width;
                 border-radius: 8px;
-                background: item == root.current-value ? Theme.glass-on : i == root.marked || item-touch.has-hover ? Theme.glass-hover : transparent;
+                background: item == root.current-value ? Theme.row-on : i == root.marked || item-touch.has-hover ? Theme.row-hover : transparent;
                 Emphasis {
  x: 10px;
  width: parent.width - 20px;

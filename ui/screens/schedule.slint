@@ -4,7 +4,8 @@
 // previewed. The day view and choosing devices come later.
 import { Button, CheckBox, LineEdit, ComboBox, Slider, ScrollView } from "../components/glass.slint";
 import { Theme } from "../theme/steel.slint";
-import { HoldButton, TimedButton } from "../components/basics.slint";
+import { Raised } from "../components/surfaces.slint";
+import { Card, HoldButton, TimedButton } from "../components/basics.slint";
 import { PageTitle, ItemTitle, ItemText, BodyText, Caption, Hint, Tiny } from "../components/classes.slint";
 
 export struct PeriodView {
@@ -339,12 +340,8 @@ export component SchedulePage inherits Rectangle {
                 for card in [
                     { title: "Never misses a period", body: "The clock is checked every 20 seconds and on wake, so the right period is on even if the PC was asleep when it began." },
                     { title: "What wins", body: "Your change, then the schedule, then your own lighting. Where two periods meet, the one that started later." },
-                ]: Rectangle {
+                ]: Card {
                     horizontal-stretch: 1;
-                    background: Theme.card;
-                    border-color: Theme.well-edge;
-                    border-width: 1px;
-                    border-radius: Theme.card-radius;
                     VerticalLayout {
                         padding: 14px;
                         spacing: 6px;
@@ -352,12 +349,8 @@ export component SchedulePage inherits Rectangle {
                         Caption { text: card.body; wrap: word-wrap; }
                     }
                 }
-                Rectangle {
+                Card {
                     horizontal-stretch: 1;
-                    background: Theme.card;
-                    border-color: Theme.well-edge;
-                    border-width: 1px;
-                    border-radius: Theme.card-radius;
                     VerticalLayout {
                         padding: 14px;
                         spacing: 8px;
@@ -393,9 +386,16 @@ export component SchedulePage inherits Rectangle {
                 padding-top: 20px;
                 spacing: 14px;
                 // what does not fit in a low window scrolls; the buttons stay
-                panel := ScrollView {
+                Rectangle {
                     vertical-stretch: 1;
+                panel := ScrollView {
+                    // wider than its place, so the shadows at its sides are not cut off
+                    x: -8px;
+                    width: parent.width + 16px;
+                    height: parent.height;
                     VerticalLayout {
+                        padding-left: 8px;
+                        padding-right: 8px;
                         width: panel.visible-width;
                         spacing: 14px;
                         alignment: start;
@@ -413,15 +413,21 @@ export component SchedulePage inherits Rectangle {
                                     width: 32px;
                                     height: 32px;
                                     border-radius: 16px;
-                                    background: root.current.days[d] ? Theme.accent.with-alpha(0.45) : Theme.glass;
-                                    drop-shadow-color: Theme.shadow;
-                                    drop-shadow-blur: 8px;
-                                    drop-shadow-offset-y: 2px;
+                                    // a chosen day is pushed in where the theme does so
+                                    Raised {
+                                        width: 100%;
+                                        height: 100%;
+                                        on: root.current.days[d];
+                                    }
+                                    Rectangle {
+                                        border-radius: parent.border-radius;
+                                        background: root.current.days[d] ? Theme.accent.with-alpha(Theme.soft ? 0.18 : 0.42) : transparent;
+                                    }
                                     accessible-role: checkbox;
                                     accessible-checked: root.current.days[d];
                                     accessible-label: root.day-names[d];
                                     TouchArea { clicked => { ScheduleState.toggle-day(ScheduleState.selected, d); } }
-                                    Caption { text: name; color: root.current.days[d] ? Theme.text-high : Theme.text-mid; }
+                                    Caption { text: name; color: !root.current.days[d] ? Theme.text-mid : Theme.soft ? Theme.chosen : Theme.text-high; }
                                 }
                             }
                         }
@@ -504,6 +510,7 @@ export component SchedulePage inherits Rectangle {
          wrap: word-wrap;
          }
                     }
+                }
                 }
                 HorizontalLayout {
                     spacing: 8px;

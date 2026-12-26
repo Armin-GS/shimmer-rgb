@@ -6,6 +6,7 @@
 import { Button, CheckBox, ComboBox, Slider, LineEdit, ScrollView } from "../components/glass.slint";
 import { LayoutItem, LedDots } from "layout.slint";
 import { Theme } from "../theme/steel.slint";
+import { Raised } from "../components/surfaces.slint";
 import { Setting, EffectList, EffectSettings, EffectState, EventDemo, ParamView } from "effects.slint";
 import { Playing, HoldButton, IconButton, Chip } from "../components/basics.slint";
 import { Plate, Tag, SectionTitle, ItemTitle, ItemText, Caption, Hint, Tiny } from "../components/classes.slint";
@@ -431,9 +432,17 @@ component LayerRow inherits Rectangle {
     in property <bool> chosen;
     height: 38px;
     border-radius: 6px;
-    background: root.chosen ? Theme.glass-on : Theme.glass;
-    border-width: 1px;
-    border-color: root.chosen ? Theme.accent : Theme.well-edge;
+    Raised {
+        width: 100%;
+        height: 100%;
+        border-radius: root.border-radius;
+        on: root.chosen;
+    }
+    if root.chosen: Rectangle {
+        border-radius: root.border-radius;
+        border-width: 1px;
+        border-color: Theme.accent;
+    }
     TouchArea { clicked => { SceneState.pick(0, root.index, 0, false); } }
     HorizontalLayout {
         padding-left: 6px;

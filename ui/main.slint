@@ -33,7 +33,7 @@ export global Glow {
 component Light inherits Rectangle {
     in property <color> colour;
     in property <float> strength: 0.3;
-    background: @radial-gradient(circle, root.colour.with-alpha(root.strength) 0%, root.colour.with-alpha(root.strength * 0.4) 35%, transparent 70%);
+    background: @radial-gradient(circle, root.colour.with-alpha(root.strength * Theme.glow) 0%, root.colour.with-alpha(root.strength * 0.4 * Theme.glow) 35%, transparent 70%);
     animate background { duration: 1500ms; }
 }
 
@@ -124,10 +124,13 @@ export component MainWindow inherits Window {
     callback set-reduce-flashing <=> settings.set-reduce-flashing;
     callback set-notify <=> settings.set-notify;
     callback set-on-close <=> settings.set-on-close;
-    callback set-theme <=> settings.set-theme;
+    callback set-look <=> settings.set-look;
+    callback pick-colour <=> settings.pick-colour;
     callback set-light <=> settings.set-light;
-    in property <[string]> themes;
-    in property <int> theme;
+    in property <[string]> looks;
+    in property <int> look;
+    in property <[string]> colours;
+    in property <int> colour-index;
     callback export-backup <=> settings.export-backup;
     callback report-problem <=> settings.report-problem;
     callback open-settings-folder <=> settings.open-settings-folder;
@@ -298,8 +301,10 @@ export component MainWindow inherits Window {
                     on-close: root.on-close;
                     backup-note: root.backup-note;
                     report-note: root.report-note;
-                    themes: root.themes;
-                    theme: root.theme;
+                    looks: root.looks;
+                    look: root.look;
+                    colours: root.colours;
+                    colour-index: root.colour-index;
                     version: root.version;
                 }
                 scenes := ScenesPage {

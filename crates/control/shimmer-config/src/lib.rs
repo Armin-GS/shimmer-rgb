@@ -1600,10 +1600,13 @@ pub struct WindowState {
     /// Closing the window quits Shimmer RGB (lights off, mouse restored) instead of leaving it running.
     #[serde(default)]
     pub quit_on_close: bool,
-    /// The colour theme by name (Settings, General); empty for the default.
+    /// The window's colour by name (Settings, General); empty for the default.
     #[serde(default)]
     pub theme: String,
-    /// The light variant of that theme.
+    /// The window's theme by name: the look of its surfaces; empty for the default.
+    #[serde(default)]
+    pub look: String,
+    /// The light variant of that colour.
     #[serde(default)]
     pub light: bool,
     /// Lengths shown in inches instead of millimetres (Settings, General).

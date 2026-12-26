@@ -1596,36 +1596,46 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         ui.set_close_note(true);
         slint::CloseRequestResponse::KeepWindowShown
     });
-    // Settings, Theme: the saved palette now, another at once when chosen.
-    ui.set_themes(
-        Rc::new(VecModel::from(
-            themes::THEMES
-                .iter()
-                .map(|t| t.0.into())
-                .collect::<Vec<slint::SharedString>>(),
-        ))
-        .into(),
-    );
-    let theme = themes::index(&window.borrow().theme);
-    themes::apply(&ui, theme, window.borrow().light);
-    ui.set_theme(theme as i32);
-    let (weak, w, wp) = (ui.as_weak(), window.clone(), window_path.clone());
-    ui.on_set_theme(move |i| {
-        let i = (i.max(0) as usize).min(themes::THEMES.len() - 1);
-        if let Some(ui) = weak.upgrade() {
-            themes::apply(&ui, i, w.borrow().light);
-        }
-        w.borrow_mut().theme = themes::THEMES[i].0.into();
-        let _ = shimmer_config::save(&wp, &*w.borrow());
+    // Settings, Theme and Colour: the saved ones now, others at once when chosen
+    let names = |all: Vec<&str>| {
+        let all: Vec<slint::SharedString> = all.into_iter().map(Into::into).collect();
+        slint::ModelRc::new(VecModel::from(all))
+    };
+    ui.set_looks(names(themes::LOOKS.to_vec()));
+    ui.set_colours(names(themes::COLOURS.iter().map(|c| c.0).collect()));
+    let dress: Rc<dyn Fn()> = {
+        let (w, weak) = (window.clone(), ui.as_weak());
+        Rc::new(move || {
+            let (Some(ui), w) = (weak.upgrade(), w.borrow()) else {
+                return;
+            };
+            let look = themes::LOOKS.iter().position(|l| *l == w.look).unwrap_or(0);
+            let colour = themes::index(&w.theme);
+            themes::apply(&ui, colour, look, w.light);
+            ui.set_look(look as i32);
+            ui.set_colour_index(colour as i32);
+        })
+    };
+    dress();
+    let change: Rc<dyn Fn(&dyn Fn(&mut WindowState))> = {
+        let (w, wp) = (window.clone(), window_path.clone());
+        Rc::new(move |f| {
+            f(&mut w.borrow_mut());
+            dress();
+            let _ = shimmer_config::save(&wp, &*w.borrow());
+        })
+    };
+    let c = change.clone();
+    ui.on_set_look(move |i| {
+        let look = themes::LOOKS[(i.max(0) as usize).min(themes::LOOKS.len() - 1)];
+        c(&|w| w.look = look.into());
     });
-    let (w, wp, weak) = (window.clone(), window_path.clone(), ui.as_weak());
-    ui.on_set_light(move |light| {
-        w.borrow_mut().light = light;
-        if let Some(ui) = weak.upgrade() {
-            themes::apply(&ui, themes::index(&w.borrow().theme), light);
-        }
-        let _ = shimmer_config::save(&wp, &*w.borrow());
+    let c = change.clone();
+    ui.on_pick_colour(move |i| {
+        let i = (i.max(0) as usize).min(themes::COLOURS.len() - 1);
+        c(&|w| w.theme = themes::COLOURS[i].0.into());
     });
+    ui.on_set_light(move |light| change(&|w| w.light = light));
     ui.global::<Units>().set_inches(window.borrow().inches);
     let (w, wp, weak) = (window.clone(), window_path.clone(), ui.as_weak());
     ui.global::<Units>().on_set(move |inches| {

@@ -1,0 +1,96 @@
+// What every control and card stands on, in each theme. Two rules hold in all of them, light and
+// dark: what can be pressed or stands on the page is raised, and lighter than the page; what takes
+// something in (a field, a track) is sunken, and darker than it.
+//
+//   Glass   see-through sheets over the soft light behind the page: a bright rim, a body lighter
+//           at the top, a shadow below. What is chosen is brighter.
+//   Soft    one surface with the page, pushed out or in, lit from the top left: a highlight on that
+//           side and a shade on the other, swapped inside a hollow. What is chosen is pushed in and
+//           takes the accent colour, so it never rests on a shadow alone. What is off is flat.
+
+import { Theme } from "../theme/steel.slint";
+
+// The edge around a hollow in the soft theme, outside its shape: only the shadow it throws inwards
+// shows. It has the page's colour, which every surface of that theme has.
+component Edge inherits Rectangle {
+    in property <length> corner;
+    border-width: 12px;
+    border-radius: root.corner + 12px;
+    border-color: Theme.window;
+}
+
+export component Sunken inherits Rectangle {
+    // the reach of the shading inside the edge
+    in property <length> depth: 2px;
+    background: Theme.well;
+    clip: true;
+    for side in Theme.soft && root.depth > 0 ? [1, -1] : []: Edge {
+        x: -12px;
+        y: -12px;
+        width: root.width + 24px;
+        height: root.height + 24px;
+        corner: root.border-radius;
+        drop-shadow-color: side > 0 ? Theme.sunk-shade : Theme.sunk-light;
+        drop-shadow-blur: root.depth * 2.5;
+        drop-shadow-offset-x: side * root.depth;
+        drop-shadow-offset-y: side * root.depth;
+    }
+    // glass: the shade under the upper edge
+    if !Theme.soft && Theme.light && root.height > 12px: Rectangle {
+        border-radius: root.border-radius;
+        background: @linear-gradient(180deg, Theme.sunk-shade 0%, transparent 100% * min(1, 9px / root.height));
+    }
+    @children
+}
+
+export component Raised inherits Rectangle {
+    in property <bool> hover;
+    in property <bool> down;
+    // chosen, or on
+    in property <bool> on;
+    in property <bool> enabled: true;
+    // how far it stands out: a control, or a card
+    in property <bool> card;
+    private property <bool> pushed: Theme.soft && root.enabled && (root.on || root.down);
+    private property <bool> lifted: root.enabled && !root.down && !root.pushed;
+    private property <length> far: root.card ? 6px : 3px;
+    border-radius: self.height / 2;
+    // soft: the highlight on the lit side, the shade on the other, and over both the page's own
+    // surface, so neither shows through
+    if Theme.soft && root.lifted: Rectangle {
+        border-radius: root.border-radius;
+        background: Theme.window;
+        drop-shadow-color: Theme.lit-side;
+        drop-shadow-blur: root.far * 2.4;
+        drop-shadow-offset-x: -root.far;
+        drop-shadow-offset-y: -root.far;
+    }
+    if Theme.soft && root.lifted: Rectangle {
+        border-radius: root.border-radius;
+        background: Theme.window;
+        drop-shadow-color: Theme.shadow;
+        drop-shadow-blur: root.far * 2.4;
+        drop-shadow-offset-x: root.far;
+        drop-shadow-offset-y: root.far;
+    }
+    if !root.pushed: Rectangle {
+        border-radius: root.border-radius;
+        background: root.card ? Theme.card-body : !root.enabled ? Theme.key-off : root.on ? Theme.key-on : root.hover ? Theme.key-hover : Theme.key;
+        border-width: 1px;
+        border-color: root.enabled ? Theme.rim : transparent;
+        drop-shadow-color: root.lifted && !Theme.soft ? Theme.shadow : transparent;
+        drop-shadow-blur: root.card ? 30px : 10px;
+        drop-shadow-offset-y: root.card ? 10px : 3px;
+        // the light catching the top edge
+        Rectangle {
+            y: 0;
+            height: 1px;
+            x: min(root.border-radius, 18px) * (root.card ? 1 : 0.6);
+            width: parent.width - 2 * self.x;
+            background: @linear-gradient(90deg, transparent 0%, Theme.edge 28%, Theme.edge 72%, transparent 100%);
+            visible: root.enabled;
+        }
+    }
+    if root.pushed: Sunken { border-radius: root.border-radius; }
+    @children
+}

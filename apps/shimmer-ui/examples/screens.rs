@@ -1,7 +1,7 @@
 //! Renders the built pages to PNG files with demo data, without the daemon or any device, to
 //! check layouts by eye: `cargo run -p shimmer-ui --example screens`. Each page is drawn at the
 //! design size (1280 x 800) and at about the smallest window (1230 x 640), into `target/screens/`
-//! (`-- light 3`: in the light variant of palette 3, into `target/screens-light-3/`).
+//! (`-- soft light 3`: that theme and variant in colour 3, into `target/screens-soft-light-3/`).
 
 slint::include_modules!();
 
@@ -574,23 +574,24 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     ui.set_problem("".into());
     ui.show()?;
 
-    ui.set_themes(
-        std::rc::Rc::new(slint::VecModel::from(
-            themes::THEMES
-                .iter()
-                .map(|t| t.0.into())
-                .collect::<Vec<slint::SharedString>>(),
-        ))
-        .into(),
-    );
-    // `-- light [n]`: every page in the light variant of palette n, in a folder of its own
-    let light = std::env::args().nth(1).is_some_and(|a| a == "light");
-    let theme: usize = std::env::args().nth(2).map_or(0, |n| n.parse().unwrap());
-    let folder = if light {
-        format!("screens-light-{theme}")
-    } else {
-        "screens".into()
+    let names = |all: Vec<&str>| {
+        let all: Vec<slint::SharedString> = all.into_iter().map(Into::into).collect();
+        ModelRc::new(VecModel::from(all))
     };
+    ui.set_looks(names(themes::LOOKS.to_vec()));
+    ui.set_colours(names(themes::COLOURS.iter().map(|c| c.0).collect()));
+    // `-- soft light 3`: every page in that theme and variant, in colour 3, in a folder of its own
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let has = |word: &str| args.iter().any(|a| a == word);
+    let (soft, light) = (has("soft"), has("light"));
+    let theme: usize = args.iter().find_map(|a| a.parse().ok()).unwrap_or(0);
+    let folder = ["screens".to_string()]
+        .into_iter()
+        .chain(args.clone())
+        .collect::<Vec<_>>()
+        .join("-");
+    ui.set_look(soft.into());
+    ui.set_colour_index(theme as i32);
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../target")
         .join(folder);
@@ -927,6 +928,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 &ui,
                 name.strip_prefix("theme-")
                     .map_or(theme, |i| i.parse().unwrap()),
+                soft.into(),
                 light,
             );
             let mut buf = vec![PremultipliedRgbaColor::default(); (w * h) as usize];

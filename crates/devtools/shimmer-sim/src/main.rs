@@ -1170,6 +1170,29 @@ fn editing(w: &mut World) -> Outcome {
     })?;
     pause();
     window.shot(&w.dir.join("light.png"))?;
+    // another theme, picked with the keys, kept beside the colour
+    let theme = |window: &mut Window| -> Outcome<(f64, f64)> {
+        until("the themes", 5.0, || {
+            let all = window.tree().ok()?;
+            let e = all
+                .iter()
+                .find(|e| e["role"] == "Combobox" && e["value"] == "Glass")?;
+            let n = |i: usize| e["at"][i].as_f64().unwrap_or(0.0);
+            Some((n(0) + n(2) / 2.0, n(1) + n(3) / 2.0))
+        })
+    };
+    let (x, y) = theme(&mut window)?;
+    window.order(&format!("press {x} {y}"))?;
+    window.order(&format!("release {x} {y}"))?;
+    pause();
+    window.order("key Down")?;
+    window.order("key Return")?;
+    until("the soft theme kept", 5.0, || {
+        let f = w.file("settings/window.toml");
+        (f.contains("look = \"Soft\"") && f.contains("light = true")).then_some(())
+    })?;
+    pause();
+    window.shot(&w.dir.join("soft.png"))?;
 
     window.click("Schedule")?;
     pause();
@@ -1364,6 +1387,36 @@ fn network(w: &mut World) -> Outcome {
         }
         shows(&mut window, &format!("{leds} set up"))?;
     }
+    // the zone finder: one more than the light has, and it stops taking frames; back by one, it goes on
+    window.click("Govee H619A 724E")?;
+    std::thread::sleep(std::time::Duration::from_millis(600));
+    window.shot(&w.dir.join("zones.png"))?;
+    let taken = || lights.govee.lock().unwrap().frames;
+    let press = |window: &mut Window, up: bool| -> Outcome {
+        let all = window.tree()?;
+        let e = all
+            .iter()
+            .find(|e| e["label"] == "Zones")
+            .ok_or("no zone finder")?;
+        let n = |i: usize| e["at"][i].as_f64().unwrap_or(0.0);
+        let x = n(0) + n(2) - if up { 37.0 } else { 13.0 };
+        let y = n(1) + n(3) / 2.0;
+        window.order(&format!("press {x} {y}"))?;
+        window.order(&format!("release {x} {y}")).map(drop)
+    };
+    press(&mut window, true)?;
+    std::thread::sleep(std::time::Duration::from_millis(600));
+    let stuck = taken();
+    std::thread::sleep(std::time::Duration::from_millis(1500));
+    must(
+        taken() == stuck,
+        "the light took a frame with too many zones",
+    )?;
+    press(&mut window, false)?;
+    until("blinking again", 4.0, || {
+        (taken() > stuck + 2).then_some(())
+    })?;
+    std::thread::sleep(std::time::Duration::from_secs(8));
     window.order("size 1230 640")?;
     std::thread::sleep(std::time::Duration::from_millis(500));
     window.shot(&w.dir.join("all.png"))?;

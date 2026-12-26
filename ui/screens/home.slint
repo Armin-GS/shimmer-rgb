@@ -3,6 +3,7 @@
 // the window's notice line.
 import { Slider, Button, ScrollView, Switch, ComboBox } from "../components/glass.slint";
 import { Theme } from "../theme/steel.slint";
+import { Raised } from "../components/surfaces.slint";
 import { Card, Chip, Performance, Playing, TimedButton, Tips } from "../components/basics.slint";
 import { InputsState } from "inputs.slint";
 import { HeaderView } from "devices.slint";
@@ -66,10 +67,13 @@ component DeviceTile inherits Rectangle {
         : "";
     height: 40px;
     border-radius: 13px;
-    drop-shadow-color: Theme.shadow;
-    drop-shadow-blur: 10px;
-    drop-shadow-offset-y: 3px;
-    background: touch.has-hover ? Theme.glass-hover : Theme.glass;
+    Raised {
+        width: 100%;
+        height: 100%;
+        border-radius: root.border-radius;
+        hover: touch.has-hover;
+        down: touch.pressed;
+    }
     accessible-role: button;
     accessible-label: root.h.name + (root.lit ? ", on" : root.h.on ? ", held back" : ", off") + (root.warning == "" ? "" : ", " + root.warning);
     // where its lighting goes through
@@ -190,14 +194,22 @@ export component HomePage inherits Rectangle {
                 }
             }
             // the scenes to switch to; a long list scrolls sideways
+            Rectangle {
+            height: 40px;
+            // wider than its place, so the chips' shadows are not cut off
             scenes := ScrollView {
-                height: 40px;
+                x: -10px;
+                y: -8px;
+                width: parent.width + 20px;
+                height: parent.height + 10px;
                 content-width: chips.preferred-width;
                 content-height: self.visible-height;
                 chips := HorizontalLayout {
                     spacing: 8px;
-                    padding-top: 2px;
-                    padding-bottom: 6px;
+                    padding-left: 10px;
+                    padding-right: 10px;
+                    padding-top: 10px;
+                    padding-bottom: 8px;
                     alignment: start;
                     for scene[i] in SceneState.scenes: Chip {
                         text: scene.name;
@@ -212,6 +224,7 @@ export component HomePage inherits Rectangle {
                         clicked => { SceneState.add(); SceneState.selected = SceneState.scenes.length - 1; root.go(3); }
                     }
                 }
+            }
             }
             // the canvas, playing what the lights show
             Card {

@@ -162,9 +162,13 @@ export component SettingsPage inherits Rectangle {
     // 0 keeps the lighting running, 1 quits
     in property <int> on-close;
     callback set-on-close(int);
-    in property <[string]> themes;
-    in property <int> theme;
-    callback set-theme(int);
+    // the look of the surfaces, and their colour
+    in property <[string]> looks;
+    in property <int> look;
+    callback set-look(int);
+    in property <[string]> colours;
+    in property <int> colour-index;
+    callback pick-colour(int);
     callback set-light(bool);
     callback export-backup;
     // copies a problem report and opens the bug form; opens the settings folder
@@ -335,12 +339,23 @@ export component SettingsPage inherits Rectangle {
                     Line { }
                     SettingRow {
                         name: "Theme";
-                        detail: "Colours of this window, each palette in a dark and a light variant. The lighting is not affected.";
+                        detail: "The look of this window. The lighting is not affected.";
                         ComboBox {
                             width: 240px;
-                            model: root.themes;
-                            index: root.theme;
-                            selected => { root.set-theme(self.current-index); }
+                            model: root.looks;
+                            index: root.look;
+                            selected => { root.set-look(self.current-index); }
+                        }
+                    }
+                    Line { }
+                    SettingRow {
+                        name: "Colour";
+                        detail: "Each theme comes in all of them, dark or light.";
+                        ComboBox {
+                            width: 240px;
+                            model: root.colours;
+                            index: root.colour-index;
+                            selected => { root.pick-colour(self.current-index); }
                         }
                         Switch {
                             text: "Light";
