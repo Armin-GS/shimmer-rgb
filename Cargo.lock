@@ -4014,7 +4014,7 @@ dependencies = [
 
 [[package]]
 name = "rgbd"
-version = "0.2.0-beta.1"
+version = "0.2.0-beta.2"
 dependencies = [
  "serde_json",
  "shimmer-api",
@@ -4250,7 +4250,7 @@ dependencies = [
 
 [[package]]
 name = "shimmer-api"
-version = "0.2.0-beta.1"
+version = "0.2.0-beta.2"
 dependencies = [
  "serde",
  "serde_json",
@@ -4263,14 +4263,14 @@ dependencies = [
 
 [[package]]
 name = "shimmer-canvas"
-version = "0.2.0-beta.1"
+version = "0.2.0-beta.2"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "shimmer-config"
-version = "0.2.0-beta.1"
+version = "0.2.0-beta.2"
 dependencies = [
  "serde",
  "shimmer-canvas",
@@ -4282,7 +4282,7 @@ dependencies = [
 
 [[package]]
 name = "shimmer-devices"
-version = "0.2.0-beta.1"
+version = "0.2.0-beta.2"
 dependencies = [
  "serde",
  "serde_json",
@@ -4295,11 +4295,11 @@ dependencies = [
 
 [[package]]
 name = "shimmer-diag"
-version = "0.2.0-beta.1"
+version = "0.2.0-beta.2"
 
 [[package]]
 name = "shimmer-effect-host"
-version = "0.2.0-beta.1"
+version = "0.2.0-beta.2"
 dependencies = [
  "shimmer-canvas",
  "shimmer-diag",
@@ -4309,7 +4309,7 @@ dependencies = [
 
 [[package]]
 name = "shimmer-effects"
-version = "0.2.0-beta.1"
+version = "0.2.0-beta.2"
 dependencies = [
  "serde",
  "serde_json",
@@ -4322,7 +4322,7 @@ dependencies = [
 
 [[package]]
 name = "shimmer-inputs"
-version = "0.2.0-beta.1"
+version = "0.2.0-beta.2"
 dependencies = [
  "serde_json",
  "shimmer-effects",
@@ -4332,7 +4332,7 @@ dependencies = [
 
 [[package]]
 name = "shimmer-platform"
-version = "0.2.0-beta.1"
+version = "0.2.0-beta.2"
 dependencies = [
  "serde_json",
  "windows-sys 0.61.2",
@@ -4340,11 +4340,11 @@ dependencies = [
 
 [[package]]
 name = "shimmer-safety"
-version = "0.2.0-beta.1"
+version = "0.2.0-beta.2"
 
 [[package]]
 name = "shimmer-scenes"
-version = "0.2.0-beta.1"
+version = "0.2.0-beta.2"
 dependencies = [
  "serde",
  "shimmer-canvas",
@@ -4354,7 +4354,7 @@ dependencies = [
 
 [[package]]
 name = "shimmer-sim"
-version = "0.2.0-beta.1"
+version = "0.2.0-beta.2"
 dependencies = [
  "serde_json",
  "shimmer-api",
@@ -4366,14 +4366,14 @@ dependencies = [
 
 [[package]]
 name = "shimmer-simconnect"
-version = "0.2.0-beta.1"
+version = "0.2.0-beta.2"
 dependencies = [
  "serde_json",
 ]
 
 [[package]]
 name = "shimmer-transport"
-version = "0.2.0-beta.1"
+version = "0.2.0-beta.2"
 dependencies = [
  "hidapi",
  "serde_json",
@@ -4383,11 +4383,11 @@ dependencies = [
 
 [[package]]
 name = "shimmer-types"
-version = "0.2.0-beta.1"
+version = "0.2.0-beta.2"
 
 [[package]]
 name = "shimmer-ui"
-version = "0.2.0-beta.1"
+version = "0.2.0-beta.2"
 dependencies = [
  "i-slint-backend-testing",
  "image",
@@ -4406,7 +4406,7 @@ dependencies = [
 
 [[package]]
 name = "shimmerctl"
-version = "0.2.0-beta.1"
+version = "0.2.0-beta.2"
 dependencies = [
  "serde_json",
  "shimmer-api",
