@@ -84,11 +84,11 @@ export component Raised inherits Rectangle {
         drop-shadow-color: root.lifted && !Theme.soft ? Theme.shadow : transparent;
         drop-shadow-blur: root.card ? 16px : 8px;
         drop-shadow-offset-y: root.card ? 6px : 2px;
-        // the light catching the top edge
+        // the light catching the top edge: along its straight part only, so a round button has none
         Rectangle {
             y: 0;
             height: 1px;
-            x: min(root.border-radius, 18px) * (root.card ? 1 : 0.6);
+            x: min(root.border-radius, parent.width / 2);
             width: parent.width - 2 * self.x;
             background: @linear-gradient(90deg, transparent 0%, Theme.edge 28%, Theme.edge 72%, transparent 100%);
             visible: root.enabled;
