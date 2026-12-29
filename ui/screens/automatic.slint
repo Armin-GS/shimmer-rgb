@@ -17,9 +17,10 @@ export struct RuleView {
     // what it shows: "Scene: Gaming, 100%"
     detail: string,
     // 0 an app in front, 1 an app running, 2 an app over the whole screen, 3 no input, 4 the PC
-    // locked, 5 on battery, 6 the microphone or camera in use
+    // locked, 5 on battery, 6 the microphone or camera in use, 7 a display in use
     kind: int,
-    // its program file ("RocketLeague.exe"), for kinds 0 and 1, and where it is in AutomaticState.apps
+    // its program file ("RocketLeague.exe"), for kinds 0 and 1, or its display, for kind 7, and where
+    // it is in AutomaticState.apps or .displays
     app: string,
     app-index: int,
     // minutes without input, for kind 3
@@ -38,6 +39,8 @@ export global AutomaticState {
     in property <[RuleView]> rules;
     // program files of the apps with a window open now, for picking a rule's app
     in property <[string]> apps;
+    // the displays in use now, for picking a rule's display
+    in property <[string]> displays;
     in-out property <int> selected: -1;
     // the page's switch: off pauses every rule, each keeping its own switch
     in property <bool> paused;
@@ -52,6 +55,7 @@ export global AutomaticState {
     callback set-idle(int, string);
     callback browse(int);
     callback refresh-apps();
+    callback look-for-displays();
     callback set-lighting(int, int);
     callback set-brightness(int, float);
     callback set-fade(int, string, bool);
@@ -77,6 +81,7 @@ component KindIcon inherits Rectangle {
             : root.kind == 2 ? "M 6 2 L 2 2 L 2 6 M 10 2 L 14 2 L 14 6 M 14 10 L 14 14 L 10 14 M 6 14 L 2 14 L 2 10"
             : root.kind == 3 ? "M 8 2 A 6 6 0 1 1 7.99 2 Z M 8 4.5 L 8 8 L 10.5 9.5"
             : root.kind == 4 ? "M 3 7 L 13 7 L 13 14 L 3 14 Z M 5.5 7 L 5.5 5 A 2.5 2.5 0 0 1 10.5 5 L 10.5 7"
+            : root.kind == 7 ? "M 2 5 L 14 5 L 14 13 L 2 13 Z M 5 1.5 L 8 5 L 11 1.5"
             : root.kind == 5 ? "M 2 5 L 12 5 L 12 11 L 2 11 Z M 14 7 L 14 9 M 4.5 7 L 4.5 9 M 7 7 L 7 9"
             : "M 8 2 A 2 2 0 0 1 10 4 L 10 7 A 2 2 0 0 1 6 7 L 6 4 A 2 2 0 0 1 8 2 Z M 4 7 A 4 4 0 0 0 12 7 M 8 11 L 8 14 M 5.5 14 L 10.5 14";
     }
@@ -196,7 +201,7 @@ export component AutomaticPage inherits Rectangle {
                     spacing: 6px;
                     Caption { text: "When"; }
                     ComboBox {
-                        model: ["An app is in front", "An app is running", "An app fills the screen", "No mouse or keyboard input for", "The PC is locked", "The PC runs on battery", "The microphone or camera is in use"];
+                        model: ["An app is in front", "An app is running", "An app fills the screen", "No mouse or keyboard input for", "The PC is locked", "The PC runs on battery", "The microphone or camera is in use", "A display or TV is in use"];
                         index: root.current.kind;
                         selected => { AutomaticState.set-kind(AutomaticState.selected, self.current-index); }
                     }
@@ -216,6 +221,19 @@ export component AutomaticPage inherits Rectangle {
                         Button { text: "Browse"; clicked => { AutomaticState.browse(AutomaticState.selected); } }
                     }
                     Hint { text: "Matched by its program file; the app itself is never read or touched."; wrap: word-wrap; }
+                }
+                if root.current.kind == 7: VerticalLayout {
+                    spacing: 6px;
+                    Caption { text: "Display (those in use now)"; }
+                    ComboBox {
+                        accessible-label: "Display";
+                        // the list holds the rule's own display too, so it stays chosen when it is away
+                        model: AutomaticState.displays;
+                        index: root.current.app-index;
+                        selected(v) => { AutomaticState.set-app(AutomaticState.selected, v); }
+                    }
+                    Hint { text: "Holds while Windows shows a picture on it, extended or mirrored. To pick a TV, connect it: it joins the list by itself. Some TVs stay connected while on standby."; wrap: word-wrap; }
+                    Timer { interval: 2s; running: root.visible; triggered => { AutomaticState.look-for-displays(); } }
                 }
                 if root.current.kind == 2: Hint { text: "Games, videos and slide shows that cover the whole screen, as Windows sees them."; wrap: word-wrap; }
                 if root.current.kind == 6: Hint { text: "A light for calls, from Windows' own privacy record of whether any app uses them. Nothing is heard or seen."; wrap: word-wrap; }

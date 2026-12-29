@@ -1815,6 +1815,8 @@ pub enum When {
     Battery,
     /// The microphone or the camera is in use.
     Call,
+    /// Windows shows a picture on the display of this name ("LG TV"), as while a TV is connected.
+    Display(String),
 }
 
 impl When {
@@ -1828,6 +1830,7 @@ impl When {
             When::FullScreen => !a.locked && a.full_screen,
             When::Battery => a.battery,
             When::Call => a.call,
+            When::Display(name) => !name.is_empty() && a.displays.contains(name),
         }
     }
 }
@@ -2682,6 +2685,7 @@ mod tests {
             battery: true,
             call: true,
             running: vec!["obs64.exe".into()],
+            displays: vec!["DELL U2720Q".into(), "LG TV".into()],
             ..Activity::default()
         };
         for when in [
@@ -2689,11 +2693,13 @@ mod tests {
             When::FullScreen,
             When::Battery,
             When::Call,
+            When::Display("LG TV".into()),
         ] {
             assert!(when.holds(&busy), "{when:?}");
             assert!(!when.holds(&Activity::default()), "{when:?}");
         }
         assert!(!When::Running(String::new()).holds(&busy));
+        assert!(!When::Display(String::new()).holds(&busy));
         assert!(!When::Running("obs".into()).holds(&busy), "a whole name");
         let rule = |when, lighting| Rule {
             on: true,

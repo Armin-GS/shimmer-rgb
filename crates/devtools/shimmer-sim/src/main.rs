@@ -789,6 +789,11 @@ fn rules(w: &mut World) -> Outcome {
         (When::Locked, "locked", json!(true)),
         (When::Battery, "battery", json!(true)),
         (When::Call, "call", json!(true)),
+        (
+            When::Display("LG TV".into()),
+            "displays",
+            json!(["DELL U2720Q", "LG TV"]),
+        ),
     ];
     let colour = |i: usize| [200, 20 * i as u8, 0];
     let rule = (kinds.iter().enumerate())
@@ -811,6 +816,29 @@ fn rules(w: &mut World) -> Outcome {
         until(&format!("back after {when:?}"), 5.0, || all(&wled, own))?;
     }
     drop(link);
+    // a display connected while its rule is open can be picked at once
+    w.set("displays", json!(["DELL U2720Q"]))?;
+    let mut window = Window::open(w)?;
+    window.click("Automation")?;
+    window.click("LG TV in use")?;
+    w.set("displays", json!(["DELL U2720Q", "Beamer"]))?;
+    std::thread::sleep(std::time::Duration::from_secs(3));
+    window.click("Display")?;
+    window.shot(&w.dir.join("displays.png"))?;
+    // from LG TV, the rule's own, one up to the new one
+    window.order("key Up")?;
+    window.order("key Return")?;
+    until("the rule holds by its new display", 8.0, || {
+        let all = window.tree().ok()?;
+        all.iter()
+            .any(|e| {
+                e["label"]
+                    .as_str()
+                    .is_some_and(|l| l.contains("Beamer in use, holds now"))
+            })
+            .then_some(())
+    })?;
+    drop(window);
     daemon.quit(w)?;
     no_crash(w)
 }

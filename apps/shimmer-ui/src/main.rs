@@ -1057,7 +1057,8 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                         3 => When::Idle(10),
                         4 => When::Locked,
                         5 => When::Battery,
-                        _ => When::Call,
+                        6 => When::Call,
+                        _ => When::Display(String::new()),
                     };
                 }
             })
@@ -1066,6 +1067,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     fn name_app(r: &mut Rule, app: &str) {
         r.when = match r.when {
             When::Running(_) => When::Running(app.into()),
+            When::Display(_) => When::Display(app.into()),
             _ => When::App(app.into()),
         };
     }
@@ -1105,10 +1107,26 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                     s,
                     RULE.get(),
                     sc.as_ref().unwrap_or(&Scenes::default()),
-                    Some(shimmer_platform::apps_with_windows()),
+                    Some([
+                        shimmer_platform::apps_with_windows(),
+                        shimmer_platform::displays(),
+                    ]),
                 )
             })
         });
+    });
+    // a display connected while a rule asks for one joins the list; nothing new leaves it alone
+    let weak = ui.as_weak();
+    auto.on_look_for_displays(move || {
+        let Some(ui) = weak.upgrade() else { return };
+        let g = ui.global::<AutomaticState>();
+        let listed: Vec<_> = g.get_displays().iter().collect();
+        if shimmer_platform::displays()
+            .iter()
+            .any(|d| !listed.iter().any(|l| l == d))
+        {
+            g.invoke_refresh_apps();
+        }
     });
     let e = edit_schedule.clone();
     auto.on_set_lighting(move |i, l| {

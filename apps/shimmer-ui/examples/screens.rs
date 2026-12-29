@@ -400,6 +400,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 brightness: 0,
                 fade: 0,
             },
+            shimmer_api::Rule {
+                on: true,
+                when: shimmer_api::When::Display("LG TV".into()),
+                lighting: shimmer_api::Lighting::Effect(shimmer_api::Kind::Screen.defaults()),
+                brightness: 100,
+                fade: 2,
+            },
         ],
         period: vec![
             p("Night", all, 23 * 60, 7 * 60, 0, shimmer_api::Lighting::Off),
@@ -486,7 +493,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         &schedule,
         None,
         &scenes,
-        Some(vec!["Discord.exe".into(), "explorer.exe".into()]),
+        Some([
+            vec!["Discord.exe".into(), "explorer.exe".into()],
+            vec!["DELL U2720Q".into(), "LG TV".into()],
+        ]),
     );
     ui.global::<AutomaticState>().set_selected(0);
     // Diagnostics: a minute of frames, the mouse held back by its own pace, a network light failing
@@ -633,6 +643,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             (3, "scenes-dota"),
             (4, "schedule"),
             (8, "automatic"),
+            (8, "automatic-display"),
             (5, "devices"),
             (7, "settings"),
             (2, "led-editor"),
@@ -940,6 +951,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             // the G.Skill stick's warning hovered: its tooltip, after the pause it waits
             let lit = if name == "home-dark" { 0.0 } else { 80.0 };
             ui.global::<HomeState>().set_brightness(lit);
+            let rule = if name == "automatic-display" { 3 } else { 0 };
+            ui.global::<AutomaticState>().set_selected(rule);
             ui.global::<ShuffleState>().set_open(name == "home-shuffle");
             let tips = ui.global::<Tips>();
             if name == "home-tip" {

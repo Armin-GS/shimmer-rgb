@@ -1,6 +1,6 @@
 //! What the user is doing, for the automatic rules: the program in front, how long since the last
 //! mouse or keyboard input, whether the session is locked, a program fills the screen, the PC
-//! runs on its battery, and the microphone or camera is in use. Only names, times and yes or no
+//! runs on its battery, the microphone or camera is in use, and the displays in use. Only names, times and yes or no
 //! are read; no other process is opened beyond asking its program file name.
 
 use windows_sys::Win32::Foundation::{CloseHandle, HWND, LPARAM};
@@ -35,10 +35,18 @@ pub struct Activity {
     pub call: bool,
     /// The program file names of every running program, in lower case; read only when asked for.
     pub running: Vec<String>,
+    /// The displays in use (`displays`); read only when asked for.
+    pub displays: Vec<String>,
 }
 
-/// What the user is doing now; the running programs only `with_running`.
-pub fn activity(with_running: bool) -> Activity {
+/// What the user is doing now; the running programs only `with_running`, the displays only
+/// `with_displays`.
+pub fn activity(with_running: bool, with_displays: bool) -> Activity {
+    let displays = if with_displays {
+        displays()
+    } else {
+        Vec::new()
+    };
     let running = if with_running {
         crate::images().unwrap_or_default()
     } else {
@@ -55,6 +63,7 @@ pub fn activity(with_running: bool) -> Activity {
             battery: w["battery"] == true,
             call: w["call"] == true,
             running,
+            displays,
         };
     }
     Activity {
@@ -65,6 +74,97 @@ pub fn activity(with_running: bool) -> Activity {
         battery: on_battery(),
         call: in_use("microphone") || in_use("webcam"),
         running,
+        displays,
+    }
+}
+
+/// The displays Windows shows a picture on, extended or mirrored, by the name each gives ("LG TV"),
+/// sorted, each name once. While Windows does not answer, as last read, so a rule does not end
+/// over it.
+pub fn displays() -> Vec<String> {
+    #[cfg(feature = "sim")]
+    return crate::sim::list("displays");
+    static LAST: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+    let mut last = LAST.lock().unwrap();
+    if let Some(now) = active_displays() {
+        *last = now;
+    }
+    last.clone()
+}
+
+fn active_displays() -> Option<Vec<String>> {
+    use windows_sys::Win32::Devices::Display::{
+        DISPLAYCONFIG_DEVICE_INFO_GET_TARGET_NAME, DISPLAYCONFIG_TARGET_DEVICE_NAME,
+        DisplayConfigGetDeviceInfo, GetDisplayConfigBufferSizes, QDC_ONLY_ACTIVE_PATHS,
+        QueryDisplayConfig,
+    };
+    // SAFETY: Windows fills the buffers up to the lengths given, which it writes back; every struct
+    // is plain data for which zero is a value
+    let paths = unsafe {
+        let (mut paths, mut modes) = (0, 0);
+        if GetDisplayConfigBufferSizes(QDC_ONLY_ACTIVE_PATHS, &mut paths, &mut modes) != 0 {
+            return None;
+        }
+        let mut path = vec![std::mem::zeroed(); paths as usize];
+        let mut mode = vec![std::mem::zeroed(); modes as usize];
+        // fails too when a display came in between; the next look has it
+        if QueryDisplayConfig(
+            QDC_ONLY_ACTIVE_PATHS,
+            &mut paths,
+            path.as_mut_ptr(),
+            &mut modes,
+            mode.as_mut_ptr(),
+            std::ptr::null_mut(),
+        ) != 0
+        {
+            return None;
+        }
+        path.truncate(paths as usize);
+        path
+    };
+    let mut names: Vec<String> = paths
+        .iter()
+        .filter_map(|p| {
+            // SAFETY: the header says what is asked and how large the struct is that Windows fills
+            unsafe {
+                let mut d: DISPLAYCONFIG_TARGET_DEVICE_NAME = std::mem::zeroed();
+                d.header.r#type = DISPLAYCONFIG_DEVICE_INFO_GET_TARGET_NAME;
+                d.header.size = size_of::<DISPLAYCONFIG_TARGET_DEVICE_NAME>() as u32;
+                d.header.adapterId = p.targetInfo.adapterId;
+                d.header.id = p.targetInfo.id;
+                (DisplayConfigGetDeviceInfo(&mut d.header) == 0).then(|| {
+                    display_name(
+                        &text(&d.monitorFriendlyDeviceName),
+                        &text(&d.monitorDevicePath),
+                        d.outputTechnology,
+                    )
+                })
+            }
+        })
+        .collect();
+    names.sort();
+    names.dedup();
+    Some(names)
+}
+
+fn text(wide: &[u16]) -> String {
+    let end = wide.iter().position(|&c| c == 0).unwrap_or(wide.len());
+    String::from_utf16_lossy(&wide[..end])
+}
+
+/// The name a display gives itself; a laptop's own panel often gives none, and another display
+/// without one goes by its model code, the second part of its path (`\\?\DISPLAY#GSM5B09#...`).
+fn display_name(name: &str, path: &str, output: i32) -> String {
+    use windows_sys::Win32::Devices::Display::{
+        DISPLAYCONFIG_OUTPUT_TECHNOLOGY_DISPLAYPORT_EMBEDDED as EMBEDDED,
+        DISPLAYCONFIG_OUTPUT_TECHNOLOGY_INTERNAL as INTERNAL,
+        DISPLAYCONFIG_OUTPUT_TECHNOLOGY_LVDS as LVDS,
+    };
+    match (name.trim(), path.split('#').nth(1)) {
+        ("", _) if [INTERNAL, EMBEDDED, LVDS].contains(&output) => "Built-in display".into(),
+        ("", Some(code)) => format!("Display {code}"),
+        ("", None) => "Unnamed display".into(),
+        (name, _) => name.into(),
     }
 }
 
@@ -254,11 +354,21 @@ fn locked() -> bool {
 #[cfg(test)]
 mod tests {
     #[test]
+    fn a_display_without_a_name_of_its_own_still_gets_one() {
+        let path = r"\\?\DISPLAY#GSM5B09#5&1a2b3c&0&UID4352#{e6f07b5f}";
+        assert_eq!(super::display_name("LG TV", path, 5), "LG TV");
+        assert_eq!(super::display_name("", path, 5), "Display GSM5B09");
+        assert_eq!(super::display_name(" ", path, i32::MIN), "Built-in display");
+        assert_eq!(super::display_name("", "", 5), "Unnamed display");
+    }
+
+    #[test]
     fn reads_without_failing() {
         // the values depend on this PC and whether its session is locked; the calls must answer
-        let a = super::activity(true);
+        let a = super::activity(true, true);
         assert!(a.running.iter().any(|r| r.ends_with(".exe")), "{a:?}");
         assert!(!a.app.contains('\\'), "{a:?}");
+        assert!(a.displays.iter().all(|d| !d.is_empty()), "{a:?}");
         let apps = super::apps_with_windows();
         assert!(
             apps.iter().all(|a| !a.is_empty() && !a.contains('\\')),

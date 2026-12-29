@@ -52,7 +52,7 @@ fight each other over the same controller. Shimmer RGB keeps four promises inste
 | **Pictures and GIFs** | Add your own; they play across the desk as on a screen. |
 | **Scenes** | Stack effects as layers; a layer's opacity can follow the music or a load. Every change can be undone. |
 | **Shuffle** | Chosen effects and scenes take turns, mixed or in order, every few minutes to once a day. |
-| **Schedule and rules** | A weekly schedule that can follow sunrise and sunset, a timer that turns the lights off, and rules that switch the lighting when an app runs or fills the screen, when you are in a call, step away or lock the PC, or when it runs on battery. |
+| **Schedule and rules** | A weekly schedule that can follow sunrise and sunset, a timer that turns the lights off, and rules that switch the lighting when an app runs or fills the screen, when a TV or other display is connected, when you are in a call, step away or lock the PC, or when it runs on battery. |
 | **Your own effects** | Write effects in Rust (or anything that compiles to WebAssembly). They run in a sandbox with a memory cap and are reloaded as you rebuild them. |
 | **Control from anywhere** | A tray menu, global shortcuts and `shimmerctl` for scripts and stream decks. |
 

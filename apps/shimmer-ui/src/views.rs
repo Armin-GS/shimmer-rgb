@@ -1030,6 +1030,8 @@ fn when_text(when: &When) -> String {
         When::FullScreen => "a full-screen app".to_string(),
         When::Battery => "on battery".to_string(),
         When::Call => "microphone or camera in use".to_string(),
+        When::Display(name) if name.is_empty() => "a display in use".to_string(),
+        When::Display(name) => format!("{name} in use"),
     }
 }
 
@@ -1043,28 +1045,34 @@ pub fn rule_kind(when: &When) -> i32 {
         When::Locked => 4,
         When::Battery => 5,
         When::Call => 6,
+        When::Display(_) => 7,
     }
 }
 
-/// Fills the Automation page: the rules, which one holds (`rule`), and the apps to pick from,
-/// those with a window open now (`running`, kept from the last time) plus each rule's own.
+/// Fills the Automation page: the rules, which one holds (`rule`), and the apps and displays to
+/// pick from: those with a window open and those in use now (`present`, kept from the last time),
+/// plus each rule's own.
 pub fn show_rules(
     ui: &MainWindow,
     s: &Schedule,
     rule: Option<usize>,
     scenes: &Scenes,
-    running: Option<Vec<String>>,
+    present: Option<[Vec<String>; 2]>,
 ) {
     let lightings = lighting_names(scenes);
     let g = ui.global::<AutomaticState>();
     g.set_paused(s.rules_paused);
-    let mut apps: Vec<String> =
-        running.unwrap_or_else(|| g.get_apps().iter().map(|a| a.to_string()).collect());
+    let [mut apps, mut displays] = present.unwrap_or_else(|| {
+        [g.get_apps(), g.get_displays()].map(|l| l.iter().map(|a| a.to_string()).collect())
+    });
     for r in &s.rule {
-        if let When::App(a) | When::Running(a) = &r.when {
-            if !a.is_empty() && !apps.iter().any(|b| b.eq_ignore_ascii_case(a)) {
-                apps.push(a.clone());
-            }
+        let (list, own) = match &r.when {
+            When::App(a) | When::Running(a) => (&mut apps, a),
+            When::Display(d) => (&mut displays, d),
+            _ => continue,
+        };
+        if !own.is_empty() && !list.iter().any(|b| b.eq_ignore_ascii_case(own)) {
+            list.push(own.clone());
         }
     }
     let rules: Vec<RuleView> = s
@@ -1074,7 +1082,7 @@ pub fn show_rules(
         .map(|(i, r)| {
             let kind = rule_kind(&r.when);
             let (app, idle) = match &r.when {
-                When::App(a) | When::Running(a) => (a.clone(), 10),
+                When::App(a) | When::Running(a) | When::Display(a) => (a.clone(), 10),
                 When::Idle(m) => (String::new(), *m),
                 _ => (String::new(), 10),
             };
@@ -1093,7 +1101,7 @@ pub fn show_rules(
                     format!("{shows}, {}%", r.brightness).into()
                 },
                 kind,
-                app_index: apps
+                app_index: if kind == 7 { &displays } else { &apps }
                     .iter()
                     .position(|b| b.eq_ignore_ascii_case(&app))
                     .map_or(-1, |p| p as i32),
@@ -1108,11 +1116,13 @@ pub fn show_rules(
             }
         })
         .collect();
-    g.set_apps(ModelRc::new(VecModel::from(
-        apps.into_iter()
-            .map(slint::SharedString::from)
-            .collect::<Vec<_>>(),
-    )));
+    let names = |l: Vec<String>| -> ModelRc<slint::SharedString> {
+        ModelRc::new(VecModel::from(
+            l.into_iter().map(Into::into).collect::<Vec<_>>(),
+        ))
+    };
+    g.set_apps(names(apps));
+    g.set_displays(names(displays));
     g.set_rules(ModelRc::new(VecModel::from(rules)));
 }
 

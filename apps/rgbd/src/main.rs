@@ -1295,10 +1295,11 @@ fn run_schedule(
             send(Event::Schedule(s.clone()));
         }
         let activity = if s.rules_on() {
+            use shimmer_api::When;
+            let asks = |of: fn(&When) -> bool| s.rule.iter().any(|r| r.on && of(&r.when));
             shimmer_platform::activity(
-                s.rule
-                    .iter()
-                    .any(|r| r.on && matches!(r.when, shimmer_api::When::Running(_))),
+                asks(|w| matches!(w, When::Running(_))),
+                asks(|w| matches!(w, When::Display(_))),
             )
         } else {
             shimmer_platform::Activity::default()
