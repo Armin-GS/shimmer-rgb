@@ -125,8 +125,10 @@ impl Lamp for Bulb {
         Duration::from_millis(250)
     }
 
-    fn upkeep(&mut self, _: &[Rgb]) -> io::Result<()> {
-        Ok(())
+    fn check(&mut self) -> io::Result<bool> {
+        let now = ask(self.at, ASK)?;
+        self.sent = Value::Null;
+        Ok(now["system"]["get_sysinfo"]["light_state"]["on_off"] != 0)
     }
 
     fn restore(&mut self) {

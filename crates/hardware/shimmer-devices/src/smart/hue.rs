@@ -133,8 +133,15 @@ impl Lamp for Bridge {
         Duration::from_millis(100)
     }
 
-    fn upkeep(&mut self, _: &[Rgb]) -> io::Result<()> {
-        Ok(()) // the bridge passes each change on by itself
+    fn check(&mut self) -> io::Result<bool> {
+        let now = lights(&self.http, &self.key)?;
+        for (id, sent) in self.ids.iter().zip(&mut self.sent) {
+            // a lamp switched off elsewhere stays off until its colour changes
+            if now[id]["state"]["on"] != false {
+                *sent = None;
+            }
+        }
+        Ok(true)
     }
 
     fn restore(&mut self) {

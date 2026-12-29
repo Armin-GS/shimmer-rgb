@@ -33,8 +33,23 @@ A Govee light's segment is the smallest part that takes a colour of its own (six
 which has 12): the LEDs of one share a driver chip. Given fewer colours than segments, the light
 fills those between with the mean of their neighbours; a frame with more is ignored.
 
-A light with one colour shows the mean of the canvas under it. While nothing changes nothing is sent,
-apart from the last colours again every five seconds where a packet can get lost.
+A light with one colour shows the mean of the canvas under it. While nothing changes nothing is sent
+but the check below.
+
+## Keeping hold of a light
+
+A light's own app, a schedule kept in the light or a power cut can take it over. Every five seconds,
+whatever is shown, each light is checked and its colours are sent again:
+
+| Light | Check |
+|---|---|
+| Govee, per segment | streaming asked for again, and the frame repeated twice; it tells its state only to port 4002, which the PC does not keep open |
+| Nanoleaf | `state/on` and `effects/select` read; external control again after an effect of its own or a power cut |
+| Philips Hue, WiZ, Elgato, TP-Link Kasa | its state read; while it is switched off elsewhere, colours that stand still are not sent |
+| LIFX, Govee with one colour | the colour sent again, which does not switch the light on |
+
+A light its own app switched off is not switched on by the check; it is taken back once it is on.
+WLED needs none: its stream of frames holds it.
 
 Kasa and Tapo lights that ask for the owner's account are not driven. Hue's faster entertainment
 stream is not used.

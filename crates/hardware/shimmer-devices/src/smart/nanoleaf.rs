@@ -72,10 +72,8 @@ pub struct Panels {
     first: bool,
     stream: Option<UdpSocket>,
     before: Value,
-    /// It did not answer the last upkeep: its power may have been cut, and the control with it.
+    /// It did not answer the last check: its power may have been cut, and the control with it.
     away: bool,
-    /// Counts the upkeeps, as the controller is asked only now and then.
-    count: u32,
 }
 
 impl Panels {
@@ -99,7 +97,6 @@ impl Panels {
             stream: None,
             before,
             away: false,
-            count: 0,
         };
         l.start()?;
         Ok(l)
@@ -143,17 +140,20 @@ impl Lamp for Panels {
         Duration::from_millis(100)
     }
 
-    fn upkeep(&mut self, colours: &[Rgb]) -> io::Result<()> {
-        self.count += 1;
-        if self.count % 4 == 0 || self.away {
-            let answers = self.http.ask("GET", &format!("{}/state/on", self.root), "");
-            let was_away = std::mem::replace(&mut self.away, answers.is_err());
-            answers?;
-            if was_away {
-                self.start()?;
-            }
+    fn check(&mut self) -> io::Result<bool> {
+        let get = |what: &str| self.http.ask("GET", &format!("{}/{what}", self.root), "");
+        let now =
+            get("state/on").and_then(|on| Ok((json(&on.1)?, json(&get("effects/select")?.1)?)));
+        let was_away = std::mem::replace(&mut self.away, now.is_err());
+        let (on, effect) = now?;
+        let on = on["value"] != false;
+        // an effect of the user's shows, chosen in its app or by its schedule (names in stars are
+        // colours set from outside)
+        let taken = effect.as_str().is_some_and(|e| !e.starts_with('*'));
+        if on && (was_away || taken) {
+            self.start()?;
         }
-        self.show(colours).map(drop)
+        Ok(on)
     }
 
     fn restore(&mut self) {

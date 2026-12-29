@@ -173,8 +173,9 @@ impl Lamp for Light {
         Duration::from_millis(60) // a light takes at most 20 messages a second
     }
 
-    fn upkeep(&mut self, colours: &[Rgb]) -> io::Result<()> {
-        self.show(colours).map(drop) // a lost packet is made up for
+    fn check(&mut self) -> io::Result<bool> {
+        // a colour does not switch it on, and one lost on the way is made up for
+        Ok(true)
     }
 
     fn restore(&mut self) {

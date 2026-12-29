@@ -64,8 +64,10 @@ impl Lamp for Bulb {
         Duration::from_millis(100)
     }
 
-    fn upkeep(&mut self, colours: &[Rgb]) -> io::Result<()> {
-        self.show(colours).map(drop) // a lost packet is made up for
+    fn check(&mut self) -> io::Result<bool> {
+        // without an answer the colours go out again: a lost packet is made up for
+        let now = asked(&self.socket, ASK.as_bytes(), pilot);
+        Ok(now.map_or(true, |p| p.get("state") != Some(&Value::Bool(false))))
     }
 
     fn restore(&mut self) {

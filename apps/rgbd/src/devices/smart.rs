@@ -165,18 +165,23 @@ fn drive(s: &Shared, address: &str, keys: &Path) {
 
 fn show(s: &Shared, lamp: &mut dyn Lamp) -> io::Result<()> {
     let (mut shown, mut whole, mut colours) = (0, true, Vec::new());
+    let mut checked = Instant::now();
     loop {
-        let want = s.wait(UPKEEP, |w| w.end || w.change != shown || !whole);
+        let left = UPKEEP.saturating_sub(checked.elapsed());
+        let want = s.wait(left, |w| w.end || w.change != shown || !whole);
         if want.end {
             return Ok(());
         }
-        let idle = want.change == shown && whole;
+        whole &= want.change == shown;
         shown = want.change;
         colours.clone_from(&want.colours);
         drop(want);
-        if idle {
-            lamp.upkeep(&colours)?;
-        } else {
+        // on time also while the colours keep changing, as an effect's do
+        if checked.elapsed() >= UPKEEP {
+            checked = Instant::now();
+            whole &= !lamp.check()?;
+        }
+        if !whole {
             whole = lamp.show(&colours)?;
         }
         std::thread::sleep(lamp.gap());

@@ -1663,9 +1663,58 @@ fn network(w: &mut World) -> Outcome {
         Ok::<(), String>(())
     };
     show([255, 0, 0])?;
+    // their own apps take lights over while colours stand still: they come back by themselves,
+    // and those switched off there stay off until they are on again
+    let taken = [("Govee", &lights.govee), ("Nanoleaf", &lights.nanoleaf)];
+    let off = [
+        ("Hue", &lights.hue),
+        ("Elgato", &lights.elgato),
+        ("WiZ", &lights.wiz),
+        ("Kasa", &lights.kasa),
+    ];
+    let clear = |l: &std::sync::Mutex<smart::Told>, own: bool, off: bool| {
+        let mut l = l.lock().unwrap();
+        (l.own, l.off) = (own, off);
+        l.colours.clear();
+    };
+    taken.iter().for_each(|(_, l)| clear(l, true, false));
+    off.iter().for_each(|(_, l)| clear(l, false, true));
+    let back = |all: &[(&str, &std::sync::Arc<std::sync::Mutex<smart::Told>>)]| {
+        all.iter().try_for_each(|(name, l)| {
+            let again = || (!l.lock().unwrap().colours.is_empty()).then_some(());
+            until(&format!("{name} taken back"), 8.0, again)
+        })
+    };
+    back(&taken[..1])?;
+    std::thread::sleep(std::time::Duration::from_secs(6));
+    must(
+        !lights.nanoleaf.lock().unwrap().own,
+        "Nanoleaf kept its own effect",
+    )?;
+    for (name, l) in off {
+        let lit = !l.lock().unwrap().colours.is_empty();
+        must(
+            !lit,
+            &format!("{name} was lit though switched off in its app"),
+        )?;
+        clear(l, false, false);
+    }
+    back(&off)?;
     window.click("Effects")?;
     std::thread::sleep(std::time::Duration::from_millis(300));
     drop(window);
+    // and also under an effect that never stands still
+    let link = Link::open();
+    link.send(Command::Effect(Some(Kind::RainbowWave.defaults())));
+    std::thread::sleep(std::time::Duration::from_secs(1));
+    taken.iter().for_each(|(_, l)| clear(l, true, false));
+    back(&taken[..1])?;
+    until("Nanoleaf's effect over", 8.0, || {
+        (!lights.nanoleaf.lock().unwrap().own).then_some(())
+    })?;
+    link.send(solid([255, 0, 0]));
+    drop(link);
+    show([255, 0, 0])?;
     std::thread::sleep(std::time::Duration::from_millis(500));
     Link::open().send(solid([0, 0, 255]));
     show([0, 0, 255])?;

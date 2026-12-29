@@ -63,7 +63,13 @@ pub struct Light {
     socket: UdpSocket,
     segments: bool,
     on: bool,
+    /// Frames still to be repeated after the streaming mode was asked for.
+    again: u8,
 }
+
+/// How often a frame is sent after a check, as the light loses those that come while it goes into
+/// its streaming mode.
+const REPEAT: u8 = 3;
 
 impl Light {
     pub fn open(at: &At) -> io::Result<Self> {
@@ -71,6 +77,7 @@ impl Light {
             socket: udp(&at.host, at.port.unwrap_or(PORT))?,
             segments: at.rest != "one",
             on: false,
+            again: 0,
         };
         l.start()?;
         Ok(l)
@@ -96,7 +103,8 @@ impl Lamp for Light {
     fn show(&mut self, colours: &[Rgb]) -> io::Result<bool> {
         if self.segments {
             self.send(frame(colours))?;
-            return Ok(true);
+            self.again = self.again.saturating_sub(1);
+            return Ok(self.again == 0);
         }
         let c = one(colours);
         if (c != [0; 3]) != self.on {
@@ -113,12 +121,14 @@ impl Lamp for Light {
         Duration::from_millis(if self.segments { 50 } else { 100 })
     }
 
-    fn upkeep(&mut self, colours: &[Rgb]) -> io::Result<()> {
+    fn check(&mut self) -> io::Result<bool> {
+        // it leaves the streaming mode by itself, when its app or schedule switches it, and when
+        // its power is cut; it tells its state only to a port the PC does not keep open
         if self.segments {
-            // it leaves the streaming mode by itself, and forgets it when its power is cut
             self.send(stream(&START))?;
+            self.again = REPEAT;
         }
-        self.show(colours).map(drop)
+        Ok(true)
     }
 
     fn restore(&mut self) {

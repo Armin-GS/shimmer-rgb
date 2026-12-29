@@ -68,8 +68,10 @@ impl Lamp for Light {
         Duration::from_millis(200)
     }
 
-    fn upkeep(&mut self, _: &[Rgb]) -> io::Result<()> {
-        Ok(())
+    fn check(&mut self) -> io::Result<bool> {
+        let now = json(&self.http.ask("GET", PATH, "")?.1)?;
+        self.sent = Value::Null;
+        Ok(now["lights"][0]["on"] != 0)
     }
 
     fn restore(&mut self) {

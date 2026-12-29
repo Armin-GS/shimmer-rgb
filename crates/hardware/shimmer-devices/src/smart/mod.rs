@@ -118,14 +118,16 @@ pub trait Lamp: Send {
     /// The least time between two calls of `show`.
     fn gap(&self) -> Duration;
 
-    /// Keeps the connection and what it shows, called every `UPKEEP` while nothing changes.
-    fn upkeep(&mut self, colours: &[Rgb]) -> io::Result<()>;
+    /// Makes sure the light takes colours from here, called every `UPKEEP` whatever is shown: its
+    /// own app or schedule may have taken it over, or its power was cut. Whether it is on, so the
+    /// colours are sent again; one switched off elsewhere is left off until it is on again.
+    fn check(&mut self) -> io::Result<bool>;
 
     /// Back to what it showed before; one that cannot tell is turned off.
     fn restore(&mut self);
 }
 
-/// How often `Lamp::upkeep` is called.
+/// How often `Lamp::check` is called.
 pub const UPKEEP: Duration = Duration::from_secs(5);
 
 /// Connects to the light at `address`, with its key where its maker asks for one. Turns it on.

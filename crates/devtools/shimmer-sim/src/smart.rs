@@ -19,6 +19,11 @@ pub struct Told {
     pub frames: u32,
     /// The last command that was no frame, as sent.
     pub last: String,
+    /// Its own app shows something on it: a Govee light takes no frames until it is asked to
+    /// stream again, a Nanoleaf controller names the effect.
+    pub own: bool,
+    /// Its own app switched it off (as it says when asked).
+    pub off: bool,
 }
 
 type Light = Arc<Mutex<Told>>;
@@ -136,9 +141,13 @@ fn govee() -> Outcome<(Light, SocketAddr)> {
                 // it has 20 segments and takes no notice of a frame with more
                 if whole && b.get(3) == Some(&0xB0) && b[5] > 20 {
                 } else if whole && b.get(3) == Some(&0xB0) {
+                    if l.own {
+                        return None;
+                    }
                     l.frames += 1;
                     l.colours = b[6..b.len() - 1].as_chunks().0.to_vec();
                 } else {
+                    l.own &= !(whole && b[3..5] == [0xB1, 1]);
                     l.last = msg.to_string();
                 }
                 None
@@ -172,9 +181,24 @@ fn nanoleaf(pressed: Arc<AtomicBool>) -> Outcome<(Light, u16)> {
         if !path.starts_with("/api/v1/leafkey") {
             return (401, json!({}));
         }
+        let mut l = l.lock().unwrap();
         if method == "PUT" {
-            l.lock().unwrap().last = body.into();
+            l.last = body.into();
+            l.own &= !body.contains("extControl");
             return (200, json!({"streamControlPort": stream.port()}));
+        }
+        if path.ends_with("/state/on") {
+            return (200, json!({"value": !l.off}));
+        }
+        if path.ends_with("/effects/select") {
+            return (
+                200,
+                json!(if l.own {
+                    "Northern Lights"
+                } else {
+                    "*ExtControl*"
+                }),
+            );
         }
         let panel = |id: u32, x: i32, y: i32, kind: u32| json!({"panelId": id, "x": x, "y": y, "o": 0, "shapeType": kind});
         (
@@ -225,7 +249,8 @@ fn hue(pressed: Arc<AtomicBool>) -> Outcome<(Light, u16)> {
             l.last = body.into();
             return (200, json!([]));
         }
-        let lamp = |name: &str| json!({"name": name, "state": {"on": true, "bri": 144, "ct": 366, "colormode": "ct"}});
+        let on = !l.lock().unwrap().off;
+        let lamp = |name: &str| json!({"name": name, "state": {"on": on, "bri": 144, "ct": 366, "colormode": "ct"}});
         (
             200,
             json!({"3": lamp("Desk"), "7": lamp("Shelf"), "9": {"name": "Plug", "state": {"on": true}}}),
@@ -257,7 +282,7 @@ fn elgato() -> Outcome<(Light, u16)> {
         }
         (
             200,
-            json!({"numberOfLights": 1, "lights": [{"on": 1, "hue": 30.0, "saturation": 20.0, "brightness": 40}]}),
+            json!({"numberOfLights": 1, "lights": [{"on": u8::from(!l.lock().unwrap().off), "hue": 30.0, "saturation": 20.0, "brightness": 40}]}),
         )
     })?;
     Ok((light, port))
@@ -319,7 +344,7 @@ fn wiz() -> Outcome<(Light, SocketAddr)> {
         let v: Value = serde_json::from_slice(p).ok()?;
         let answer = match v["method"].as_str()? {
             "getPilot" => {
-                json!({"method": "getPilot", "result": {"mac": "a8bb50a4f94d", "state": true, "sceneId": 0, "temp": 2700, "dimming": 47}})
+                json!({"method": "getPilot", "result": {"mac": "a8bb50a4f94d", "state": !l.lock().unwrap().off, "sceneId": 0, "temp": 2700, "dimming": 47}})
             }
             "getSystemConfig" => {
                 json!({"method": "getSystemConfig", "result": {"moduleName": "ESP03_SHRGB1C_31"}})
@@ -355,10 +380,11 @@ fn kasa() -> Outcome<(Light, SocketAddr)> {
             .collect()
     }
     let light = Light::default();
+    light.lock().unwrap().off = true;
     let l = light.clone();
-    let about = || {
+    let about = |on: bool| {
         json!({"system": {"get_sysinfo": {"model": "KL130(US)", "alias": "Window bulb", "is_color": 1,
-        "light_state": {"on_off": 0, "dft_on_state": {}}}}}).to_string()
+        "light_state": {"on_off": u8::from(on), "dft_on_state": {}}}}}).to_string()
     };
     // the search on UDP and the commands on TCP share a port number
     let tcp = TcpListener::bind(("127.0.0.1", 0)).map_err(text)?;
@@ -367,7 +393,7 @@ fn kasa() -> Outcome<(Light, SocketAddr)> {
     std::thread::spawn(move || {
         let mut p = [0; 1024];
         while let Ok((_, from)) = ask.recv_from(&mut p) {
-            let _ = ask.send_to(&mixed(about().as_bytes()), from);
+            let _ = ask.send_to(&mixed(about(false).as_bytes()), from);
         }
     });
     std::thread::spawn(move || {
@@ -389,9 +415,10 @@ fn kasa() -> Outcome<(Light, SocketAddr)> {
                     n("brightness") / 100.0,
                 )];
                 l.last = set.to_string();
+                l.off = set["on_off"] == 0;
                 "{}".to_string()
             } else {
-                about()
+                about(!l.lock().unwrap().off)
             };
             let _ = s.write_all(&(answer.len() as u32).to_be_bytes());
             let _ = s.write_all(&mixed(answer.as_bytes()));
