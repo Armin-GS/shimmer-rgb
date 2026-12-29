@@ -10,7 +10,7 @@ use super::Follow;
 use super::{BLINK, BLINK_STEPS, FRAMES, TEST, frame_gap, identify};
 use super::{lamps, openrgb, smart, usb};
 use shimmer_api::{Command, Event};
-use shimmer_canvas::{Canvas, Samples, Slice};
+use shimmer_canvas::{Canvas, Samples, Zone};
 use shimmer_config::{LAMPS, NetworkColours, NetworkLighting, OPENRGB, Running, USB};
 use shimmer_devices::providers::wled;
 use shimmer_scenes::{Layer, Target};
@@ -86,7 +86,7 @@ struct Light {
     follows: Option<(Vec<Layer>, u8)>,
     /// Its LED places in each saved layout sent (`Command::Layout`), by name (empty: the one in
     /// use), and the layout `samples` was made from.
-    layouts: Vec<(String, Vec<[f32; 2]>, Vec<f32>, Vec<Option<Slice>>)>,
+    layouts: Vec<(String, Vec<[f32; 2]>, Vec<f32>, Vec<Option<Zone>>)>,
     shown_layout: Option<String>,
 }
 
@@ -145,7 +145,7 @@ impl Light {
     /// Sizes every buffer for `points` (one per LED, at most `wled::MAX_LEDS`), each LED averaging
     /// a patch of the radius `sizes` gives it or its zone in `slices`; colours set by hand keep
     /// their LEDs.
-    fn set_points(&mut self, points: &[[f32; 2]], sizes: &[f32], slices: &[Option<Slice>]) {
+    fn set_points(&mut self, points: &[[f32; 2]], sizes: &[f32], slices: &[Option<Zone>]) {
         let points = &points[..points.len().min(wled::MAX_LEDS)];
         let n = points.len();
         self.samples = Samples::zoned(

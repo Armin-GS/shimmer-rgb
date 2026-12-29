@@ -8,173 +8,12 @@ import { Button, CheckBox, LineEdit, ComboBox, ScrollView, ScrollList } from "..
 import { Theme } from "../theme/steel.slint";
 import { Space } from "../theme/space.slint";
 import { Toolbar, Field, IconButton, Units, HoldButton, TimedButton, Playing, Chip, Segment } from "../components/basics.slint";
-import { EffectSettings, EffectState, EffectList, ParamView } from "effects.slint";
+import { EffectSettings, EffectState, EffectList } from "effects.slint";
+import { LayoutState, LayoutItem, LayoutDot, LayoutZone, SpaceView } from "layout-state.slint";
+import { BacklightFrame, BacklightPanel } from "backlight.slint";
+export { LayoutState, LayoutItem, LayoutDot, LayoutZone, SpaceView }
 import { Floating, Plate, Tag, SectionTitle, ItemText, BodyText, Emphasis, Caption, Hint, Tiny, OnPicture } from "../components/classes.slint";
 
-export struct LayoutDot {
-    x: float,
-    y: float,
-    // which LED of the component (0-based), and whether it has a second spot
-    led: int,
-    spot2: bool,
-    // what the LED shows now, while the effect preview runs
-    colour: color,
-}
-
-// An LED's slice zone when its component samples by slice: path commands in mm from the
-// component's centre after scale and rotation (`zone`) and before (`own-zone`), and the zone's
-// middle before. Kept apart from `LayoutDot`, whose colours change every frame.
-export struct LayoutZone {
-    zone: string,
-    own-zone: string,
-    zx: float,
-    zy: float,
-}
-
-// A header component; `dots` are its LEDs in mm from its centre before scale and rotation,
-// `half-w` and `half-h` half the size of its shape then; `extra` the second spots of LEDs that
-// light two places. `shape`: 0 ring, 1 line, 2 placed LED by LED.
-// A canvas of the layout (id 0 the main one) and its effect: 0 the main canvas's, else 1 + its
-// place in the effect list
-export struct SpaceView {
-    id: int,
-    name: string,
-    effect: int,
-    // its place beside the other canvases and its size, in mm
-    x: float,
-    y: float,
-    w: float,
-    h: float,
-    // the settings of its own effect (none when it shows the main canvas's)
-    params: [ParamView],
-    // its part of the preview picture, in pixels
-    tx: int,
-    ty: int,
-    tw: int,
-    th: int,
-}
-
-export struct LayoutItem {
-    // the canvas it sits on, by its place in `LayoutState.canvases`
-    space: int,
-    name: string,
-    detail: string,
-    header: int,
-    index: int,
-    first: int,
-    leds: int,
-    placed: bool,
-    // where its lighting goes through, as `HeaderView.through` (Theme.source-plates)
-    through: int,
-    x: float,
-    y: float,
-    rotation: float,
-    scale-x: float,
-    scale-y: float,
-    shape: int,
-    half-w: float,
-    half-h: float,
-    dots: [LayoutDot],
-    extra: [LayoutDot],
-    // width in mm of the patch each LED averages (0: the point under it); with `slices`, how far
-    // each LED's zone grows
-    led-size: float,
-    // a fan or pump, which can sample by slice, and whether it does: each LED's zone (by LED),
-    // `reach` the farthest any zone goes from the centre (mm)
-    can-slice: bool,
-    slices: bool,
-    zones: [LayoutZone],
-    reach: float,
-}
-
-export global LayoutState {
-    in property <[LayoutItem]> items;
-    // the items not on the canvas yet, for the tray under it
-    in property <[LayoutItem]> unplaced;
-    // the effect running now, drawn on the canvas
-    in property <image> preview;
-    in property <bool> previewing;
-    in-out property <int> selected: -1;
-    in-out property <bool> snap: true;
-    // the setup history (components and where they sit), with Ctrl+Z and Ctrl+Y
-    in property <bool> can-undo;
-    in property <bool> can-redo;
-    callback undo();
-    callback redo();
-    // the saved layouts by name, and the one in use
-    in property <[string]> layouts: ["Desk"];
-    in-out property <int> layout-index;
-    callback switch-layout(int);
-    // a copy of the one in use, which it then is
-    callback new-layout();
-    callback rename-layout(string);
-    callback delete-layout();
-    // the layout in use kept before Auto-arrange, an import or a restore replaced it, newest
-    // first; a restore puts one back
-    in property <[string]> backups;
-    // the canvases of the layout in use (the main one first), their names, the one shown, and
-    // the effects a space can run (the main canvas's first)
-    in property <[SpaceView]> canvases: [{ id: 0, name: "Main" }];
-    in property <[string]> canvas-names: ["Main"];
-    in-out property <int> canvas: 0;
-    in property <[string]> space-effects: ["Same as Main"];
-    callback add-space();
-    // by the canvas's id
-    callback rename-space(int, string);
-    callback remove-space(int);
-    callback set-space-effect(int, int);
-    // header, component, canvas (its place in `canvases`)
-    callback set-component-space(int, int, int);
-    // the box around every canvas, in mm
-    in property <float> world-x;
-    in property <float> world-y;
-    in property <float> world-w: 640;
-    in property <float> world-h: 400;
-    // canvas id, x, y, width, height in mm, and whether its devices stay where they are beside
-    // the other canvases (a side or corner dragged) or move with it
-    callback set-canvas-rect(int, float, float, float, float, bool);
-    // space id, setting index, value, colour: a setting of a space's own effect changed
-    callback space-param(int, int, float, color);
-    callback auto-arrange();
-    callback restore-backup(int);
-    // put an item on the canvas, at its centre
-    callback place(int, int);
-    // takes it off the canvas, back to the tray under it
-    callback remove(int, int);
-    // dragged to a new centre (mm)
-    callback moved(int, int, float, float);
-    // header, index, x, y, rotation, width and height scale
-    callback set(int, int, float, float, float, float, float);
-    // a component's LED size in mm (header, component, mm)
-    callback set-led-size(int, int, float);
-    // whether a fan or pump samples by slice (header, component, on)
-    callback set-slices(int, int, bool);
-    callback identify(int, int, int);
-    callback stop-identify(int, int, int);
-    // ── LED editor, on the selected item ──
-    in-out property <bool> editing-leds;
-    in-out property <int> led: 0;
-    // header, index, preset: 0 ring, 1 line, 2 grid
-    callback led-preset(int, int, int);
-    // header, index, LED, x, y in mm from the centre
-    callback move-led(int, int, int, float, float);
-    callback move-spot(int, int, int, float, float);
-    // header, index, LED, action: 0 reverse all, 1 move LED 1 one step, 2 add a second spot, 3 remove it
-    callback led-action(int, int, int, int);
-    // the LEDs picked to move or turn together, by LED (kept by the glue)
-    in property <[bool]> picked;
-    in property <int> picked-count;
-    // header, index, LED, how: 0 only it, 1 add or drop it, 2 all, 3 none
-    callback pick(int, int, int, int);
-    // header, index, corners of a box in mm from the centre, added to those picked
-    callback pick-box(int, int, float, float, float, float, bool);
-    // header, index, by x and y in mm
-    callback move-picked(int, int, float, float);
-    // header, index, degrees clockwise
-    callback turn-picked(int, int, float);
-    // centres the LEDs and moves the component the other way, so its box fits them
-    callback fit-box(int, int);
-}
 // A component's LEDs as the Layout page draws them, in a box reaching `hw` and `hh` mm from the
 // component's centre, the shape turned (`c`, `s`: cosine and sine) and stretched (`sx`, `sy`);
 // `mm` is one millimetre on screen. While `previewing`, each LED is filled with the colour it
@@ -338,10 +177,10 @@ component CanvasPanel inherits Rectangle {
         }
     }
     TouchArea { clicked => { root.pick(); } }
-    // the name tag, dragged to move the canvas
+    // the name tag, dragged to move the canvas; clear of a backlight's zones
     Tag {
-        x: 8px;
-        y: 8px;
+        x: 8px + root.c.inset * root.height;
+        y: self.x;
         width: tag.preferred-width + 18px;
         height: 22px;
         chosen: root.chosen;
@@ -466,11 +305,21 @@ export component LayoutPage inherits FocusScope {
         triggered => { root.blink-header = -1; }
     }
     // the page takes the keys whenever it is shown, so Ctrl+Z works before any click
-    changed visible => { if self.visible { self.focus(); } }
+    changed visible => { if self.visible { self.focus(); } else { LayoutState.end-back-light(); } }
+    // a backlight's test lights end with its panel
+    property <int> selected: LayoutState.selected;
+    changed selected => {
+        LayoutState.end-back-light();
+        LayoutState.back-border = -1;
+    }
     init => { if self.visible { self.focus(); } }
     key-pressed(e) => {
         if root.renaming && e.text == Key.Escape {
             root.renaming = false;
+            return accept;
+        }
+        if e.text == Key.Escape && (LayoutState.back-picking || LayoutState.back-walk >= 0) {
+            LayoutState.end-back-light();
             return accept;
         }
         if e.text == Key.Escape && LayoutState.selected >= 0 {
@@ -621,7 +470,9 @@ export component LayoutPage inherits FocusScope {
                 // a component stretched past the canvas never paints over the bars and panels
                 clip: true;
                 // one millimetre on screen: every canvas fits the space, room for the hint above
-                property <length> mm: min((self.width - 32px) / LayoutState.world-w, (self.height - 84px) / LayoutState.world-h);
+                // and a backlight's strip around its canvas
+                property <length> strip: LayoutState.framed ? 28px : 0px;
+                property <length> mm: min((self.width - 32px - 2 * self.strip) / LayoutState.world-w, (self.height - 84px - self.strip) / LayoutState.world-h);
                 property <length> left: (self.width - LayoutState.world-w * self.mm) / 2 - LayoutState.world-x * self.mm;
                 property <length> top: 4px + (self.height - LayoutState.world-h * self.mm) / 2 - LayoutState.world-y * self.mm;
                 Hint {
@@ -646,6 +497,22 @@ export component LayoutPage inherits FocusScope {
                         LayoutState.selected = -1;
                     }
                     changed(x, y, w, h, keep) => { LayoutState.set-canvas-rect(c.id, x, y, w, h, keep); }
+                }
+                for item[i] in LayoutState.items: Rectangle {
+                    property <SpaceView> on: LayoutState.canvases[item.space];
+                    x: area.left + self.on.x * area.mm;
+                    y: area.top + self.on.y * area.mm;
+                    width: self.on.w * area.mm;
+                    height: self.on.h * area.mm;
+                    if item.placed && item.back.on: BacklightFrame {
+                        item: item;
+                        mm: area.mm;
+                        chosen: LayoutState.selected == i;
+                        pick => {
+                            root.focus();
+                            LayoutState.selected = i;
+                        }
+                    }
                 }
                 for item[i] in LayoutState.items: it := Plate {
                     through: item.through;
@@ -680,7 +547,7 @@ export component LayoutPage inherits FocusScope {
                     }
                     // on its canvas, which sits where it does beside the others
                     property <SpaceView> on: LayoutState.canvases[item.space];
-                    visible: item.placed;
+                    visible: item.placed && !item.back.on;
                     x: area.left + (self.on.x + item.x - self.hw) * area.mm + self.drag-x;
                     y: area.top + (self.on.y + item.y - self.hh) * area.mm + self.drag-y;
                     width: 2 * self.hw * area.mm;
@@ -776,6 +643,28 @@ export component LayoutPage inherits FocusScope {
                             it.p-sy = LayoutState.snap ? Math.max(0.1, Math.round(v * 20) / 20) : v;
                         }
                         release => { it.release(); }
+                    }
+                }
+                // a backlight carried to another canvas: the one it would land on, and its name
+                if LayoutState.back-carried != "": Rectangle {
+                    for c in LayoutState.canvases: Rectangle {
+                        visible: LayoutState.back-x >= c.x && LayoutState.back-x <= c.x + c.w && LayoutState.back-y >= c.y && LayoutState.back-y <= c.y + c.h;
+                        x: area.left + c.x * area.mm;
+                        y: area.top + c.y * area.mm;
+                        width: c.w * area.mm;
+                        height: c.h * area.mm;
+                        border-radius: 6px;
+                        border-width: 3px;
+                        border-color: Theme.accent-text;
+                        background: Theme.accent.with-alpha(0.25);
+                    }
+                    Tag {
+                        x: area.left + LayoutState.back-x * area.mm + 12px;
+                        y: area.top + LayoutState.back-y * area.mm + 12px;
+                        width: carried.preferred-width + 18px;
+                        height: 24px;
+                        chosen: true;
+                        carried := Emphasis { text: LayoutState.back-carried; horizontal-alignment: center; vertical-alignment: center; }
                     }
                 }
             }
@@ -896,7 +785,8 @@ export component LayoutPage inherits FocusScope {
                 }
                 Hint { text: "Choose a device on a canvas to edit it; Esc comes back here."; wrap: word-wrap; }
             }
-            if root.current.placed: VerticalLayout {
+            if root.current.placed && root.current.back.on: BacklightPanel { item: root.current; }
+            if root.current.placed && !root.current.back.on: VerticalLayout {
                 padding: Space.card;
                 spacing: 10px;
                 ScrollList {

@@ -69,10 +69,13 @@ impl Platform for Offscreen {
             let wait = slint::platform::duration_until_next_timer_update()
                 .unwrap_or(Duration::MAX)
                 .min(Duration::from_millis(10));
-            match self.tasks.recv_timeout(wait) {
-                Ok(Some(task)) => task(),
-                Ok(None) => return Ok(()),
-                Err(_) => {}
+            // everything that waits is done before the next picture, as a real window does
+            let first = self.tasks.recv_timeout(wait).ok();
+            for task in first.into_iter().chain(self.tasks.try_iter()) {
+                match task {
+                    Some(task) => task(),
+                    None => return Ok(()),
+                }
             }
         }
     }

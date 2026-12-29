@@ -5,6 +5,7 @@
 // effect; scenes can be saved to a file and added from one; the schedule runs them by name.
 import { Button, CheckBox, ComboBox, Slider, LineEdit, ScrollView } from "../components/glass.slint";
 import { LayoutItem, LedDots } from "layout.slint";
+import { BacklightEdge } from "backlight.slint";
 import { Theme } from "../theme/steel.slint";
 import { Space } from "../theme/space.slint";
 import { Raised } from "../components/surfaces.slint";
@@ -262,6 +263,10 @@ component SceneCanvas inherits Rectangle {
     TouchArea { clicked => { SceneState.clear-pick(); } }
 
     // ── Components, as the Layout page draws them ──
+    for item in SceneState.items: BacklightEdge {
+        visible: item.placed && item.back.on && item.space == SceneState.canvas;
+        item: item;
+    }
     for item[i] in SceneState.items: it := Plate {
         through: item.through;
         property <bool> picked: SceneState.items-picked[i];
@@ -269,7 +274,7 @@ component SceneCanvas inherits Rectangle {
         property <float> s: Math.sin(item.rotation * 1deg);
         property <float> hw: abs(item.half-w * item.scale-x * self.c) + abs(item.half-h * item.scale-y * self.s) + 10;
         property <float> hh: abs(item.half-w * item.scale-x * self.s) + abs(item.half-h * item.scale-y * self.c) + 10;
-        visible: item.placed && item.space == SceneState.canvas;
+        visible: item.placed && !item.back.on && item.space == SceneState.canvas;
         x: (item.x - self.hw) * root.mm + (self.picked ? root.dx * root.k : 0);
         y: (item.y - self.hh) * root.mm + (self.picked ? root.dy * root.ky : 0);
         width: 2 * self.hw * root.mm;

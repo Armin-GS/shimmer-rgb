@@ -15,7 +15,7 @@ use std::path::PathBuf;
 type Check = (&'static str, fn(&mut World) -> Outcome);
 
 /// The checks by name, in the order they run.
-const CHECKS: [Check; 21] = [
+const CHECKS: [Check; 22] = [
     ("devices", device_list),
     ("smoke", smoke),
     ("parts", parts),
@@ -31,7 +31,9 @@ const CHECKS: [Check; 21] = [
     ("picture", picture),
     ("editing", editing),
     ("names", names),
+    // its light has to be on WLED's own port, which a light of an earlier check would keep
     ("find", find),
+    ("backlight", backlight),
     ("tray", tray),
     ("release", release),
     ("network", network),
@@ -1570,6 +1572,201 @@ fn release(w: &mut World) -> Outcome {
 
 /// Every maker's light found, paired where it has to be, lit in the effect's colour through its
 /// own commands, and given back as it was at Quit; its key stays out of the setup.
+/// A light becomes a backlight on the Devices page; its zones are pulled, opened, numbered and
+/// carried to another canvas on the Layout page, and copy the screen where they are.
+fn backlight(w: &mut World) -> Outcome {
+    use shimmer_config::Setup;
+    let wled = lights::Wled::start(12)?;
+    let mut setup = Setup::default();
+    let n = setup.add_network().ok_or("no room")?;
+    let h = setup.header_mut(n);
+    (h.name, h.address, h.off) = ("Strip".into(), wled.address.clone(), false);
+    h.component[0].name = "TV".into();
+    h.component[0].leds = 12;
+    setup.add_space();
+    w.settings(
+        "setup.toml",
+        &toml::to_string(&setup).map_err(|e| e.to_string())?,
+    )?;
+    // the left half of the screen red, the right half blue
+    w.set("screen", json!([[255, 0, 0], [0, 0, 255]]))?;
+    let daemon = Rgbd::start(w)?;
+    Link::open().send(Command::Effect(Some(Kind::Screen.defaults())));
+    let mut window = Window::open(w)?;
+    let pause = |ms| std::thread::sleep(std::time::Duration::from_millis(ms));
+    let part = |w: &World| {
+        let s: Setup = toml::from_str(&w.file("settings/setup.toml")).ok()?;
+        s.header
+            .iter()
+            .find(|h| h.number == n)?
+            .component
+            .first()
+            .cloned()
+    };
+    let kept = |w: &World, what: &str, ok: &dyn Fn(&shimmer_config::Component) -> bool| {
+        until(what, 5.0, || part(w).filter(|c| ok(c)).map(drop))
+            .map_err(|e| format!("{e}: {:?}", part(w).and_then(|c| c.zones())))
+    };
+    let middle = |window: &mut Window, label: &str| {
+        until(&format!("\"{label}\" on show"), 5.0, || {
+            let all = window.tree().ok()?;
+            let e = all.iter().find(|e| e["label"] == label)?;
+            let n = |i: usize| e["at"][i].as_f64().unwrap_or(0.0);
+            Some((n(0) + n(2) / 2.0, n(1) + n(3) / 2.0))
+        })
+    };
+
+    window.click("Devices")?;
+    window.click("Strip")?;
+    pause(300);
+    let (x, y) = until("its type", 5.0, || {
+        let all = window.tree().ok()?;
+        let e = all
+            .iter()
+            .find(|e| e["role"] == "Combobox" && e["value"] == "Strip")?;
+        let n = |i: usize| e["at"][i].as_f64().unwrap_or(0.0);
+        Some((n(0) + n(2) / 2.0, n(1) + n(3) / 2.0))
+    })?;
+    window.order(&format!("press {x} {y}"))?;
+    window.order(&format!("release {x} {y}"))?;
+    pause(300);
+    window.order("key Down")?;
+    window.order("key Return")?;
+    kept(w, "the type kept", &|c| c.kind == "Backlight")?;
+    window.shot(&w.dir.join("devices.png"))?;
+
+    window.click("Layout")?;
+    window.click("TV zone 1")?;
+    let near = |a: [u8; 3], b: [u8; 3]| (0..3).all(|i| a[i].abs_diff(b[i]) <= 8);
+    let shows = |what: &str, want: &[(usize, [u8; 3])]| {
+        until(what, 5.0, || {
+            let now = wled.shown();
+            want.iter()
+                .all(|&(i, c)| now.get(i).is_some_and(|&v| near(v, c)))
+                .then_some(())
+        })
+        .map_err(|e| format!("{e}: {:?}", wled.shown()))
+    };
+    let (red, blue, dark, lit) = ([255, 0, 0], [0, 0, 255], [0; 3], [48; 3]);
+    let halves = [
+        (0, red),
+        (2, red),
+        (3, red),
+        (4, blue),
+        (6, blue),
+        (8, blue),
+        (11, red),
+    ];
+    shows("each zone in the colour beside it", &halves)?;
+
+    // the start of the top pulled in: its zone alone is lit meanwhile, then both ends and the
+    // bottom have moved, in one step back with Undo
+    let (x, y) = middle(&mut window, "Top start")?;
+    let (end, _) = middle(&mut window, "Top end")?;
+    let long = end - x;
+    window.order(&format!("press {x} {y}"))?;
+    let mut slowest = 0;
+    for i in 1..=30 {
+        let start = std::time::Instant::now();
+        window.order(&format!(
+            "move {} {y}",
+            x + long * 0.2 * f64::from(i) / 30.0
+        ))?;
+        slowest = slowest.max(start.elapsed().as_millis());
+    }
+    let held = (x + long * 0.2, y);
+    shows(
+        "the held zone lit alone",
+        &[(2, lit), (3, dark), (11, dark)],
+    )?;
+    pause(700);
+    window.shot(&w.dir.join("pulled.png"))?;
+    println!("        a step of the drag takes {slowest} ms at most");
+    // a step draws the whole window, which this build does slowly
+    must(
+        slowest < 500,
+        &format!("a step of the drag took {slowest} ms"),
+    )?;
+    window.order(&format!("release {} {}", held.0, held.1))?;
+    let ends = |side: usize, from: f32, to: f32| {
+        move |c: &shimmer_config::Component| {
+            let r = c.zones().map(|b| b.sides[side].range()).unwrap_or_default();
+            (r[0] - from).abs() < 0.006 && (r[1] - to).abs() < 0.006
+        }
+    };
+    kept(w, "the top's ends", &ends(1, 0.2, 0.8))?;
+    kept(w, "the bottom's ends", &ends(3, 0.2, 0.8))?;
+    shows("the screen again", &halves)?;
+    pause(900);
+    window.click("Undo")?;
+    kept(w, "the pull undone", &ends(1, 0.0, 1.0))?;
+    window.click("Redo")?;
+    kept(w, "the pull redone", &ends(1, 0.2, 0.8))?;
+
+    // a border opened with its chain
+    let (x, y) = middle(&mut window, "Top border 2")?;
+    window.order(&format!("move {x} {y}"))?;
+    window.click("Let these two zones part or overlap")?;
+    kept(w, "the border open", &|c| {
+        c.zones().is_some_and(|b| b.open(1, 2) && b.open(3, 2))
+    })?;
+    window.click("Split evenly again")?;
+    kept(w, "the border joined", &|c| {
+        c.zones().is_some_and(|b| !b.open(1, 2))
+    })?;
+
+    // zone 1 at the right end of the top, and the other way round
+    window.click("Pick zone 1")?;
+    shows("zone 1 lit", &[(0, lit), (1, dark)])?;
+    window.shot(&w.dir.join("pick.png"))?;
+    window.click("TV zone 6")?;
+    kept(w, "the first zone", &|c| {
+        c.zones()
+            .is_some_and(|b| b.order()[..2] == [(1, 3), (2, 0)])
+    })?;
+    window.click("Reverse")?;
+    kept(w, "the way round", &|c| {
+        c.zones()
+            .is_some_and(|b| b.order()[..2] == [(1, 3), (1, 2)])
+    })?;
+    shows(
+        "the screen in the new order",
+        &[(0, blue), (2, red), (3, red)],
+    )?;
+    // a film's black bars: the zones above and below keep the picture's colours
+    w.set("film_bars", json!(4))?;
+    pause(2500);
+    let film = [(0, blue), (2, red), (6, red), (9, blue)];
+    shows("the film between its bars", &film)?;
+    w.set("film_bars", json!(0))?;
+    window.click("Run a light from 1 to 12")?;
+    shows("the light at zone 3", &[(2, lit), (0, dark)])?;
+    window.shot(&w.dir.join("run.png"))?;
+    window.click("Stop Run a light from 1 to 12")?;
+    shows("the screen after it", &[(0, blue), (3, red)])?;
+
+    // carried by its name onto the other canvas
+    let (x, y) = middle(&mut window, "TV zone 1")?;
+    let (to, down) = middle(&mut window, "Space 1")?;
+    window.order(&format!("press {x} {y}"))?;
+    for i in 1..=10 {
+        let k = f64::from(i) / 10.0;
+        window.order(&format!(
+            "move {} {}",
+            x + (to - x) * k,
+            y + (down + 60.0 - y) * k
+        ))?;
+    }
+    pause(200);
+    window.shot(&w.dir.join("carried.png"))?;
+    window.order(&format!("release {to} {}", down + 60.0))?;
+    kept(w, "the other canvas", &|c| c.space != 0)?;
+    shows("the screen on that canvas", &[(0, blue), (3, red)])?;
+    window.shot(&w.dir.join("moved.png"))?;
+    drop(window);
+    daemon.quit(w)
+}
+
 fn network(w: &mut World) -> Outcome {
     let lights = smart::Lights::start()?;
     w.set("network", lights.network.clone())?;

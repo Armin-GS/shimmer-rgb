@@ -1,0 +1,247 @@
+// What the Layout page shows and does: its devices, canvases and saved layouts, shared by the
+// page, the LED editor, a backlight's zones and the Scenes canvas.
+import { ParamView } from "effects.slint";
+
+export struct LayoutDot {
+    x: float,
+    y: float,
+    // which LED of the component (0-based), and whether it has a second spot
+    led: int,
+    spot2: bool,
+    // what the LED shows now, while the effect preview runs
+    colour: color,
+}
+
+// An LED's slice zone when its component samples by slice: path commands in mm from the
+// component's centre after scale and rotation (`zone`) and before (`own-zone`), and the zone's
+// middle before. Kept apart from `LayoutDot`, whose colours change every frame.
+export struct LayoutZone {
+    zone: string,
+    own-zone: string,
+    zx: float,
+    zy: float,
+}
+
+// A header component; `dots` are its LEDs in mm from its centre before scale and rotation,
+// `half-w` and `half-h` half the size of its shape then; `extra` the second spots of LEDs that
+// light two places. `shape`: 0 ring, 1 line, 2 placed LED by LED.
+// A canvas of the layout (id 0 the main one) and its effect: 0 the main canvas's, else 1 + its
+// place in the effect list
+export struct SpaceView {
+    id: int,
+    name: string,
+    effect: int,
+    // its place beside the other canvases and its size, in mm
+    x: float,
+    y: float,
+    w: float,
+    h: float,
+    // the settings of its own effect (none when it shows the main canvas's)
+    params: [ParamView],
+    // how far a backlight's zones reach into it, in parts of its height (0 without one)
+    inset: float,
+    // its part of the preview picture, in pixels
+    tx: int,
+    ty: int,
+    tw: int,
+    th: int,
+}
+
+// ── A backlight ──
+// A zone: its side (0 left, 1 top, 2 right, 3 bottom), its place on it (left to right or top to
+// bottom), where it starts and ends in parts of the side, and its place in the light's own order.
+export struct BackZone {
+    side: int,
+    zone: int,
+    from: float,
+    to: float,
+    led: int,
+}
+
+// The chain at a border of a side, before its zone `border` (0 the side's start, its zone count
+// the end): where it is, whether it is open, and how much the zones beside it overlap.
+export struct BackChain {
+    side: int,
+    border: int,
+    at: float,
+    open: bool,
+    over: float,
+}
+
+// A backlight's zones, by side where a list has four; `ranges` each side's start and end, `total`
+// the zones on all sides, `depth` how far they reach into the picture in parts of its height.
+export struct BacklightView {
+    on: bool,
+    counts: [int],
+    total: int,
+    zones: [BackZone],
+    chains: [BackChain],
+    ranges: [float],
+    depth: float,
+    mirror: bool,
+}
+
+export struct LayoutItem {
+    // the canvas it sits on, by its place in `LayoutState.canvases`
+    space: int,
+    name: string,
+    detail: string,
+    header: int,
+    index: int,
+    first: int,
+    leds: int,
+    placed: bool,
+    // where its lighting goes through, as `HeaderView.through` (Theme.source-plates)
+    through: int,
+    x: float,
+    y: float,
+    rotation: float,
+    scale-x: float,
+    scale-y: float,
+    shape: int,
+    half-w: float,
+    half-h: float,
+    dots: [LayoutDot],
+    extra: [LayoutDot],
+    // width in mm of the patch each LED averages (0: the point under it); with `slices`, how far
+    // each LED's zone grows
+    led-size: float,
+    // a fan or pump, which can sample by slice, and whether it does: each LED's zone (by LED),
+    // `reach` the farthest any zone goes from the centre (mm)
+    can-slice: bool,
+    slices: bool,
+    zones: [LayoutZone],
+    reach: float,
+    // a backlight covers its canvas, wherever `x` and `y` put it
+    back: BacklightView,
+}
+
+export global LayoutState {
+    in property <[LayoutItem]> items;
+    // the items not on the canvas yet, for the tray under it
+    in property <[LayoutItem]> unplaced;
+    // the effect running now, drawn on the canvas
+    in property <image> preview;
+    in property <bool> previewing;
+    in-out property <int> selected: -1;
+    in-out property <bool> snap: true;
+    // the setup history (components and where they sit), with Ctrl+Z and Ctrl+Y
+    in property <bool> can-undo;
+    in property <bool> can-redo;
+    callback undo();
+    callback redo();
+    // the saved layouts by name, and the one in use
+    in property <[string]> layouts: ["Desk"];
+    in-out property <int> layout-index;
+    callback switch-layout(int);
+    // a copy of the one in use, which it then is
+    callback new-layout();
+    callback rename-layout(string);
+    callback delete-layout();
+    // the layout in use kept before Auto-arrange, an import or a restore replaced it, newest
+    // first; a restore puts one back
+    in property <[string]> backups;
+    // the canvases of the layout in use (the main one first), their names, the one shown, and
+    // the effects a space can run (the main canvas's first)
+    in property <[SpaceView]> canvases: [{ id: 0, name: "Main" }];
+    in property <[string]> canvas-names: ["Main"];
+    in-out property <int> canvas: 0;
+    in property <[string]> space-effects: ["Same as Main"];
+    callback add-space();
+    // by the canvas's id
+    callback rename-space(int, string);
+    callback remove-space(int);
+    callback set-space-effect(int, int);
+    // header, component, canvas (its place in `canvases`)
+    callback set-component-space(int, int, int);
+    // the box around every canvas, in mm
+    in property <float> world-x;
+    in property <float> world-y;
+    in property <float> world-w: 640;
+    in property <float> world-h: 400;
+    // canvas id, x, y, width, height in mm, and whether its devices stay where they are beside
+    // the other canvases (a side or corner dragged) or move with it
+    callback set-canvas-rect(int, float, float, float, float, bool);
+    // space id, setting index, value, colour: a setting of a space's own effect changed
+    callback space-param(int, int, float, color);
+    callback auto-arrange();
+    callback restore-backup(int);
+    // put an item on the canvas, at its centre
+    callback place(int, int);
+    // takes it off the canvas, back to the tray under it
+    callback remove(int, int);
+    // dragged to a new centre (mm)
+    callback moved(int, int, float, float);
+    // header, index, x, y, rotation, width and height scale
+    callback set(int, int, float, float, float, float, float);
+    // a component's LED size in mm (header, component, mm)
+    callback set-led-size(int, int, float);
+    // whether a fan or pump samples by slice (header, component, on)
+    callback set-slices(int, int, bool);
+    callback identify(int, int, int);
+    callback stop-identify(int, int, int);
+    // ── LED editor, on the selected item ──
+    in-out property <bool> editing-leds;
+    in-out property <int> led: 0;
+    // header, index, preset: 0 ring, 1 line, 2 grid
+    callback led-preset(int, int, int);
+    // header, index, LED, x, y in mm from the centre
+    callback move-led(int, int, int, float, float);
+    callback move-spot(int, int, int, float, float);
+    // header, index, LED, action: 0 reverse all, 1 move LED 1 one step, 2 add a second spot, 3 remove it
+    callback led-action(int, int, int, int);
+    // the LEDs picked to move or turn together, by LED (kept by the glue)
+    in property <[bool]> picked;
+    in property <int> picked-count;
+    // header, index, LED, how: 0 only it, 1 add or drop it, 2 all, 3 none
+    callback pick(int, int, int, int);
+    // header, index, corners of a box in mm from the centre, added to those picked
+    callback pick-box(int, int, float, float, float, float, bool);
+    // header, index, by x and y in mm
+    callback move-picked(int, int, float, float);
+    // header, index, degrees clockwise
+    callback turn-picked(int, int, float);
+    // centres the LEDs and moves the component the other way, so its box fits them
+    callback fit-box(int, int);
+    // ── A backlight's zones (header, index, ...) ──
+    // one is on a canvas: its strip needs room around it
+    in property <bool> framed;
+    // the side and the border (as `BackChain`; -1 none) touched last
+    in-out property <int> back-side: 1;
+    in-out property <int> back-border: -1;
+    // dragged to another canvas: its name, and the pointer in mm beside the canvases
+    in-out property <string> back-carried;
+    in-out property <float> back-x;
+    in-out property <float> back-y;
+    // waiting for a click on the place of the light's first zone, and the zone the running light
+    // is at (-1 none)
+    in-out property <bool> back-picking;
+    in-out property <int> back-walk: -1;
+    // an edge of a zone held (side, zone, 0 its start or 1 its end), pulled to a part of its side
+    // while its zone is lit, and let go
+    callback back-grab(int, int, int, int, int);
+    callback back-pull(float);
+    callback back-let-go();
+    // one end of a side (0 its start, 1 its end) by number, in parts of the side
+    callback back-end(int, int, int, int, float);
+    // side, border
+    callback back-chain(int, int, int, int);
+    // side, zones on it
+    callback back-count(int, int, int, int);
+    callback back-even(int, int, int);
+    callback back-depth(int, int, float);
+    callback back-mirror(int, int, bool);
+    // the light's first zone is this one (side, zone), or it runs the other way
+    callback back-start(int, int, int, int);
+    callback back-reverse(int, int);
+    // one LED of a header white and the rest dark (header, LED), and back to the lighting
+    callback light-led(int, int);
+    callback lights-back();
+    public function end-back-light() {
+        if root.back-picking || root.back-walk >= 0 {
+            root.back-picking = false;
+            root.back-walk = -1;
+            root.lights-back();
+        }
+    }
+}

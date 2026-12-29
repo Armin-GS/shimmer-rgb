@@ -6,7 +6,10 @@ use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use shimmer_canvas::Shape;
 use std::{fs, io, path::Path};
 
-/// One thing on a header: a fan, pump or strip. Chained components take consecutive LED ranges;
+pub mod backlight;
+pub use backlight::Backlight;
+
+/// One thing on a header: a fan, pump, strip or backlight. Chained components take consecutive LED ranges;
 /// `copies` are identical items on a splitter that share one range.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Component {
@@ -49,6 +52,9 @@ pub struct Component {
     /// The canvas of the layout it sits on: 0 the main one, else a space's id.
     #[serde(default, skip_serializing_if = "is_main")]
     pub space: u16,
+    /// Which part of the picture each zone copies, for a backlight (`Component::zones`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub backlight: Option<Backlight>,
 }
 
 fn is_main(n: &u16) -> bool {
@@ -165,6 +171,14 @@ impl Component {
         self.extra.clear();
     }
 
+    /// A backlight's zones: as set, else shared out over a canvas of the usual shape; none for
+    /// every other kind.
+    pub fn zones(&self) -> Option<Backlight> {
+        (self.kind == backlight::KIND).then(|| {
+            (self.backlight.clone()).unwrap_or_else(|| Backlight::new(self.leds, USUAL_SHAPE))
+        })
+    }
+
     /// Whether it can sample by slice: a fan or a pump.
     pub fn can_slice(&self) -> bool {
         matches!(self.kind.as_str(), "Fan" | "Pump")
@@ -184,6 +198,15 @@ impl Component {
     /// Each LED in mm from its centre, before scale and rotation.
     pub fn locals(&self) -> Vec<(f32, f32)> {
         let n = usize::from(self.leds);
+        if let Some(b) = self.zones() {
+            // the middle of each zone, on a canvas of the usual size
+            let [_, _, w, h] = canvas_rect();
+            let mid =
+                |[x, y, bw, bh]: [f32; 4]| ((x + bw / 2.0 - 0.5) * w, (y + bh / 2.0 - 0.5) * h);
+            let mut all: Vec<_> = b.boxes(self.leds, w / h).into_iter().map(mid).collect();
+            all.resize(n, (0.0, 0.0));
+            return all;
+        }
         if self.custom() {
             return self.spots.iter().map(|&[x, y]| (x, y)).collect();
         }
@@ -512,12 +535,23 @@ impl HeaderSetup {
             .collect()
     }
 
-    /// Each LED's slice on the canvas, in chain order: placed components that sample by slice
-    /// (`Component::slices`), none for the others.
-    pub fn slices(&self, tiles: &[Placing]) -> Vec<Option<shimmer_canvas::Slice>> {
+    /// The part of the canvas each LED averages, in chain order: its slice where the component
+    /// samples by slice (`Component::slices`), its box where it is a backlight; none for the
+    /// others and for what is not placed.
+    pub fn slices(&self, tiles: &[Placing]) -> Vec<Option<shimmer_canvas::Zone>> {
+        use shimmer_canvas::Zone;
         let mut out = Vec::new();
         for c in &self.component {
             let n = usize::from(c.leds);
+            if let Some(b) = c.zones().filter(|_| c.place.is_some()) {
+                let ([tx, ty, tw, th], shape) = screen(tiles, c.space);
+                let mut boxes: Vec<_> = (b.boxes(c.leds, shape).into_iter())
+                    .map(|[x, y, w, h]| Some(Zone::Box([tx + x * tw, ty + y * th, w * tw, h * th])))
+                    .collect();
+                boxes.resize(n, None);
+                out.extend(boxes);
+                continue;
+            }
             let (Some(p), Some(wedges)) = (&c.place, c.wedges()) else {
                 out.extend(std::iter::repeat_n(None, n));
                 continue;
@@ -540,11 +574,11 @@ impl HeaderSetup {
             }
             let to_local = [f[3] / det, -f[1] / det, -f[2] / det, f[0] / det];
             out.extend(wedges.into_iter().map(|wedge| {
-                Some(shimmer_canvas::Slice {
+                Some(Zone::Slice(shimmer_canvas::Slice {
                     centre: [x, y],
                     to_local,
                     wedge,
-                })
+                }))
             }));
         }
         out
@@ -557,6 +591,15 @@ impl HeaderSetup {
         let mut out = Vec::new();
         for c in &self.component {
             match &c.place {
+                Some(_) if c.kind == backlight::KIND => {
+                    // over the whole canvas, wherever it was put
+                    let ([tx, ty, tw, th], _) = screen(tiles, c.space);
+                    let [_, _, w, h] = canvas_rect();
+                    out.extend(
+                        (c.locals().into_iter())
+                            .map(|(x, y)| [tx + (x / w + 0.5) * tw, ty + (y / h + 0.5) * th]),
+                    );
+                }
                 Some(p) => out.extend(c.points(p).map(|(x, y)| {
                     let [x, y, ..] = on_canvas(tiles, c.space, [x, y, 0.0, 0.0]);
                     [x, y]
@@ -580,6 +623,21 @@ pub struct Placing {
     /// its width and height in mm
     pub size: [f32; 2],
 }
+
+/// The tile of canvas `space` in engine pixels, and how many times as wide as high the canvas is.
+fn screen(placing: &[Placing], space: u16) -> ([f32; 4], f32) {
+    let whole = [
+        0.0,
+        0.0,
+        shimmer_canvas::WIDTH as f32,
+        shimmer_canvas::HEIGHT as f32,
+    ];
+    (placing.iter().find(|p| p.id == space))
+        .map_or((whole, USUAL_SHAPE), |p| (p.tile, p.size[0] / p.size[1]))
+}
+
+/// How many times as wide as high a canvas is until it is resized.
+const USUAL_SHAPE: f32 = 1.6;
 
 /// A point (`w`, `h` 0) or a box of canvas `space` in engine pixels as if the canvas were
 /// 640 x 400 mm, on its tile, scaled to the canvas's real size and kept on it; unchanged when
@@ -1086,7 +1144,8 @@ impl Setup {
                 .map(|h| {
                     h.component
                         .iter_mut()
-                        .filter(|c| !c.off_canvas && c.space == id)
+                        // a backlight covers the canvas wherever it is
+                        .filter(|c| !c.off_canvas && c.space == id && c.kind != backlight::KIND)
                         .filter_map(|c| c.place.as_mut())
                         .collect::<Vec<_>>()
                 })
@@ -1186,17 +1245,23 @@ impl Setup {
         };
         let mut taken: Vec<[f32; 4]> = (self.header.iter_mut().filter(lit))
             .flat_map(|h| &h.component)
+            .filter(|c| c.kind != backlight::KIND)
             .filter_map(|c| c.place.as_ref().map(|p| area(c, p)))
             .collect();
         for c in (self.header.iter_mut().filter(lit))
             .flat_map(|h| &mut h.component)
             .filter(|c| c.place.is_none() && !c.off_canvas)
         {
+            step += 1;
             let at = |(x, y): (f32, f32)| Place {
                 x,
                 y,
                 ..Place::CENTRE
             };
+            if c.kind == backlight::KIND {
+                c.place = Some(at((w / 2.0, h / 2.0))); // it covers the canvas and hides nothing
+                continue;
+            }
             let clear = |xy: &(f32, f32)| {
                 let [x0, x1, y0, y1] = area(c, &at(*xy));
                 let inside = x0 >= 0.0 && x1 <= w && y0 >= ROW && y1 <= h;
@@ -1214,10 +1279,9 @@ impl Setup {
             let xy = xs
                 .flat_map(|x| ys().map(move |y| (x, y)))
                 .find(clear)
-                .unwrap_or((w / 2.0, (step % rows) as f32 * ROW + ROW * 1.5));
+                .unwrap_or((w / 2.0, ((step - 1) % rows) as f32 * ROW + ROW * 1.5));
             taken.push(area(c, &at(xy)));
             c.place = Some(at(xy));
-            step += 1;
         }
         step > 0
     }
@@ -2176,6 +2240,9 @@ mod tests {
         assert_eq!(h.sizes(&[]), [0.0; 8], "no round patch");
         for ((p, s), l) in points.iter().zip(&slices).zip(fan.locals()) {
             let s = s.unwrap();
+            let shimmer_canvas::Zone::Slice(s) = s else {
+                panic!("no slice");
+            };
             let [a, b, c, d] = s.to_local;
             let (dx, dy) = (p[0] - s.centre[0], p[1] - s.centre[1]);
             let back = (a * dx + b * dy, c * dx + d * dy);
@@ -2466,6 +2533,63 @@ mod tests {
         }
         assert_eq!((s.backup.len(), s.backup[0].name.as_str()), (BACKUPS, "19"));
         assert!(!s.restore_backup(BACKUPS, String::new()));
+    }
+
+    #[test]
+    fn a_backlight_covers_its_canvas_and_only_that_kind_has_zones() {
+        use shimmer_canvas::Zone;
+        let mut s = Setup::default();
+        let n = s.add_network().unwrap();
+        let tv = Component {
+            name: "TV".into(),
+            kind: backlight::KIND.into(),
+            leds: 12,
+            copies: 1,
+            ..Default::default()
+        };
+        let fan = Component {
+            kind: "Fan".into(),
+            backlight: tv.zones(),
+            ..tv.clone()
+        };
+        assert!(
+            fan.zones().is_none(),
+            "another kind keeps its zones for later, unused"
+        );
+        s.header_mut(n).component = vec![tv, fan];
+        (s.header_mut(n).address, s.header_mut(n).off) = ("10.0.0.2".into(), false);
+        assert!(s.place_lit());
+        let boxes = |s: &mut Setup| {
+            let placing = s.placing("");
+            let h = s.header_mut(n);
+            assert_eq!(h.points(&placing).len(), 24);
+            h.slices(&placing)
+        };
+        let all = boxes(&mut s);
+        assert!(all[12..].iter().all(Option::is_none));
+        assert!(all[..12].iter().all(Option::is_some));
+        // zone 3, the first along the top: a quarter of the canvas wide
+        assert_eq!(all[2], Some(Zone::Box([0.0, 0.0, 80.0, 0.17 * 200.0])));
+        // moving it changes nothing; on another canvas it covers that one's tile
+        s.header_mut(n).component[0].place.as_mut().unwrap().x = 5.0;
+        assert_eq!(boxes(&mut s), all);
+        let desk = s.add_space();
+        s.header_mut(n).component[0].space = desk;
+        let Some(Zone::Box([x, _, w, _])) = boxes(&mut s)[2] else {
+            panic!("no box");
+        };
+        let tile = s.placing("").iter().find(|p| p.id == desk).unwrap().tile;
+        assert_eq!((x, w), (tile[0], tile[2] / 4.0));
+        // kept in the settings file
+        let text = toml::to_string(&s).unwrap();
+        s.header_mut(n).component[0].backlight = Some(Backlight::new(12, 1.6));
+        let text2 = toml::to_string(&s).unwrap();
+        let kept = |t: &str| t.matches("depth").count();
+        assert_eq!((kept(&text), kept(&text2)), (1, 2));
+        assert_eq!(toml::from_str::<Setup>(&text2).unwrap(), s);
+        // taken off the canvas, it has no boxes
+        s.header_mut(n).component[0].place = None;
+        assert!(boxes(&mut s)[..12].iter().all(Option::is_none));
     }
 
     #[test]

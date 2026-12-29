@@ -293,9 +293,36 @@ impl Slice {
     }
 }
 
+/// The part of the canvas an LED averages when it is not a round patch.
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+pub enum Zone {
+    Slice(Slice),
+    /// x, y, width and height in canvas pixels.
+    Box([f32; 4]),
+}
+
+impl Zone {
+    /// The canvas pixels in the zone, by index.
+    fn pixels(&self, out: &mut Vec<u32>) {
+        match self {
+            Zone::Slice(s) => s.pixels(out),
+            // the pixels whose middle is in the box
+            Zone::Box([x, y, w, h]) => {
+                let span = |from: f32, long: f32, n: usize| {
+                    let at = |v: f32| (v.round().max(0.0) as usize).min(n);
+                    at(from)..at(from + long)
+                };
+                for py in span(*y, *h, HEIGHT) {
+                    out.extend(span(*x, *w, WIDTH).map(|px| (py * WIDTH + px) as u32));
+                }
+            }
+        }
+    }
+}
+
 // ─── Samples ──────────────────────────────────────────────────────
 /// The canvas pixels each LED reads: the nearest pixel, every pixel of the round patch its size
-/// covers, or its slice zone, averaged.
+/// covers, or its zone, averaged.
 pub struct Samples {
     px: Box<[u32]>,
     /// LED `k` reads `px[ends[k - 1]..ends[k]]` (from 0 for the first).
@@ -314,17 +341,17 @@ impl Samples {
         Self::zoned(points, &[])
     }
 
-    /// Like `sized`, LED `k` reading its slice zone instead where `slices[k]` holds one.
+    /// Like `sized`, LED `k` reading its zone instead where `zones[k]` holds one.
     pub fn zoned(
         points: impl IntoIterator<Item = (f32, f32, f32)>,
-        slices: &[Option<Slice>],
+        zones: &[Option<Zone>],
     ) -> Self {
         let at = |v: f32, n: usize| (v.round().max(0.0) as usize).min(n - 1);
         let (mut px, mut ends) = (Vec::new(), Vec::new());
         for (k, (x, y, r)) in points.into_iter().enumerate() {
             let r = r.min(MAX_RADIUS);
             let before = px.len();
-            if let Some(s) = slices.get(k).copied().flatten() {
+            if let Some(s) = zones.get(k).copied().flatten() {
                 s.pixels(&mut px);
             } else if r >= 1.0 {
                 let (x0, x1) = (
@@ -484,14 +511,14 @@ mod tests {
         // a fan of 4 at canvas (100, 100) at real size: the right slice reads blue, the left red
         let leds: Vec<(f32, f32)> = (0..4).map(|i| Shape::Ring.local(i, 4)).collect();
         let to_local = [MM_PER_PX, 0.0, 0.0, MM_PER_PX];
-        let slices: Vec<Option<Slice>> = Wedge::around(&leds, 0.0)
+        let slices: Vec<Option<Zone>> = Wedge::around(&leds, 0.0)
             .into_iter()
             .map(|wedge| {
-                Some(Slice {
+                Some(Zone::Slice(Slice {
                     centre: [100.0, 100.0],
                     to_local,
                     wedge,
-                })
+                }))
             })
             .collect();
         let s = Samples::zoned(
@@ -503,6 +530,29 @@ mod tests {
         s.sample(&c, &mut out);
         assert_eq!((out[1], out[3]), ([0, 0, 200], [200, 0, 0]));
         assert!(s.ends[0] > 20, "a zone, not one pixel: {}", s.ends[0]);
+    }
+
+    #[test]
+    fn a_boxed_led_averages_its_box() {
+        let mut c = Canvas::default();
+        c.paint(|x, _| if x < 100 { [200, 0, 0] } else { [0, 0, 200] });
+        let zones = [
+            Some(Zone::Box([90.0, 0.0, 20.0, 34.0])),
+            Some(Zone::Box([300.0, 190.0, 40.0, 40.0])),
+            Some(Zone::Box([10.0, 10.0, 0.0, 0.0])),
+        ];
+        let s = Samples::zoned(
+            [(100.0, 17.0, 0.0), (310.0, 195.0, 0.0), (10.0, 10.0, 0.0)],
+            &zones,
+        );
+        assert_eq!(
+            *s.ends,
+            [680, 880, 881],
+            "the part on the canvas, at least one pixel"
+        );
+        let mut out = [[0; 3]; 3];
+        s.sample(&c, &mut out);
+        assert_eq!(out, [[100, 0, 100], [0, 0, 200], [200, 0, 0]]);
     }
 
     #[test]

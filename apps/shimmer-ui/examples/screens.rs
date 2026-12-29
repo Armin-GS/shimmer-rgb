@@ -119,9 +119,7 @@ fn small_setup() -> Setup {
         order: Some("GRB".into()),
         gamma: Some(2.2),
         led_size: Some(24.0),
-        slices: false,
-        off_canvas: false,
-        space: 0,
+        ..Default::default()
     }];
     // a network device placed along the bottom of the desk
     let n = s.add_network().unwrap();
@@ -251,6 +249,98 @@ fn demo_setup() -> Setup {
     s.rename_layout("Travel");
     s.switch_layout("Desk");
     s
+}
+
+/// The small desk's strip and light with a TV backlight around them: its ends where the lights
+/// stop, one gap and one overlap; on a canvas beside the desk's when `apart`.
+fn tv_setup(apart: bool) -> Setup {
+    use shimmer_config::backlight::{self, Backlight, Edge};
+    let mut s = small_setup();
+    s.header.retain(|h| {
+        !h.address.starts_with(shimmer_config::LAMPS) && !h.address.starts_with(shimmer_config::USB)
+    });
+    for h in &mut s.header {
+        for p in h
+            .component
+            .iter_mut()
+            .filter(|c| c.name == "Light")
+            .filter_map(|c| c.place.as_mut())
+        {
+            (p.x, p.y) = (450.0, 200.0);
+        }
+    }
+    let n = s.add_network().unwrap();
+    let tv = s.header_mut(n);
+    (tv.name, tv.address) = ("Govee H6167".into(), "govee:192.168.1.30".into());
+    let mut zones = Backlight::new(12, 1.6);
+    let mut pull = |side, zone, end, to| zones.pull(Edge { side, zone, end }, to);
+    pull(backlight::TOP, 0, 0, 0.09);
+    pull(backlight::LEFT, 0, 0, 0.09);
+    zones.mirror = false;
+    zones.toggle(backlight::TOP, 1);
+    zones.toggle(backlight::TOP, 3);
+    zones.pull(
+        Edge {
+            side: backlight::TOP,
+            zone: 3,
+            end: 0,
+        },
+        0.64,
+    );
+    tv.component = vec![Component {
+        name: "TV backlight".into(),
+        kind: backlight::KIND.into(),
+        leds: 12,
+        copies: 1,
+        place: Some(Place::CENTRE),
+        backlight: Some(zones),
+        ..Default::default()
+    }];
+    if apart {
+        let tv_canvas = s.add_space();
+        s.rename_space(tv_canvas, "TV");
+        s.header_mut(n).component[0].space = tv_canvas;
+        s.store_layout();
+    }
+    s
+}
+
+/// Lights every device of `setup` on the Layout page as the rainbow wave does.
+fn light_all(ui: &MainWindow, setup: &mut Setup) {
+    let layers = shimmer_scenes::on_tiles(
+        &views::effect_layers(setup, shimmer_api::Kind::RainbowWave.defaults()),
+        &setup.tiles_of(""),
+    );
+    let mut canvas = shimmer_canvas::Canvas::default();
+    let placing = setup.placing("");
+    let mut lit = std::collections::HashMap::new();
+    for n in setup.numbers() {
+        let h = setup.header_mut(n);
+        let samples = shimmer_canvas::Samples::zoned(
+            h.points(&placing).iter().map(|p| (p[0], p[1], 0.0)),
+            &h.slices(&placing),
+        );
+        let mut out = vec![[0; 3]; samples.len()];
+        let mut under = out.clone();
+        let leds = out.len().max(1);
+        shimmer_scenes::draw(
+            &layers,
+            2.0,
+            &samples,
+            leds,
+            &mut canvas,
+            &mut under,
+            &mut out,
+            None,
+        );
+        lit.insert(i32::from(n), out);
+    }
+    for items in [
+        ui.global::<LayoutState>().get_items(),
+        ui.global::<SceneState>().get_items(),
+    ] {
+        views::colour_dots(&items, |h, led| lit.get(&h)?.get(led).copied());
+    }
 }
 
 /// `layers` drawn two seconds in, sampled at up to 32 LEDs on each header of `points`: the
@@ -663,6 +753,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             (6, "inputs"),
             (7, "setup"),
             (2, "layout-spaces"),
+            (2, "backlight"),
+            (2, "backlight-plain"),
+            (2, "backlight-pick"),
+            (2, "backlight-run"),
+            (2, "backlight-carried"),
+            (3, "scenes-backlight"),
             (7, "settings-performance"),
             (7, "settings-updates"),
             (2, "led-editor-picked"),
@@ -692,6 +788,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             (2, "readme-layout"),
             (3, "readme-scenes"),
         ] {
+            // `ONLY=layout`: the pages with that in their name
+            if std::env::var("ONLY").is_ok_and(|o| !name.contains(&o)) {
+                continue;
+            }
             // the README pictures show the small desk, the other renders the full one
             let (file, name) = (name, name.strip_prefix("readme-").unwrap_or(name));
             if file.starts_with("readme-") != showing_small {
@@ -720,6 +820,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             show_scene(calm);
             // a Desk canvas beside the main one, with the desk keyboard and strip on it, shown
             // with its own effect; for this page alone
+            let tv_before = ui.global::<LayoutState>().get_framed();
             if name == "layout-spaces" {
                 let mut spaced = demo.clone();
                 let desk = spaced.add_space();
@@ -739,9 +840,36 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 show_setup(&ui, &mut spaced, &scenes.scene[0], desk);
                 ui.global::<LayoutState>().set_canvas(1);
                 ui.global::<LayoutState>().set_selected(-1);
-            } else if ui.global::<LayoutState>().get_canvases().row_count() > 1 {
+            } else if tv_before || ui.global::<LayoutState>().get_canvases().row_count() > 1 {
                 show_setup(&ui, &mut demo, &scenes.scene[0], 0);
                 ui.global::<LayoutState>().set_canvas(0);
+            }
+            // a TV backlight around the desk's canvas, or on one of its own
+            let tv = name.contains("backlight");
+            if tv {
+                let mut setup = tv_setup(name == "backlight-carried");
+                show_setup(&ui, &mut setup, &scenes.scene[0], 0);
+                light_all(&ui, &mut setup);
+            }
+            {
+                let g = ui.global::<LayoutState>();
+                let at = g.get_items().iter().position(|i| i.back.on);
+                if tv || g.get_selected() == at.map_or(-2, |i| i as i32) {
+                    g.set_selected(
+                        at.filter(|_| name != "backlight-plain")
+                            .map_or(-1, |i| i as i32),
+                    );
+                }
+                slint::platform::update_timers_and_animations();
+                (
+                    g.set_back_side(1),
+                    g.set_back_border(if name == "backlight" { 3 } else { -1 }),
+                );
+                g.set_back_picking(name == "backlight-pick");
+                g.set_back_walk(if name == "backlight-run" { 4 } else { -1 });
+                let carried = name == "backlight-carried";
+                g.set_back_carried(if carried { "TV backlight" } else { "" }.into());
+                (g.set_back_x(300.0), g.set_back_y(200.0));
             }
             // the LED editor opens over the Layout page, on the pump
             let editing = name.starts_with("led-editor");

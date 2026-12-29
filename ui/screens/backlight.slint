@@ -1,0 +1,451 @@
+// A light behind a screen on the Layout page: a strip around its canvas, one piece for each zone in
+// the colour it shows, and, while it is chosen, the part of the picture each zone copies. Round
+// handles pull the start and end of a side, bars the borders between its zones, and the chain by
+// the handle touched last opens or joins that border. Dragged by its strip or its name, it goes to
+// the canvas it is dropped on.
+import { Button, CheckBox, ComboBox, ScrollList, SpinBox, Slider } from "../components/glass.slint";
+import { Field, TimedButton, Tips } from "../components/basics.slint";
+import { Tag, SectionTitle, Caption, Hint, Tiny, Emphasis, OnPicture } from "../components/classes.slint";
+import { Theme } from "../theme/steel.slint";
+import { Space } from "../theme/space.slint";
+import { LayoutState, LayoutItem, SpaceView } from "layout-state.slint";
+
+// The strip along the edge inside a picture, where there is no room around it (the Scenes canvas).
+export component BacklightEdge inherits Rectangle {
+    in property <LayoutItem> item;
+    property <length> thick: 6px;
+    width: 100%;
+    height: 100%;
+    for z in root.item.back.zones: Rectangle {
+        property <bool> upright: z.side == 0 || z.side == 2;
+        x: z.side == 0 ? 2px : z.side == 2 ? root.width - root.thick - 2px : z.from * root.width + 1px;
+        y: z.side == 1 ? 2px : z.side == 3 ? root.height - root.thick - 2px : z.from * root.height + 1px;
+        width: self.upright ? root.thick : (z.to - z.from) * root.width - 2px;
+        height: self.upright ? (z.to - z.from) * root.height - 2px : root.thick;
+        border-radius: 3px;
+        border-width: 1px;
+        border-color: #000000B0;
+        background: root.item.dots[z.led].colour;
+    }
+}
+
+// Picks the backlight on a click and carries it to another canvas on a drag.
+component Carry inherits TouchArea {
+    in property <LayoutItem> item;
+    // the canvas it is on: its top left on screen and in mm, and one millimetre on screen
+    in property <Point> corner;
+    in property <length> mm;
+    property <bool> carrying;
+    property <SpaceView> on: LayoutState.canvases[root.item.space];
+    mouse-cursor: LayoutState.canvases.length > 1 && !LayoutState.back-picking ? move : pointer;
+    moved => {
+        if LayoutState.canvases.length > 1 && !LayoutState.back-picking && (root.carrying || abs(self.mouse-x - self.pressed-x) + abs(self.mouse-y - self.pressed-y) > 8px) {
+            root.carrying = true;
+            LayoutState.back-x = root.on.x + (self.absolute-position.x + self.mouse-x - root.corner.x) / root.mm;
+            LayoutState.back-y = root.on.y + (self.absolute-position.y + self.mouse-y - root.corner.y) / root.mm;
+            LayoutState.back-carried = root.item.name;
+        }
+    }
+    pointer-event(e) => {
+        if (e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel) && root.carrying {
+            root.carrying = false;
+            LayoutState.back-carried = "";
+            if e.kind == PointerEventKind.up {
+                LayoutState.moved(root.item.header, root.item.index, LayoutState.back-x - root.on.x, LayoutState.back-y - root.on.y);
+            }
+        }
+    }
+}
+
+export component BacklightFrame inherits Rectangle {
+    in property <LayoutItem> item;
+    in property <bool> chosen;
+    // one millimetre on screen
+    in property <length> mm;
+    callback pick();
+    // the strip outside the canvas: its thickness and its distance
+    property <length> thick: 16px;
+    property <length> off: 7px;
+    property <length> depth: root.item.back.depth * root.height;
+    // the handle held: side, zone and edge (-1 none)
+    property <int> held: -1;
+    property <bool> walking: LayoutState.back-walk >= 0;
+    property <bool> testing: root.walking || LayoutState.back-picking;
+    function touched(side: int, border: int) {
+        LayoutState.back-side = side;
+        LayoutState.back-border = border;
+    }
+    width: 100%;
+    height: 100%;
+
+    // ── What each zone copies ──
+    if root.chosen: Rectangle {
+        for z in root.item.back.zones: Rectangle {
+            property <bool> upright: z.side == 0 || z.side == 2;
+            property <bool> lit: root.walking && LayoutState.back-walk == z.led;
+            x: z.side == 0 ? 0px : z.side == 2 ? root.width - root.depth : z.from * root.width;
+            y: z.side == 1 ? 0px : z.side == 3 ? root.height - root.depth : z.from * root.height;
+            width: self.upright ? root.depth : (z.to - z.from) * root.width;
+            height: self.upright ? (z.to - z.from) * root.height : root.depth;
+            background: self.lit || copy.has-hover ? Theme.lamp.with-alpha(0.35) : LayoutState.previewing ? root.item.dots[z.led].colour.with-alpha(0.45) : Theme.on-picture.with-alpha(0.08);
+            border-width: self.lit || copy.has-hover ? 2px : 1px;
+            border-color: self.lit || copy.has-hover ? Theme.lamp : Theme.on-picture.with-alpha(0.75);
+            copy := TouchArea {
+                enabled: LayoutState.back-picking;
+                clicked => { LayoutState.back-start(root.item.header, root.item.index, z.side, z.zone); }
+            }
+        }
+    }
+
+    // ── The strip ──
+    for z in root.item.back.zones: strip := Rectangle {
+        property <bool> upright: z.side == 0 || z.side == 2;
+        property <length> long: (z.to - z.from) * (self.upright ? root.height : root.width);
+        property <bool> lit: root.walking ? LayoutState.back-walk == z.led : piece.has-hover && LayoutState.back-picking;
+        x: z.side == 0 ? -root.off - root.thick : z.side == 2 ? root.width + root.off : z.from * root.width + 0.5px;
+        y: z.side == 1 ? -root.off - root.thick : z.side == 3 ? root.height + root.off : z.from * root.height + 0.5px;
+        width: self.upright ? root.thick : self.long - 1px;
+        height: self.upright ? self.long - 1px : root.thick;
+        border-radius: min(4px, self.long / 3);
+        // while a zone is lit for a test the others are dark, as they are behind the screen
+        background: self.lit ? white : root.testing || !LayoutState.previewing ? #3A424B : root.item.dots[z.led].colour;
+        border-width: self.lit ? 2px : 1px;
+        border-color: self.lit ? Theme.lamp : root.chosen ? Theme.on-picture.with-alpha(0.55) : Theme.plate-edge;
+        drop-shadow-color: self.lit ? white : root.testing || !LayoutState.previewing ? transparent : self.background;
+        drop-shadow-blur: 10px;
+        accessible-role: button;
+        accessible-label: root.item.name + " zone " + (z.led + 1);
+        accessible-action-default => { piece.clicked(); }
+        piece := Carry {
+            item: root.item;
+            corner: root.absolute-position;
+            mm: root.mm;
+            clicked => {
+                if LayoutState.back-picking {
+                    LayoutState.back-start(root.item.header, root.item.index, z.side, z.zone);
+                } else {
+                    root.pick();
+                    LayoutState.back-side = z.side;
+                }
+            }
+        }
+        if root.chosen && strip.long > 20px && !LayoutState.back-picking: OnPicture {
+            text: z.led + 1;
+            font-size: 10px;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+    }
+    // where two zones copy the same part
+    if root.chosen: Rectangle {
+        for c in root.item.back.chains: Rectangle {
+            property <bool> upright: c.side == 0 || c.side == 2;
+            visible: c.over > 0;
+            x: c.side == 0 ? 0px : c.side == 2 ? root.width - root.depth : (c.at - c.over / 2) * root.width;
+            y: c.side == 1 ? 0px : c.side == 3 ? root.height - root.depth : (c.at - c.over / 2) * root.height;
+            width: self.upright ? root.depth : c.over * root.width;
+            height: self.upright ? c.over * root.height : root.depth;
+            background: Theme.on-picture.with-alpha(0.3);
+        }
+    }
+
+    // ── Handles ──
+    if root.chosen && !root.testing: Rectangle {
+        for z[k] in root.item.back.zones: Rectangle {
+            for end in 2: handle := Rectangle {
+                property <bool> upright: z.side == 0 || z.side == 2;
+                property <int> count: root.item.back.counts[z.side];
+                // the start or end of the side: round and always there; a border: a bar, while
+                // the zones are long enough to hold it
+                property <bool> outer: z.zone == (end == 0 ? 0 : self.count - 1);
+                property <length> side: self.upright ? root.height : root.width;
+                property <length> at: (end == 0 ? z.from : z.to) * self.side;
+                property <length> across: z.side == 0 || z.side == 1 ? -root.off - root.thick / 2 : (self.upright ? root.width : root.height) + root.off + root.thick / 2;
+                property <int> border: z.zone + end;
+                property <bool> hot: LayoutState.back-side == z.side && LayoutState.back-border == self.border;
+                visible: self.outer || self.side / max(1, self.count) >= 18px;
+                width: self.outer ? 20px : self.upright ? root.thick + 14px : 14px;
+                height: self.outer ? 20px : self.upright ? 14px : root.thick + 14px;
+                x: (self.upright ? self.across : self.at) - self.width / 2;
+                y: (self.upright ? self.at : self.across) - self.height / 2;
+                accessible-role: slider;
+                accessible-label: (["Left", "Top", "Right", "Bottom"])[z.side] + (self.outer ? (end == 0 ? " start" : " end") : " border " + self.border);
+                accessible-value: Math.round((end == 0 ? z.from : z.to) * 100) + "%";
+                Rectangle {
+                    property <length> slim: touch.pressed ? 7px : 5px;
+                    width: handle.outer ? (touch.pressed ? 18px : 15px) : handle.upright ? root.thick + 8px : self.slim;
+                    height: handle.outer ? self.width : handle.upright ? self.slim : root.thick + 8px;
+                    border-radius: min(self.width, self.height) / 2;
+                    background: touch.pressed || touch.has-hover ? Theme.accent-text : Theme.accent;
+                    border-width: handle.outer ? 2px : 1px;
+                    border-color: Theme.on-picture;
+                }
+                touch := TouchArea {
+                    mouse-cursor: handle.upright ? ns-resize : ew-resize;
+                    changed has-hover => { if self.has-hover && root.held < 0 { root.touched(z.side, handle.border); } }
+                    pointer-event(e) => {
+                        if e.kind == PointerEventKind.down { root.touched(z.side, handle.border); }
+                        if (e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel) && root.held >= 0 {
+                            root.held = -1;
+                            LayoutState.back-let-go();
+                        }
+                    }
+                    // the handle moves with the pointer, held where it was pressed
+                    moved => {
+                        if root.held < 0 {
+                            LayoutState.back-grab(root.item.header, root.item.index, z.side, z.zone, end);
+                            root.held = 2 * k + end;
+                        }
+                        LayoutState.back-pull((handle.at + (handle.upright ? self.mouse-y - self.pressed-y : self.mouse-x - self.pressed-x)) / handle.side);
+                    }
+                }
+                // how far along the side it is, beside the held handle
+                if root.held == 2 * k + end: Tag {
+                    width: part.preferred-width + 16px;
+                    height: 22px;
+                    x: z.side == 0 ? handle.width + 14px : z.side == 2 ? -self.width - 14px : (handle.width - self.width) / 2;
+                    y: z.side == 1 ? handle.height + 14px : z.side == 3 ? -self.height - 14px : (handle.height - self.height) / 2;
+                    part := Emphasis {
+                        text: Math.round((end == 0 ? z.from : z.to) * 100) + " %";
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+        }
+        // the chain of the handle touched last
+        for c in root.item.back.chains: chain := Rectangle {
+            property <bool> upright: c.side == 0 || c.side == 2;
+            property <length> side: self.upright ? root.height : root.width;
+            property <length> at: Math.clamp(c.at * self.side, 16px, self.side - 16px);
+            property <bool> last: c.border == 0 || c.border == root.item.back.counts[c.side];
+            property <string> label: c.open ? (self.last ? "Pull this end to split the whole side evenly" : "Join these two zones again") : self.last ? "Stretch only the zone at this end" : "Let these two zones part or overlap";
+            visible: root.held < 0 && LayoutState.back-side == c.side && LayoutState.back-border == c.border;
+            width: 26px;
+            height: 26px;
+            x: c.side == 0 ? 10px : c.side == 2 ? root.width - 36px : self.at - 13px;
+            y: c.side == 1 ? 10px : c.side == 3 ? root.height - 36px : self.at - 13px;
+            border-radius: 13px;
+            background: link.has-hover ? Theme.panel.mix(Theme.accent, 0.6) : Theme.panel;
+            border-width: 1px;
+            border-color: c.open ? Theme.lamp : Theme.accent-text;
+            accessible-role: button;
+            accessible-label: self.label;
+            accessible-action-default => { link.clicked(); }
+            Path {
+                width: 16px;
+                height: 16px;
+                viewbox-width: 16;
+                viewbox-height: 16;
+                commands: c.open ? "M 5.5 5 L 4 5 A 3 3 0 0 0 4 11 L 5.5 11 M 10.5 5 L 12 5 A 3 3 0 0 1 12 11 L 10.5 11" : "M 6.5 5 L 4.5 5 A 3 3 0 0 0 4.5 11 L 6.5 11 M 9.5 5 L 11.5 5 A 3 3 0 0 1 11.5 11 L 9.5 11 M 5.5 8 L 10.5 8";
+                stroke: c.open ? Theme.lamp : Theme.text-high;
+                stroke-width: 1.6px;
+            }
+            link := TouchArea {
+                changed has-hover => { Tips.hover(self.has-hover, chain.label, chain.absolute-position, chain.width, chain.height); }
+                clicked => {
+                    Tips.text = "";
+                    LayoutState.back-chain(root.item.header, root.item.index, c.side, c.border);
+                }
+            }
+        }
+    }
+    // its name under the strip
+    Tag {
+        y: root.height + root.off + root.thick + 7px;
+        width: min(name.preferred-width + 14px, root.width);
+        height: 18px;
+        x: (parent.width - self.width) / 2;
+        chosen: root.chosen;
+        name := Tiny {
+            text: root.item.name;
+            width: parent.width - 14px;
+            overflow: elide;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+        Carry {
+            item: root.item;
+            corner: root.absolute-position;
+            mm: root.mm;
+            clicked => { root.pick(); }
+        }
+    }
+}
+
+// A number that follows its source also after a change here.
+component Count inherits SpinBox {
+    in property <int> now;
+    value: self.now;
+    changed now => { self.value = self.now; }
+    maximum: 255;
+}
+
+export component BacklightPanel inherits VerticalLayout {
+    in property <LayoutItem> item;
+    property <int> side: LayoutState.back-side;
+    property <string> side-name: (["Left", "Top", "Right", "Bottom"])[self.side];
+    property <bool> all-placed: self.item.back.total == self.item.leds;
+    // the running light passes every zone in at most 12 s
+    property <duration> step: min(500ms, 12s / max(1, self.item.leds));
+    Timer {
+        interval: root.step;
+        running: LayoutState.back-walk >= 0;
+        triggered => {
+            if LayoutState.back-walk + 1 < root.item.leds {
+                LayoutState.back-walk += 1;
+                LayoutState.light-led(root.item.header, root.item.first + LayoutState.back-walk);
+            } else {
+                LayoutState.end-back-light();
+            }
+        }
+    }
+    // test lights last 10 s: kept on until the place is clicked
+    Timer {
+        interval: 5s;
+        running: LayoutState.back-picking;
+        triggered => { LayoutState.light-led(root.item.header, root.item.first); }
+    }
+    padding: Space.card;
+    spacing: 10px;
+    ScrollList {
+        spacing: 12px;
+        VerticalLayout {
+            spacing: 4px;
+            SectionTitle { text: root.item.name; overflow: elide; }
+            Caption { text: root.item.detail; wrap: word-wrap; }
+        }
+        if LayoutState.canvases.length > 1: VerticalLayout {
+            spacing: 4px;
+            Caption { text: "Canvas"; }
+            ComboBox {
+                model: LayoutState.canvas-names;
+                index: root.item.space;
+                selected => {
+                    LayoutState.set-component-space(root.item.header, root.item.index, LayoutState.canvases[self.current-index].id);
+                    LayoutState.canvas = self.current-index;
+                }
+            }
+        }
+        // the screen with a number at each side
+        VerticalLayout {
+            spacing: 6px;
+            Caption { text: "Zones on each side"; }
+            HorizontalLayout {
+                alignment: center;
+                Count { width: 82px; now: root.item.back.counts[1]; accessible-label: "Zones above"; edited(v) => { LayoutState.back-count(root.item.header, root.item.index, 1, v); } }
+            }
+            HorizontalLayout {
+                spacing: 8px;
+                VerticalLayout { alignment: center; Count { width: 82px; now: root.item.back.counts[0]; accessible-label: "Zones on the left"; edited(v) => { LayoutState.back-count(root.item.header, root.item.index, 0, v); } } }
+                Rectangle {
+                    height: 56px;
+                    border-radius: 6px;
+                    border-width: 2px;
+                    border-color: Theme.line;
+                    background: Theme.well;
+                    Emphasis {
+                        text: root.item.back.total + " of " + root.item.leds;
+                        color: root.all-placed ? Theme.verified : Theme.attention;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                }
+                VerticalLayout { alignment: center; Count { width: 82px; now: root.item.back.counts[2]; accessible-label: "Zones on the right"; edited(v) => { LayoutState.back-count(root.item.header, root.item.index, 2, v); } } }
+            }
+            HorizontalLayout {
+                alignment: center;
+                Count { width: 82px; now: root.item.back.counts[3]; accessible-label: "Zones below"; edited(v) => { LayoutState.back-count(root.item.header, root.item.index, 3, v); } }
+            }
+            if !root.all-placed: Hint {
+                text: root.item.back.total < root.item.leds ? "The light has more zones than the sides hold." : "The sides hold more zones than the light has.";
+                wrap: word-wrap;
+            }
+        }
+        // the side touched last
+        HorizontalLayout {
+            spacing: 10px;
+            Field {
+                label: root.side-name + " starts (%)";
+                value: Math.round(root.item.back.ranges[2 * root.side] * 1000) / 10;
+                accepted(v) => { LayoutState.back-end(root.item.header, root.item.index, root.side, 0, v / 100); }
+            }
+            Field {
+                label: "Ends (%)";
+                value: Math.round(root.item.back.ranges[2 * root.side + 1] * 1000) / 10;
+                accepted(v) => { LayoutState.back-end(root.item.header, root.item.index, root.side, 1, v / 100); }
+            }
+        }
+        CheckBox {
+            text: "Mirror changes";
+            on: root.item.back.mirror;
+            toggled => { LayoutState.back-mirror(root.item.header, root.item.index, self.checked); }
+        }
+        Button {
+            text: "Split evenly again";
+            clicked => { LayoutState.back-even(root.item.header, root.item.index, root.side); }
+        }
+        VerticalLayout {
+            spacing: 2px;
+            Caption { text: "Depth into the picture"; }
+            Slider {
+                property <float> now: root.item.back.depth * 100;
+                minimum: 5;
+                maximum: 50;
+                value: self.now;
+                changed now => { self.value = self.now; }
+                accessible-label: "Depth into the picture";
+                changed(v) => { LayoutState.back-depth(root.item.header, root.item.index, v / 100); }
+            }
+        }
+        VerticalLayout {
+            spacing: 6px;
+            Caption { text: LayoutState.back-picking ? "Click the zone that is lit behind the screen" : "Order of the zones"; color: LayoutState.back-picking ? Theme.accent-text : Theme.text-mid; }
+            HorizontalLayout {
+                spacing: 10px;
+                Button {
+                    text: LayoutState.back-picking ? "Cancel" : "Pick zone 1";
+                    preferred-width: 0px;
+                    horizontal-stretch: 1;
+                    clicked => {
+                        if LayoutState.back-picking {
+                            LayoutState.end-back-light();
+                        } else {
+                            LayoutState.end-back-light();
+                            LayoutState.back-picking = true;
+                            LayoutState.light-led(root.item.header, root.item.first);
+                        }
+                    }
+                }
+                Button {
+                    text: "Reverse";
+                    preferred-width: 0px;
+                    horizontal-stretch: 1;
+                    clicked => { LayoutState.back-reverse(root.item.header, root.item.index); }
+                }
+            }
+            TimedButton {
+                text: "Run a light from 1 to " + root.item.leds;
+                running: LayoutState.back-walk >= 0;
+                length: root.step * root.item.leds;
+                start => {
+                    LayoutState.end-back-light();
+                    LayoutState.back-walk = 0;
+                    LayoutState.light-led(root.item.header, root.item.first);
+                }
+                stop => { LayoutState.end-back-light(); }
+            }
+        }
+        Button {
+            text: "Remove from the layout";
+            clicked => {
+                LayoutState.remove(root.item.header, root.item.index);
+                LayoutState.selected = -1;
+            }
+        }
+    }
+    Hint {
+        text: "Drag the round handles to where the lights start and stop, and the bars to move a border.";
+        wrap: word-wrap;
+    }
+}

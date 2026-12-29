@@ -6,7 +6,7 @@ use shimmer_api::{
     Command, Daemon, Effect, Event, Found, Kind, Layer, Lighting, Period, Rule, Scene, Schedule,
     Shuffle, When,
 };
-use shimmer_config::{Backup, Component, Place, Scenes, Setup, WindowState};
+use shimmer_config::{Backlight, Backup, Component, Place, Scenes, Setup, WindowState, backlight};
 use slint::{Model, VecModel};
 use std::sync::{
     Arc, Mutex,
@@ -2954,6 +2954,160 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     });
     let e = edit.clone();
     layout.on_set_slices(move |n, j, on| component(&e, n, j, &|c| c.slices = on));
+    // ── A backlight's zones ──
+    // the shape of the canvas a component sits on, which its zones are shared out by
+    let shape_of = move |s: &Rc<RefCell<Setup>>, n: i32, j: i32| {
+        let [w, h] = canvas_of(s, n, j);
+        w / h
+    };
+    type Zones<'a> = &'a dyn Fn(&mut Backlight);
+    let zones: Rc<dyn Fn(i32, i32, Zones)> = {
+        let (e, s) = (edit.clone(), setup.clone());
+        Rc::new(move |n, j, change| {
+            let shape = shape_of(&s, n, j);
+            component(&e, n, j, &|c| {
+                if c.kind == backlight::KIND {
+                    change(
+                        c.backlight
+                            .get_or_insert_with(|| Backlight::new(c.leds, shape)),
+                    );
+                }
+            })
+        })
+    };
+    // the edge held: its component, the component and its zones before, and when its zone was lit last
+    struct Held {
+        at: (i32, i32),
+        before: Component,
+        zones: Backlight,
+        edge: backlight::Edge,
+        lit: Option<std::time::Instant>,
+    }
+    let held: Rc<RefCell<Option<Held>>> = Rc::default();
+    let (h, s) = (held.clone(), setup.clone());
+    layout.on_back_grab(move |n, j, side, zone, end| {
+        let at = |v: i32| v.max(0) as usize;
+        let before = (s.borrow_mut().header_mut(header_number(n)).component)
+            .get(at(j))
+            .cloned();
+        *h.borrow_mut() = before.and_then(|before| {
+            Some(Held {
+                at: (n, j),
+                zones: before.zones()?,
+                before,
+                edge: backlight::Edge {
+                    side: at(side),
+                    zone: at(zone),
+                    end: at(end),
+                },
+                lit: None,
+            })
+        });
+    });
+    let (h, s, weak, a) = (held.clone(), setup.clone(), ui.as_weak(), api.clone());
+    layout.on_back_pull(move |to| {
+        let mut held = h.borrow_mut();
+        let (Some(held), Some(ui)) = (held.as_mut(), weak.upgrade()) else {
+            return;
+        };
+        let to = match ui.global::<LayoutState>().get_snap() {
+            true => (to * 100.0).round() / 100.0,
+            false => to,
+        };
+        let mut now = held.zones.clone();
+        now.pull(held.edge, to);
+        let (n, j) = held.at;
+        views::move_zones(&ui, n, j, &now);
+        let mut s = s.borrow_mut();
+        let out = s.header_mut(header_number(n));
+        // its zone alone is lit, to see where its lights are; test lights last 10 s
+        let due = |t: std::time::Instant| t.elapsed() > std::time::Duration::from_secs(5);
+        if held.lit.is_none_or(due) {
+            held.lit = Some(std::time::Instant::now());
+            let place = (held.edge.side, held.edge.zone);
+            let led = now.order().iter().position(|&z| z == place);
+            let first = out.starts().get(j.max(0) as usize).copied();
+            if let (Some(led), Some(first)) = (led, first) {
+                a.send(Command::LightOne {
+                    header: header_number(n),
+                    index: first + led as u16,
+                });
+            }
+        }
+        // the page's colours follow; saved when it is let go
+        if let Some(c) = out.component.get_mut(j.max(0) as usize) {
+            c.backlight = Some(now);
+        }
+    });
+    let (h, s, e, a) = (held, setup.clone(), edit.clone(), api.clone());
+    layout.on_back_let_go(move || {
+        let Some(Held {
+            at: (n, j), before, ..
+        }) = h.borrow_mut().take()
+        else {
+            return;
+        };
+        a.send(Command::EndTest);
+        let pulled = {
+            let mut s = s.borrow_mut();
+            let all = &mut s.header_mut(header_number(n)).component;
+            let Some(c) = all.get_mut(j.max(0) as usize) else {
+                return;
+            };
+            std::mem::replace(&mut c.backlight, before.backlight)
+        };
+        component(&e, n, j, &|c| c.backlight.clone_from(&pulled));
+    });
+    let z = zones.clone();
+    layout.on_back_end(move |n, j, side, end, to| {
+        z(n, j, &|b| {
+            let side = side.clamp(0, 3) as usize;
+            let last = b.sides[side].zones.len().saturating_sub(1);
+            let end = end.clamp(0, 1) as usize;
+            let zone = [0, last][end];
+            b.pull(backlight::Edge { side, zone, end }, to);
+        })
+    });
+    let z = zones.clone();
+    layout.on_back_chain(move |n, j, side, border| {
+        z(n, j, &|b| {
+            b.toggle(side.max(0) as usize, border.max(0) as usize)
+        })
+    });
+    let z = zones.clone();
+    layout.on_back_count(move |n, j, side, count| {
+        z(n, j, &|b| {
+            b.set_count(side.clamp(0, 3) as usize, count.clamp(0, 255) as usize)
+        })
+    });
+    let z = zones.clone();
+    layout.on_back_even(move |n, j, side| z(n, j, &|b| b.even_out(side.clamp(0, 3) as usize)));
+    let z = zones.clone();
+    layout.on_back_depth(move |n, j, depth| {
+        let depth = depth.clamp(*backlight::DEPTH.start(), *backlight::DEPTH.end());
+        z(n, j, &|b| b.depth = depth)
+    });
+    let z = zones.clone();
+    layout.on_back_mirror(move |n, j, on| z(n, j, &|b| b.mirror = on));
+    let (z, weak) = (zones.clone(), ui.as_weak());
+    layout.on_back_start(move |n, j, side, zone| {
+        z(n, j, &|b| {
+            b.start_at(side.max(0) as usize, zone.max(0) as usize)
+        });
+        if let Some(ui) = weak.upgrade() {
+            ui.global::<LayoutState>().invoke_end_back_light();
+        }
+    });
+    layout.on_back_reverse(move |n, j| zones(n, j, &|b| b.back = !b.back));
+    let a = api.clone();
+    layout.on_light_led(move |h, led| {
+        a.send(Command::LightOne {
+            header: header_number(h),
+            index: led.max(0) as u16,
+        })
+    });
+    let a = api.clone();
+    layout.on_lights_back(move || a.send(Command::EndTest));
     let e = edit.clone();
     layout.on_led_preset(move |n, j, preset| {
         component(&e, n, j, &|c| match preset {
@@ -3111,6 +3265,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             copies: copies.clamp(1, 8) as u8,
             ..Default::default()
         };
+        let [w, h_mm] = canvas_of(&s, n, j);
         let j = j.max(0) as usize;
         let name_only = s
             .borrow_mut()
@@ -3126,6 +3281,9 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 // keeps everything else (LED spots no longer matching the LED count follow the shape)
                 (c.name, c.kind) = (new.name.clone(), new.kind.clone());
                 (c.leds, c.copies) = (new.leds, new.copies);
+                if let Some(b) = &mut c.backlight {
+                    b.refit(c.leds, w / h_mm);
+                }
             }
         });
         if name_only {
@@ -3749,6 +3907,7 @@ mod tests {
         let h = s.header_mut(n);
         (h.address, h.off) = ("10.0.0.2".into(), false);
         (h.component[0].leds, h.component[0].place) = (12, Some(Place::CENTRE));
+        h.component[0].kind = backlight::KIND.into();
         let whole = [Layer::whole(Kind::RainbowWave.defaults())];
         let mut canvas = shimmer_canvas::Canvas::default();
         let mut lit = |s: &mut Setup| {

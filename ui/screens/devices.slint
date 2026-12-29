@@ -1072,8 +1072,8 @@ export component DevicesPage inherits Rectangle {
                             }
                             ComboBox {
                                 width: 96px;
-                                model: ["Fan", "Pump", "Strip", "Other"];
-                                index: c.kind == "Fan" ? 0 : c.kind == "Pump" ? 1 : c.kind == "Strip" ? 2 : 3;
+                                model: ["Fan", "Pump", "Strip", "Backlight", "Other"];
+                                index: c.kind == "Fan" ? 0 : c.kind == "Pump" ? 1 : c.kind == "Strip" ? 2 : c.kind == "Backlight" ? 3 : 4;
                                 selected(v) => { root.edit-component(root.number, j, c.name, v, c.leds, c.copies); }
                             }
                             SpinBox {

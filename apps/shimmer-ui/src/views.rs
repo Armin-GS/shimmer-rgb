@@ -2,18 +2,19 @@
 //! and the page renderer (`examples/screens.rs`); both include the Slint modules at their root.
 
 use crate::{
-    AutomaticState, ColourText, ComponentRow, DiagRow, DiagSecond, DiagState, EffectList,
-    EffectState, FoundGroup, FoundState, FoundView, HeaderView, HomeState, InputsState, LayerView,
-    LayoutDot, LayoutItem, LayoutState, LayoutZone, MainWindow, ModelDot, ModelView, NetworkLight,
-    ParamView, PartView, Performance, PeriodView, RuleView, SceneBox, SceneCell, SceneState,
-    SceneView, ScheduleState, ShuffleChoice, ShuffleState, SpaceView,
+    AutomaticState, BackChain, BackZone, BacklightView, ColourText, ComponentRow, DiagRow,
+    DiagSecond, DiagState, EffectList, EffectState, FoundGroup, FoundState, FoundView, HeaderView,
+    HomeState, InputsState, LayerView, LayoutDot, LayoutItem, LayoutState, LayoutZone, MainWindow,
+    ModelDot, ModelView, NetworkLight, ParamView, PartView, Performance, PeriodView, RuleView,
+    SceneBox, SceneCell, SceneState, SceneView, ScheduleState, ShuffleChoice, ShuffleState,
+    SpaceView,
 };
 use shimmer_api::{
     Blend, Effect, Follows, Found, FoundStatus, Kind, Layer, Lighting, Param, Scene, Schedule,
     Shuffle, Target, When,
 };
 use shimmer_canvas::{Canvas, HEIGHT, Shape, WIDTH};
-use shimmer_config::{Component, Place, Scenes, Setup};
+use shimmer_config::{Backlight, Component, Place, Scenes, Setup, backlight};
 use shimmer_scenes::Item;
 use slint::{ComponentHandle, Model, ModelRc, VecModel};
 use std::fmt::Write as _;
@@ -541,6 +542,80 @@ pub fn titled(name: &str, address: &str) -> (String, String) {
     }
 }
 
+/// A backlight's zones, chains and sides as the Layout page draws them.
+fn back_rows(b: &Backlight) -> (Vec<BackZone>, Vec<BackChain>, Vec<f32>) {
+    let order = b.order();
+    let (mut zones, mut chains, mut ranges) = (Vec::new(), Vec::new(), Vec::new());
+    for (side, s) in b.sides.iter().enumerate() {
+        ranges.extend(s.range());
+        for (zone, &[from, to]) in s.zones.iter().enumerate() {
+            let led = order.iter().position(|&z| z == (side, zone));
+            zones.push(BackZone {
+                side: side as i32,
+                zone: zone as i32,
+                from,
+                to,
+                led: led.map_or(-1, |i| i as i32),
+            });
+        }
+        let n = s.zones.len();
+        for i in (0..=n).filter(|_| n > 0) {
+            let (before, after) = (i.checked_sub(1).map(|i| s.zones[i][1]), s.zones.get(i));
+            let after = after.map(|z| z[0]);
+            let (a, z) = (before.or(after), after.or(before));
+            let (a, z) = (a.unwrap_or_default(), z.unwrap_or_default());
+            chains.push(BackChain {
+                side: side as i32,
+                border: i as i32,
+                at: (a + z) / 2.0,
+                open: b.open(side, i),
+                over: (a - z).max(0.0),
+            });
+        }
+    }
+    (zones, chains, ranges)
+}
+
+/// A component's zones for the Layout page; not `on` for everything but a backlight.
+fn back_view(c: &Component) -> BacklightView {
+    let Some(b) = c.zones() else {
+        return BacklightView::default();
+    };
+    let (zones, chains, ranges) = back_rows(&b);
+    let counts: Vec<i32> = b.sides.iter().map(|s| s.zones.len() as i32).collect();
+    BacklightView {
+        on: true,
+        counts: ModelRc::new(VecModel::from(counts)),
+        total: b.total() as i32,
+        zones: ModelRc::new(VecModel::from(zones)),
+        chains: ModelRc::new(VecModel::from(chains)),
+        ranges: ModelRc::new(VecModel::from(ranges)),
+        depth: b.depth,
+        mirror: b.mirror,
+    }
+}
+
+/// Moves the drawn zones of a backlight to `b`'s, in place, so the handle held keeps its hold.
+pub fn move_zones(ui: &MainWindow, header: i32, index: i32, b: &Backlight) {
+    fn set<T: Clone + PartialEq + 'static>(rows: &ModelRc<T>, now: Vec<T>) {
+        for (i, v) in now.into_iter().enumerate() {
+            if rows.row_data(i).is_some_and(|old| old != v) {
+                rows.set_row_data(i, v);
+            }
+        }
+    }
+    let items = ui.global::<LayoutState>().get_items();
+    let item = items
+        .iter()
+        .find(|i| (i.header, i.index) == (header, index));
+    if let Some(item) = item {
+        let (zones, chains, ranges) = back_rows(b);
+        set(&item.back.zones, zones);
+        set(&item.back.chains, chains);
+        set(&item.back.ranges, ranges);
+    }
+}
+
 /// Every component of the headers and network devices as the Layout page draws it.
 pub fn layout_items(setup: &mut Setup) -> Vec<LayoutItem> {
     let mut items = Vec::new();
@@ -612,15 +687,16 @@ pub fn layout_items(setup: &mut Setup) -> Vec<LayoutItem> {
             };
             items.push(LayoutItem {
                 name: name.as_str().into(),
-                detail: format!(
-                    "{} · {} on {on}, {}",
-                    c.kind,
-                    leds(c.leds.into()),
-                    match c.leds {
-                        1 => format!("LED {}", first + 1),
-                        n => format!("LEDs {} to {}", first + 1, first + n),
-                    }
-                )
+                detail: match c.leds {
+                    n if c.kind == backlight::KIND => format!("Backlight · {n} zones on {on}"),
+                    1 => format!("{} · 1 LED on {on}, LED {}", c.kind, first + 1),
+                    n => format!(
+                        "{} · {n} LEDs on {on}, LEDs {} to {}",
+                        c.kind,
+                        first + 1,
+                        first + n
+                    ),
+                }
                 .into(),
                 header: n.into(),
                 index: j as i32,
@@ -650,6 +726,7 @@ pub fn layout_items(setup: &mut Setup) -> Vec<LayoutItem> {
                 slices: !zones.is_empty(),
                 zones: ModelRc::new(VecModel::from(zones)),
                 reach: reach + 1.0,
+                back: back_view(c),
             });
         }
     }
@@ -661,7 +738,13 @@ pub fn layout_items(setup: &mut Setup) -> Vec<LayoutItem> {
 pub fn show_layout(ui: &MainWindow, setup: &mut Setup) {
     let items = layout_items(setup);
     let unplaced: Vec<_> = items.iter().filter(|i| !i.placed).cloned().collect();
+    let reach = |space: usize| {
+        let on = |i: &&LayoutItem| i.placed && i.back.on && i.space == space as i32;
+        items.iter().find(on).map_or(0.0, |i| i.back.depth)
+    };
+    let reach: Vec<f32> = (0..setup.canvases_of("").len()).map(reach).collect();
     let s = ui.global::<LayoutState>();
+    s.set_framed(items.iter().any(|i| i.placed && i.back.on));
     s.set_items(ModelRc::new(VecModel::from(items)));
     s.set_unplaced(ModelRc::new(VecModel::from(unplaced)));
     let names = setup.layout_names();
@@ -684,7 +767,9 @@ pub fn show_layout(ui: &MainWindow, setup: &mut Setup) {
             .iter()
             .zip(&rects)
             .zip(&placing)
-            .map(|(((id, name), (_, [x, y, w, h])), p)| SpaceView {
+            .zip(&reach)
+            .map(|((((id, name), (_, [x, y, w, h])), p), reach)| SpaceView {
+                inset: *reach,
                 id: i32::from(*id),
                 name: name.as_str().into(),
                 x: *x,

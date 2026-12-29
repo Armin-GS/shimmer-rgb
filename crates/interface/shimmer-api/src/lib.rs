@@ -17,7 +17,7 @@ use std::sync::OnceLock;
 use std::thread;
 use std::time::Duration;
 
-fn no_slices(s: &[Option<shimmer_canvas::Slice>]) -> bool {
+fn no_slices(s: &[Option<shimmer_canvas::Zone>]) -> bool {
     s.iter().all(Option::is_none)
 }
 
@@ -41,7 +41,7 @@ pub const CONTROL_PIPE: &str = if cfg!(feature = "sim") {
     "shimmer-rgb-control"
 };
 /// Raised whenever a message changes shape.
-pub const API_VERSION: u32 = 64;
+pub const API_VERSION: u32 = 65;
 
 /// The Task Scheduler task that starts `rgbd` at logon with administrator rights; the UI starts
 /// it through the task too when it exists.
@@ -192,7 +192,7 @@ pub enum Command {
     Scene(Option<Scene>),
     /// Where each LED of a header sits on the canvas, in chain order (pixels); LEDs past the end
     /// keep the default row; `sizes` the radius in pixels of the patch each LED averages (none or
-    /// 0: one pixel), `slices` the slice zone an LED averages instead (`Setup`'s
+    /// 0: one pixel), `slices` the zone an LED averages instead (`Setup`'s
     /// `HeaderSetup::slices`). Sent when the layout changes and when the UI starts.
     /// `layout` names the saved layout the places come from (for a scene that follows it); empty
     /// is the one in use.
@@ -204,7 +204,7 @@ pub enum Command {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         sizes: Vec<f32>,
         #[serde(default, skip_serializing_if = "no_slices")]
-        slices: Vec<Option<shimmer_canvas::Slice>>,
+        slices: Vec<Option<shimmer_canvas::Zone>>,
     },
     /// White balance of each LED of a header, in chain order (percent red, green, blue), and how
     /// many LEDs each address lights (fans on a splitter), for the current limit, and the channel
