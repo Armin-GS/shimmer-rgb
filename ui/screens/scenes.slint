@@ -522,7 +522,7 @@ component ScenePicker inherits ComboBox {
 export component ScenesPage inherits FocusScope {
     // an output is turned on
     in property <bool> devices-found;
-    changed visible => { if self.visible { self.focus(); } }
+    changed visible => { if self.visible { self.focus(); } else { root.name-typed(); } }
     init => { if self.visible { self.focus(); } }
     key-pressed(e) => {
         if e.modifiers.control && (e.text == "z" || e.text == "Z") { SceneState.step(true); return accept; }
@@ -545,6 +545,13 @@ export component ScenesPage inherits FocusScope {
     property <[string]> effects: ["Rainbow wave", "Fire", "Gradient", "Ripple", "Solid colour", "Breathing", "Twinkle", "Spiral", "Colour cycle", "Comet", "Plasma", "Aurora", "Rain", "Lava", "Palettes", "Bubbles", "Scanner", "Candle light", "Fireworks", "Thunderstorm", "Clock", "Audio pulse", "Audio spectrum", "Screen", "Processor load", "Graphics load", "Graphics temperature", "Counter-Strike 2", "Dota 2", "League of Legends", "Forza", "Rocket League", "Flight Simulator", "Typing", "Your effects"];
     // the scene name is being typed
     property <bool> renaming;
+    // the name typed so far; it counts however the typing ends
+    property <string> typed;
+    function name-typed() {
+        if root.renaming && root.typed != "" { SceneState.rename(SceneState.selected, root.typed); }
+        root.renaming = false;
+        root.typed = "";
+    }
     property <int> chosen-scene: SceneState.selected;
     changed chosen-scene => { SceneState.show-scene(); }
     function set(l: LayerView) { SceneState.set-layer(SceneState.selected, SceneState.layer, l); }
@@ -568,16 +575,15 @@ export component ScenesPage inherits FocusScope {
                     self.focus();
                     self.select-all();
                 }
-                accepted(name) => {
-                    SceneState.rename(SceneState.selected, name);
-                    root.renaming = false;
-                }
+                edited(name) => { root.typed = name; }
+                accepted => { root.name-typed(); }
             }
             VerticalLayout { alignment: center; Playing { on: root.is-running; } }
             IconButton {
                 label: "New scene";
                 commands: "M 8 3 L 8 13 M 3 8 L 13 8";
                 clicked => {
+                    root.name-typed();
                     SceneState.add();
                     SceneState.selected = SceneState.scenes.length - 1;
                     root.renaming = true;
@@ -587,13 +593,15 @@ export component ScenesPage inherits FocusScope {
                 label: "Rename this scene";
                 enabled: root.editing;
                 commands: "M 10.5 2.5 L 13.5 5.5 L 5.5 13.5 L 2.5 13.5 L 2.5 10.5 Z M 9 4 L 12 7";
-                clicked => { root.renaming = !root.renaming; }
+                clicked => { if root.renaming { root.name-typed(); } else { root.renaming = true; } }
             }
             HoldButton {
                 text: "Delete this scene";
                 enabled: root.editing;
                 commands: "M 2.5 4.5 L 13.5 4.5 M 6 4.5 L 6 2.5 L 10 2.5 L 10 4.5 M 4 4.5 L 4.75 13.5 L 11.25 13.5 L 12 4.5 M 6.75 7 L 6.75 11 M 9.25 7 L 9.25 11";
                 confirmed => {
+                    root.typed = "";
+                    root.renaming = false;
                     SceneState.delete(SceneState.selected);
                     SceneState.selected = SceneState.scenes.length > 0 ? 0 : -1;
                 }
@@ -619,13 +627,13 @@ export component ScenesPage inherits FocusScope {
                 label: "Undo";
                 enabled: SceneState.can-undo;
                 commands: "M 5.5 3.5 L 2 7 L 5.5 10.5 M 2.5 7 L 10 7 C 12.5 7 14 8.8 14 10.75 C 14 12.7 12.5 14 10 14 L 8 14";
-                clicked => { SceneState.step(true); }
+                clicked => { root.name-typed(); SceneState.step(true); }
             }
             IconButton {
                 label: "Redo";
                 enabled: SceneState.can-redo;
                 commands: "M 10.5 3.5 L 14 7 L 10.5 10.5 M 13.5 7 L 6 7 C 3.5 7 2 8.8 2 10.75 C 2 12.7 3.5 14 6 14 L 8 14";
-                clicked => { SceneState.step(false); }
+                clicked => { root.name-typed(); SceneState.step(false); }
             }
             Button { text: "Import"; clicked => { SceneState.import(); } }
             Button { text: "Export"; enabled: root.editing; clicked => { SceneState.export(SceneState.selected); } }

@@ -15,7 +15,7 @@ use std::path::PathBuf;
 type Check = (&'static str, fn(&mut World) -> Outcome);
 
 /// The checks by name, in the order they run.
-const CHECKS: [Check; 20] = [
+const CHECKS: [Check; 21] = [
     ("devices", device_list),
     ("smoke", smoke),
     ("parts", parts),
@@ -30,6 +30,7 @@ const CHECKS: [Check; 20] = [
     ("crash", crash),
     ("picture", picture),
     ("editing", editing),
+    ("names", names),
     ("find", find),
     ("tray", tray),
     ("release", release),
@@ -1237,6 +1238,112 @@ fn picture(w: &mut World) -> Outcome {
     std::thread::sleep(std::time::Duration::from_millis(500));
     window.shot(&w.dir.join("picture-small.png"))?;
     must(shown().is_some(), "the lighting changed")?;
+    drop(window);
+    daemon.quit(w)?;
+    no_crash(w)
+}
+
+/// A renamed scene has its new name on every page and in every file that names it, also when the
+/// rename is undone; a taken name gets a number, and what was typed counts however typing ends.
+fn names(w: &mut World) -> Outcome {
+    use shimmer_api::{Layer, Lighting, Rule, Scene, Schedule, Shuffle, When};
+    let scene = |name: &str| Scene {
+        name: name.into(),
+        layer: vec![Layer::whole(Kind::Solid.defaults())],
+        ..Default::default()
+    };
+    let text = |v: toml::Value| toml::to_string(&v).map_err(|e| e.to_string());
+    let value = |v: Result<toml::Value, toml::ser::Error>| v.map_err(|e| e.to_string());
+    let scenes = shimmer_config::Scenes {
+        scene: vec![scene("Evening"), scene("Gaming")],
+    };
+    w.settings(
+        "scenes.toml",
+        &text(value(toml::Value::try_from(&scenes))?)?,
+    )?;
+    let schedule = Schedule {
+        rule: vec![Rule {
+            on: true,
+            when: When::Locked,
+            lighting: Lighting::Scene("Evening".into()),
+            brightness: 100,
+            fade: 0,
+        }],
+        ..Default::default()
+    };
+    w.settings(
+        "schedule.toml",
+        &text(value(toml::Value::try_from(&schedule))?)?,
+    )?;
+    let prefs = shimmer_config::Preferences {
+        shuffle: Shuffle {
+            scenes: vec!["Evening".into(), "Gaming".into()],
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    w.settings(
+        "preferences.toml",
+        &text(value(toml::Value::try_from(&prefs))?)?,
+    )?;
+    let daemon = Rgbd::start(w)?;
+    let mut window = Window::open(w)?;
+    let pause = || std::thread::sleep(std::time::Duration::from_millis(900)); // a step of its own
+    // on every page and in every file that names the scene
+    let everywhere = |window: &mut Window, w: &World, new: &str, old: &str| -> Outcome {
+        for (page, says) in [
+            ("Scenes", new.to_string()),
+            ("Automation", format!("Scene: {new}, 100%")),
+            ("Home", new.to_string()),
+        ] {
+            window.click(page)?;
+            until(&format!("\"{says}\" on {page}"), 5.0, || {
+                let all = window.tree().ok()?;
+                let shows = |t: &str| all.iter().any(|e| e["label"] == t);
+                (shows(&says) && !shows(old)).then_some(())
+            })
+            .map_err(|e| {
+                let _ = window.shot(&w.dir.join("names-failed.png"));
+                let all = window.tree().unwrap_or_default();
+                let labels: Vec<_> = all.iter().map(|e| e["label"].to_string()).collect();
+                format!("{e}: {}", labels.join(" "))
+            })?;
+        }
+        for file in ["scenes", "schedule", "preferences"] {
+            until(&format!("{new} in {file}.toml"), 5.0, || {
+                let text = w.file(&format!("settings/{file}.toml"));
+                (text.contains(&format!("\"{new}\"")) && !text.contains(&format!("\"{old}\"")))
+                    .then_some(())
+            })?;
+        }
+        window.click("Scenes")
+    };
+    // the first scene, from the empty picker in the bar
+    window.click("Scenes")?;
+    window.order("press 345 24")?;
+    window.order("release 345 24")?;
+    window.order("key Return")?;
+    everywhere(&mut window, w, "Evening", "TV")?;
+    window.click("Rename this scene")?;
+    window.order("type TV")?;
+    window.order("key Return")?;
+    everywhere(&mut window, w, "TV", "Evening")?;
+    window.shot(&w.dir.join("names.png"))?;
+    pause();
+    // a taken name gets a number, and what was typed counts without Enter
+    window.click("Rename this scene")?;
+    window.order("type Gaming")?;
+    window.click("Rename this scene")?;
+    everywhere(&mut window, w, "Gaming (2)", "TV")?;
+    pause();
+    window.click("Rename this scene")?;
+    window.order("type Films")?;
+    window.click("Effects")?;
+    everywhere(&mut window, w, "Films", "Gaming (2)")?;
+    for back in ["Gaming (2)", "TV", "Evening"] {
+        window.click("Undo")?;
+        everywhere(&mut window, w, back, "Films")?;
+    }
     drop(window);
     daemon.quit(w)?;
     no_crash(w)

@@ -663,20 +663,20 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         }
     });
     let (a, weak) = (api.clone(), ui.as_weak());
-    let change = Rc::new(move |edit: &dyn Fn(&mut Shuffle)| {
+    let edit_shuffle = Rc::new(move |edit: &dyn Fn(&mut Shuffle)| {
         SHUFFLE.with_borrow_mut(edit);
         a.send(Command::SetShuffle(SHUFFLE.with_borrow(Shuffle::clone)));
         if let Some(ui) = weak.upgrade() {
             refresh_shuffle(&ui);
         }
     });
-    let c = change.clone();
+    let c = edit_shuffle.clone();
     shuffle.on_set_on(move |on| c(&|s| s.on = on));
-    let c = change.clone();
+    let c = edit_shuffle.clone();
     shuffle.on_set_every(move |i| c(&|s| s.every = SHUFFLE_TIMES[i.clamp(0, 4) as usize]));
-    let c = change.clone();
+    let c = edit_shuffle.clone();
     shuffle.on_set_order(move |i| c(&|s| s.random = i == 0));
-    let (c, weak) = (change.clone(), ui.as_weak());
+    let (c, weak) = (edit_shuffle.clone(), ui.as_weak());
     shuffle.on_mark(move |i| {
         let Some(ui) = weak.upgrade() else { return };
         let choices = ui.global::<ShuffleState>().get_choices();
@@ -1285,10 +1285,11 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     };
     let edit_scenes: Rc<dyn Fn(bool, bool, &dyn Fn(&mut Vec<Scene>))> = {
         let (weak, api, show) = (ui.as_weak(), api.clone(), show_canvas.clone());
+        let (edit_schedule, edit_shuffle) = (edit_schedule.clone(), edit_shuffle.clone());
         Rc::new(move |rebuild, follow, change| {
             let Some(ui) = weak.upgrade() else { return };
             // nothing to change before the daemon's list is here; sending one would replace it
-            let Some(all) = SCENES.with_borrow_mut(|s| {
+            let Some((all, renamed)) = SCENES.with_borrow_mut(|s| {
                 let all = s.as_mut()?;
                 let running = running_index(all);
                 let before = all.scene.clone();
@@ -1299,11 +1300,25 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 if let Some(s) = running.filter(|_| follow).and_then(|i| all.scene.get(i)) {
                     api.send(Command::SceneEdited(s.clone())); // not a change by hand: a period over it stays
                 }
-                Some(all.clone())
+                Some((all.clone(), views::renamed(&before, &all.scene)))
             }) else {
                 return;
             };
             api.send(Command::SetScenes(all.scene.clone()));
+            // what runs the scene by its name follows, also when a rename is undone
+            if let Some((old, new)) = &renamed {
+                if SCHEDULE.with_borrow(|(s, ..)| views::runs_scene(s, old)) {
+                    edit_schedule(&|s| views::rename_in_schedule(s, old, new));
+                }
+                if SHUFFLE.with_borrow(|s| s.scenes.contains(old)) {
+                    edit_shuffle(&|s| {
+                        s.scenes
+                            .iter_mut()
+                            .filter(|n| *n == old)
+                            .for_each(|n| n.clone_from(new))
+                    });
+                }
+            }
             SCENE_HISTORY.with_borrow(|h| {
                 let g = ui.global::<SceneState>();
                 g.set_can_undo(!h.undo.is_empty());
@@ -1311,7 +1326,11 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             });
             if rebuild {
                 show_scenes(&ui, &all);
-                refresh_schedule(&ui);
+            } else if renamed.is_some() {
+                name_scenes(&ui, &all);
+            }
+            if rebuild || renamed.is_some() {
+                refresh_schedule(&ui); // its lists name the scenes
             }
             show(false);
         })
@@ -1386,17 +1405,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         match shimmer_config::load::<Scenes>(&path) {
             Ok(file) => e(true, false, &|all| {
                 for mut s in file.scene.clone() {
-                    let base = s.name.clone();
-                    s.name = (1..)
-                        .map(|n| {
-                            if n == 1 {
-                                base.clone()
-                            } else {
-                                format!("{base} ({n})")
-                            }
-                        })
-                        .find(|n| all.iter().all(|o| &o.name != n))
-                        .unwrap_or(base);
+                    s.name = views::free_name(all, &s.name);
                     all.push(s);
                 }
             }),
@@ -1407,50 +1416,17 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             }
         }
     });
-    let (e, es, weak) = (edit_scenes.clone(), edit_schedule.clone(), ui.as_weak());
+    let e = edit_scenes.clone();
     g.on_rename(move |i, name| {
-        let Some(old) = scene_at(i).map(|s| s.name) else {
-            return;
-        };
-        let new = name.to_string();
+        let (i, name) = (i.max(0) as usize, name.trim());
+        if name.is_empty() {
+            return; // the scene keeps its name
+        }
         e(false, true, &|all| {
-            all[i.max(0) as usize].name = new.clone()
-        });
-        // periods and rules that run the scene follow its new name
-        let named = |l: &Lighting| matches!(l, Lighting::Scene(n) if *n == old);
-        if SCHEDULE.with_borrow(|(s, ..)| {
-            s.period
-                .iter()
-                .map(|p| &p.lighting)
-                .chain(s.rule.iter().map(|r| &r.lighting))
-                .any(named)
-        }) {
-            es(&|s| {
-                let lightings = s
-                    .period
-                    .iter_mut()
-                    .map(|p| &mut p.lighting)
-                    .chain(s.rule.iter_mut().map(|r| &mut r.lighting));
-                lightings
-                    .filter(|l| named(l))
-                    .for_each(|l| *l = Lighting::Scene(new.clone()));
-            });
-        }
-        if SHUFFLE.with_borrow(|s| s.scenes.contains(&old)) {
-            change(&|s| {
-                s.scenes
-                    .iter_mut()
-                    .filter(|n| **n == old)
-                    .for_each(|n| n.clone_from(&new))
-            });
-        }
-        // the list shows the new name without a rebuild, so the name box keeps its focus
-        let Some(ui) = weak.upgrade() else { return };
-        let rows = ui.global::<SceneState>().get_scenes();
-        if let Some(mut row) = rows.row_data(i.max(0) as usize) {
-            row.name = name;
-            rows.set_row_data(i.max(0) as usize, row);
-        }
+            if i < all.len() && all[i].name != name {
+                all[i].name = views::free_name(all, name);
+            }
+        })
     });
     let a = api.clone();
     g.on_run(move |i| {

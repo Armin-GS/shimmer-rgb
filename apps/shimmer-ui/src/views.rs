@@ -1603,6 +1603,61 @@ pub fn show_scenes(ui: &MainWindow, scenes: &Scenes) {
     g.set_names(ModelRc::new(VecModel::from(names)));
 }
 
+/// Shows the scenes' names as they are now without a new list, so what is chosen stays chosen.
+pub fn name_scenes(ui: &MainWindow, scenes: &Scenes) {
+    let g = ui.global::<SceneState>();
+    let (rows, names) = (g.get_scenes(), g.get_names());
+    for (i, s) in scenes.scene.iter().enumerate() {
+        if let Some(mut row) = rows.row_data(i).filter(|r| r.name != s.name.as_str()) {
+            row.name = s.name.as_str().into();
+            rows.set_row_data(i, row);
+        }
+        if names.row_data(i).is_some_and(|n| n != s.name.as_str()) {
+            names.set_row_data(i, s.name.as_str().into());
+        }
+    }
+}
+
+/// The old and the new name when one scene was renamed between two lists.
+pub fn renamed(before: &[Scene], after: &[Scene]) -> Option<(String, String)> {
+    let has = |all: &[Scene], name: &str| all.iter().any(|s| s.name == name);
+    let mut pairs = before.iter().zip(after);
+    let (b, a) = pairs.find(|(b, a)| b.name != a.name)?;
+    (before.len() == after.len() && !has(after, &b.name) && !has(before, &a.name))
+        .then(|| (b.name.clone(), a.name.clone()))
+}
+
+/// `name`, or with a number after it when a scene has it: rules and periods find a scene by name.
+pub fn free_name(all: &[Scene], name: &str) -> String {
+    let numbered = (2..).map(|n| format!("{name} ({n})"));
+    std::iter::once(name.to_string())
+        .chain(numbered)
+        .find(|n| all.iter().all(|s| s.name != *n))
+        .unwrap_or_default()
+}
+
+fn lightings(s: &mut Schedule) -> impl Iterator<Item = &mut Lighting> {
+    let periods = s.period.iter_mut().map(|p| &mut p.lighting);
+    periods.chain(s.rule.iter_mut().map(|r| &mut r.lighting))
+}
+
+/// Whether a period or rule runs the scene `name`.
+pub fn runs_scene(s: &Schedule, name: &str) -> bool {
+    let periods = s.period.iter().map(|p| &p.lighting);
+    periods
+        .chain(s.rule.iter().map(|r| &r.lighting))
+        .any(|l| matches!(l, Lighting::Scene(n) if n == name))
+}
+
+/// The periods and rules that run the scene `old` run it by its new name.
+pub fn rename_in_schedule(s: &mut Schedule, old: &str, new: &str) {
+    for l in lightings(s) {
+        if matches!(l, Lighting::Scene(n) if n == old) {
+            *l = Lighting::Scene(new.into());
+        }
+    }
+}
+
 /// Colours each LED of `items` (the Layout page's or a scene's) with what `colour` gives it (by
 /// header or network device number and LED, from the first of that output).
 pub fn colour_dots(items: &ModelRc<LayoutItem>, colour: impl Fn(i32, usize) -> Option<[u8; 3]>) {
@@ -1973,6 +2028,27 @@ pub fn colour_text(ui: &MainWindow) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_renamed_scene_is_found_and_a_taken_name_gets_a_number() {
+        let list = |names: &[&str]| -> Vec<shimmer_api::Scene> {
+            let scene = |n: &&str| shimmer_api::Scene {
+                name: n.to_string(),
+                ..Default::default()
+            };
+            names.iter().map(scene).collect()
+        };
+        let renamed = |a: &[&str], b: &[&str]| super::renamed(&list(a), &list(b));
+        assert_eq!(
+            renamed(&["A", "B"], &["A", "TV"]),
+            Some(("B".into(), "TV".into()))
+        );
+        assert_eq!(renamed(&["A", "B"], &["A", "B"]), None);
+        assert_eq!(renamed(&["A", "B"], &["B"]), None, "a scene deleted");
+        assert_eq!(renamed(&["A", "B"], &["B", "A"]), None, "only moved");
+        let all = list(&["TV", "TV (2)"]);
+        assert_eq!(super::free_name(&all, "TV"), "TV (3)");
+        assert_eq!(super::free_name(&all, "Desk"), "Desk");
+    }
 
     #[test]
     fn an_output_of_a_device_is_titled_by_its_part() {
