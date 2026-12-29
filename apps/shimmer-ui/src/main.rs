@@ -3123,17 +3123,9 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         let row_name = new.name.clone();
         e(n, !name_only, &|cs| {
             if let Some(c) = cs.get_mut(j) {
-                // keeps its place and LED spots (spots no longer matching the LED count follow the shape)
-                *c = Component {
-                    place: c.place,
-                    spots: std::mem::take(&mut c.spots),
-                    extra: std::mem::take(&mut c.extra),
-                    balance: c.balance,
-                    order: c.order.take(),
-                    gamma: c.gamma,
-                    led_size: c.led_size,
-                    ..new.clone()
-                };
+                // keeps everything else (LED spots no longer matching the LED count follow the shape)
+                (c.name, c.kind) = (new.name.clone(), new.kind.clone());
+                (c.leds, c.copies) = (new.leds, new.copies);
             }
         });
         if name_only {
