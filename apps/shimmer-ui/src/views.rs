@@ -2918,14 +2918,13 @@ pub fn show_inputs(ui: &MainWindow, i: &shimmer_api::Inputs, running: u8) {
     g.set_load(i.load);
     g.set_graphics_load(i.graphics_load);
     if running & shimmer_api::source::SCREEN != 0 {
-        let (w, h) = shimmer_api::SCREEN;
+        // four pixels a cell each way, as smooth as the effect draws it
+        let (w, h) = (shimmer_api::SCREEN.0 * 4, shimmer_api::SCREEN.1 * 4);
         let mut px = slint::SharedPixelBuffer::<slint::Rgb8Pixel>::new(w as u32, h as u32);
-        for (p, &c) in px.make_mut_slice().iter_mut().zip(&i.screen) {
-            *p = slint::Rgb8Pixel {
-                r: (c >> 16) as u8,
-                g: (c >> 8) as u8,
-                b: c as u8,
-            };
+        for (k, p) in px.make_mut_slice().iter_mut().enumerate() {
+            let (x, y) = ((k % w) as f32 + 0.5, (k / w) as f32 + 0.5);
+            let [r, g, b] = shimmer_api::screen_at(x / w as f32, y / h as f32).map(|v| v as u8);
+            *p = slint::Rgb8Pixel { r, g, b };
         }
         g.set_screen(slint::Image::from_rgb8(px)); // all black when the grid is empty
     }

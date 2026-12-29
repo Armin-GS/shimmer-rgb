@@ -1239,10 +1239,13 @@ impl Effect {
             Kind::Screen => {
                 let bright = f32::from(self.number(0).clamp(10, 200)) / 100.0;
                 c.paint(|x, y| {
-                    let p = screen_at(x * SCREEN.0 / WIDTH, y * SCREEN.1 / HEIGHT);
-                    let grey = (u16::from(p[0]) + u16::from(p[1]) + u16::from(p[2])) as f32 / 3.0;
+                    let p = screen_at(
+                        (x as f32 + 0.5) / WIDTH as f32,
+                        (y as f32 + 0.5) / HEIGHT as f32,
+                    );
+                    let grey = (p[0] + p[1] + p[2]) / 3.0;
                     p.map(|v| {
-                        ((grey + (f32::from(v) - grey) * size) * bright)
+                        ((grey + (v - grey) * size) * bright)
                             .clamp(0.0, 255.0)
                             .round() as u8
                     })
@@ -2585,11 +2588,23 @@ pub fn set_screen(cells: &[Rgb]) {
     }
 }
 
-fn screen_at(col: usize, row: usize) -> Rgb {
-    let [_, r, g, b] = SCREEN_PX[row.min(SCREEN.1 - 1) * SCREEN.0 + col.min(SCREEN.0 - 1)]
-        .load(Relaxed)
-        .to_be_bytes();
-    [r, g, b]
+/// The screen's colour at `x` and `y` (0 to 1), running smoothly from the middle of one cell of
+/// the grid to the next.
+pub fn screen_at(x: f32, y: f32) -> [f32; 3] {
+    let spot = |v: f32, n: usize| {
+        let v = (v * n as f32 - 0.5).clamp(0.0, (n - 1) as f32);
+        (v as usize, (v as usize + 1).min(n - 1), v.fract())
+    };
+    let ((x0, x1, fx), (y0, y1, fy)) = (spot(x, SCREEN.0), spot(y, SCREEN.1));
+    let cell = |col: usize, row: usize| {
+        let [_, r, g, b] = SCREEN_PX[row * SCREEN.0 + col].load(Relaxed).to_be_bytes();
+        [r, g, b].map(f32::from)
+    };
+    let (a, b, c, d) = (cell(x0, y0), cell(x1, y0), cell(x0, y1), cell(x1, y1));
+    std::array::from_fn(|k| {
+        let (top, low) = (a[k] + (b[k] - a[k]) * fx, c[k] + (d[k] - c[k]) * fx);
+        top + (low - top) * fy
+    })
 }
 
 /// Fully saturated colour at hue `h` turns (any real; the fraction counts).

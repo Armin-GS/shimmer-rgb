@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize, de::DeserializeOwned};
 pub use shimmer_config::{Lighting, Period, Rule, Schedule, Shuffle, Sun, When};
 pub use shimmer_effects::{
     Effect, Inputs, Kind, PICTURE, PICTURE_FRAMES, Param, SCREEN, demo, effect_time, inputs,
-    load_user_effects, picture_module, sample_when_idle, set_effect_time, set_inputs,
+    load_user_effects, picture_module, sample_when_idle, screen_at, set_effect_time, set_inputs,
     set_time_of_day, source, user_effect, user_effect_in, user_effect_loaded, user_effect_problems,
     user_inputs,
 };
