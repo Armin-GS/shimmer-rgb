@@ -17,6 +17,20 @@ pub struct Wled {
     /// What to type as its address.
     pub address: String,
     pub frames: Frames,
+    ends: Arc<AtomicBool>,
+    thread: Option<std::thread::JoinHandle<()>>,
+}
+
+/// Its port is free again for the next light.
+impl Drop for Wled {
+    fn drop(&mut self) {
+        self.ends.store(true, Ordering::Relaxed);
+        // a packet wakes it
+        let woken = UdpSocket::bind(("127.0.0.1", 0)).and_then(|s| s.send_to(&[], &self.address));
+        if let (Ok(_), Some(t)) = (woken, self.thread.take()) {
+            let _ = t.join();
+        }
+    }
 }
 
 impl Wled {
@@ -28,9 +42,14 @@ impl Wled {
         let address = socket.local_addr().map_err(|e| e.to_string())?.to_string();
         let frames = Frames::default();
         let kept = frames.clone();
-        std::thread::spawn(move || {
+        let ends = Arc::new(AtomicBool::new(false));
+        let end = ends.clone();
+        let thread = std::thread::spawn(move || {
             let (mut buf, mut now) = ([0u8; 2048], vec![[0u8; 3]; leds]);
             while let Ok(n) = socket.recv(&mut buf) {
+                if end.load(Ordering::Relaxed) {
+                    return;
+                }
                 // DNRGB: 4, seconds, first LED (high byte first), then the colours
                 if n < 4 || buf[0] != 4 {
                     continue;
@@ -44,7 +63,12 @@ impl Wled {
                 kept.lock().unwrap().push((Instant::now(), now.clone()));
             }
         });
-        Ok(Self { address, frames })
+        Ok(Self {
+            address,
+            frames,
+            ends,
+            thread: Some(thread),
+        })
     }
 
     /// Answers whoever looks for WLED lights at the address returned, and says on its own page

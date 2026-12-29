@@ -31,7 +31,6 @@ const CHECKS: [Check; 22] = [
     ("picture", picture),
     ("editing", editing),
     ("names", names),
-    // its light has to be on WLED's own port, which a light of an earlier check would keep
     ("find", find),
     ("backlight", backlight),
     ("tray", tray),
