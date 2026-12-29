@@ -1833,7 +1833,10 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             if scene.is_some() {
                 let g = ui.global::<SceneState>();
                 g.set_preview(canvas_image(&picture));
-                let lit = SCENE_SETUP.with_borrow_mut(|s| lit_leds(s, &layers, t, &mut canvas));
+                let lit = SCENE_SETUP.with_borrow_mut(|s| {
+                    let layers = shimmer_scenes::on_tiles(&layers, &s.tiles_of(""));
+                    lit_leds(s, &layers, t, &mut canvas)
+                });
                 colour_dots(&g.get_items(), |h, led| lit_at(&lit, h, led));
                 return;
             }
@@ -3748,6 +3751,30 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_second_canvas_leaves_the_previewed_colours_as_they_are() {
+        let mut s = Setup::default();
+        let n = s.add_network().unwrap();
+        let h = s.header_mut(n);
+        (h.address, h.off) = ("10.0.0.2".into(), false);
+        (h.component[0].leds, h.component[0].place) = (12, Some(Place::CENTRE));
+        let whole = [Layer::whole(Kind::RainbowWave.defaults())];
+        let mut canvas = shimmer_canvas::Canvas::default();
+        let mut lit = |s: &mut Setup| {
+            let layers = shimmer_scenes::on_tiles(&whole, &s.tiles_of(""));
+            lit_leds(s, &layers, 2.0, &mut canvas).remove(0).1
+        };
+        let alone = lit(&mut s);
+        s.add_space();
+        let near = |a: &[u8; 3], b: &[u8; 3]| (0..3).all(|i| a[i].abs_diff(b[i]) < 12);
+        let beside = lit(&mut s);
+        assert_eq!(alone.len(), 12);
+        assert!(
+            alone.iter().zip(&beside).all(|(a, b)| near(a, b)),
+            "{alone:?} {beside:?}"
+        );
+    }
+
+    #[test]
     fn undo_goes_back_one_burst_at_a_time_and_redo_forward() {
         let setup = |leds: u16| {
             let mut s = Setup::default();
@@ -3772,8 +3799,8 @@ mod tests {
     }
 }
 
-/// What each LED of every output shows under `layers` at `t` seconds (the layers on every output
-/// and those on it alone), by output number, in chain order.
+/// What each LED of every output shows under `layers`, on the tiles of the canvases, at `t` seconds
+/// (the layers on every output and those on it alone), by output number, in chain order.
 fn lit_leds(
     setup: &mut Setup,
     layers: &[Layer],
@@ -3782,7 +3809,6 @@ fn lit_leds(
 ) -> Vec<(i32, Vec<[u8; 3]>)> {
     use shimmer_scenes::Target;
     let outputs = setup.network();
-    let tiles = setup.tiles_of("");
     let placing = setup.placing("");
     outputs
         .into_iter()
@@ -3795,7 +3821,6 @@ fn lit_leds(
                     ..*l
                 })
                 .collect();
-            let own = shimmer_scenes::on_tiles(&own, &tiles);
             let h = setup.header_mut(n);
             let (points, sizes) = (h.points(&placing), h.sizes(&placing));
             let mut lit = vec![[0; 3]; points.len()];
