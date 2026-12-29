@@ -49,6 +49,7 @@ A change is picked up within about 20 ms.
 | `dynamic_lighting` | Devices Windows lights itself, as `VID_xxxx&PID_xxxx` |
 | `sound` | Loudness, bass, middle and treble, 0 to 1 |
 | `screen` | Colours of the screen's columns, left to right |
+| `film_bars` | Black rows of the 27 on the screen, above and below |
 | `clock` | Seconds since Monday 0:00, in place of the PC's clock |
 | `date`, `zone` | The day of the year and the minutes local time is ahead of UTC, and the time zone's key, for the sun's times |
 | `file` | What a file dialog answers |

@@ -5,7 +5,6 @@
 //! per-monitor DPI aware process (`shimmer_platform::dpi_aware`).
 
 use shimmer_effects::{SCREEN, set_screen};
-use std::ops::Range;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 use windows::Win32::Foundation::{E_NOTIMPL, HMODULE};
@@ -210,6 +209,7 @@ fn capture() -> windows::core::Result<()> {
         let view = view.ok_or_else(windows::core::Error::empty)?;
         let (mut cells, mut shown) = ([[0u32; 4]; CELLS], [[0u8; 3]; CELLS]);
         let (mut asked, mut settled) = (Instant::now(), true);
+        let mut film = Film::new(asked);
         while asked.elapsed() < Duration::from_secs(1) && *CHOSEN.lock().unwrap() == chosen {
             if LEASE.asked() {
                 asked = Instant::now();
@@ -224,7 +224,7 @@ fn capture() -> windows::core::Result<()> {
                 Err(e) if e.code() == DXGI_ERROR_WAIT_TIMEOUT => {
                     // nothing changed on screen: finish easing towards the last frame
                     if !settled {
-                        settled = !ease(&cells, &mut shown);
+                        settled = !film.ease(&cells, &mut shown, Instant::now());
                         set_screen(&shown);
                     }
                     continue;
@@ -263,7 +263,7 @@ fn capture() -> windows::core::Result<()> {
                 &mut cells,
             );
             context.Unmap(&small, 0);
-            settled = !ease(&cells, &mut shown);
+            settled = !film.ease(&cells, &mut shown, Instant::now());
             set_screen(&shown);
             std::thread::sleep(GAP);
         }
@@ -289,51 +289,148 @@ fn average(bgra: &[u8], pitch: usize, w: usize, h: usize, cells: &mut [[u32; 4];
     }
 }
 
-/// The columns and rows of the grid that hold the picture. A film's black bars (dark on both
-/// sides, top and bottom or left and right, around a picture at least half the screen) are left
-/// out, so the lights show the picture; anything else keeps the whole grid.
-fn picture(cells: &[[u32; 4]; CELLS]) -> (Range<usize>, Range<usize>) {
-    let lit = |x: usize, y: usize| {
-        let c = &cells[y * SCREEN.0 + x];
-        c[..3].iter().any(|v| v / c[3].max(1) > 24)
-    };
-    let span = |n: usize, any: &dyn Fn(usize) -> bool| match (
-        (0..n).find(|&i| any(i)),
-        (0..n).rfind(|&i| any(i)),
-    ) {
-        (Some(a), Some(b)) if a > 0 && b < n - 1 && (b + 1 - a) * 2 >= n => a..b + 1,
-        _ => 0..n,
-    };
-    let cols = span(SCREEN.0, &|x| (0..SCREEN.1).any(|y| lit(x, y)));
-    let rows = span(SCREEN.1, &|y| (0..SCREEN.0).any(|x| lit(x, y)));
-    (cols, rows)
+// ─── Film bars ────────────────────────────────────────────────────
+/// The most any colour of a cell in a film's black bar reaches.
+const BLACK: u32 = 12;
+/// How long bars stand before they are left out (a dark scene is over sooner), how long a picture
+/// fills them before they are taken back in, and how long either takes to glide there.
+const ENTER: Duration = Duration::from_millis(1000);
+const LEAVE: Duration = Duration::from_millis(200);
+const GLIDE: Duration = Duration::from_millis(500);
+/// Bars stay while this share of them is black: subtitles or a player's buttons lie on them.
+const STAY: f32 = 0.6;
+
+/// The part of the grid the picture fills: left, right, top and bottom, in cells.
+type Area = [usize; 4];
+const WHOLE: Area = [0, SCREEN.0, 0, SCREEN.1];
+
+pub(crate) type Cells = [[u32; 4]; CELLS];
+
+fn black(c: &[u32; 4]) -> bool {
+    c[..3].iter().all(|v| v / c[3].max(1) <= BLACK)
 }
 
-/// Moves the shown grid halfway to the new one (its picture stretched over the whole grid), so a
-/// cut on screen fades over a few frames instead of flashing the desk. Returns whether anything
-/// moved (false once it arrived).
-fn ease(cells: &[[u32; 4]; CELLS], shown: &mut [[u8; 3]; CELLS]) -> bool {
-    let (cols, rows) = picture(cells);
-    let mut moved = false;
-    for (i, s) in shown.iter_mut().enumerate() {
-        let (x, y) = (i % SCREEN.0, i / SCREEN.0);
-        let c = &cells[(rows.start + y * rows.len() / SCREEN.1) * SCREEN.0
-            + cols.start
-            + x * cols.len() / SCREEN.0];
-        let n = c[3].max(1);
-        for i in 0..3 {
-            let (from, to) = (u16::from(s[i]), (c[i] / n) as u16);
-            // rounded towards the target, so it always arrives
-            let next = if from < to {
-                (from + to).div_ceil(2)
-            } else {
-                (from + to) / 2
-            };
-            moved |= next != from;
-            s[i] = next as u8;
+/// The area inside the black bars on the screen: as wide on both sides, around a picture at least
+/// half the screen; the whole screen without any, none when it is all black.
+fn inside_bars(cells: &Cells) -> Option<Area> {
+    let at = |x: usize, y: usize| black(&cells[y * SCREEN.0 + x]);
+    // black from end to end, or but for subtitles in its middle half
+    let bar = |n: usize, at: &dyn Fn(usize) -> bool| (0..n / 4).chain(n - n / 4..n).all(at);
+    let span = |n: usize, bar: &dyn Fn(usize) -> bool| {
+        let (a, b) = ((0..n).find(|&i| !bar(i))?, (0..n).rfind(|&i| !bar(i))? + 1);
+        let even = a > 0 && b < n && a.abs_diff(n - b) <= 1 && (b - a) * 2 >= n;
+        Some(if even { (a, b) } else { (0, n) })
+    };
+    let (top, bottom) = span(SCREEN.1, &|y| bar(SCREEN.0, &|x| at(x, y)))?;
+    let (left, right) = span(SCREEN.0, &|x| bar(SCREEN.1, &|y| at(x, y)))?;
+    Some([left, right, top, bottom])
+}
+
+/// Follows a film's black bars, so the lights show the picture and not the bars: they glide to it
+/// once the bars have stood a while, and back when a picture fills the screen.
+pub(crate) struct Film {
+    /// Where the picture was when the glide began, where it is going, and since when.
+    from: [f32; 4],
+    to: Area,
+    began: Instant,
+    /// Another area seen, and since when.
+    seen: Option<(Area, Instant)>,
+}
+
+impl Film {
+    pub fn new(now: Instant) -> Self {
+        Self {
+            from: WHOLE.map(|v| v as f32),
+            to: WHOLE,
+            began: now - GLIDE,
+            seen: None,
         }
     }
-    moved
+
+    /// The area shown now, easing in and out.
+    fn area(&self, now: Instant) -> [f32; 4] {
+        let p = now.saturating_duration_since(self.began).as_secs_f32() / GLIDE.as_secs_f32();
+        let p = p.clamp(0.0, 1.0);
+        let p = p * p * (3.0 - 2.0 * p);
+        std::array::from_fn(|i| self.from[i] + (self.to[i] as f32 - self.from[i]) * p)
+    }
+
+    /// Whether the cells outside the area it follows are still mostly black.
+    fn still_bars(&self, cells: &Cells) -> bool {
+        let [left, right, top, bottom] = self.to;
+        let out = (0..CELLS).filter(|i| {
+            let (x, y) = (i % SCREEN.0, i / SCREEN.0);
+            !(left..right).contains(&x) || !(top..bottom).contains(&y)
+        });
+        let (all, dark) = out.fold((0, 0), |(n, d), i| (n + 1, d + u32::from(black(&cells[i]))));
+        all > 0 && dark as f32 >= all as f32 * STAY
+    }
+
+    /// Looks for the bars on the screen as it is now; whether something is still under way.
+    fn look(&mut self, cells: &Cells, now: Instant) -> bool {
+        let gliding = now.saturating_duration_since(self.began) < GLIDE;
+        // a black screen, as between two scenes, tells nothing
+        let Some(area) = inside_bars(cells).filter(|a| *a != self.to) else {
+            self.seen = None;
+            return gliding;
+        };
+        let bars = self.still_bars(cells);
+        // bars stay under subtitles and buttons; narrower ones are a wider picture
+        let inner = area[0] >= self.to[0] && area[1] <= self.to[1];
+        let inner = inner && area[2] >= self.to[2] && area[3] <= self.to[3];
+        if bars && !inner {
+            self.seen = None;
+            return gliding;
+        }
+        let since = match self.seen {
+            Some((a, since)) if a == area => since,
+            // a picture in the bars differs from one frame to the next: any counts
+            Some((_, since)) if !inner => since,
+            _ => now,
+        };
+        self.seen = Some((area, since));
+        if now.saturating_duration_since(since) >= if inner { ENTER } else { LEAVE } {
+            (self.from, self.to, self.began) = (self.area(now), area, now);
+            self.seen = None;
+        }
+        true
+    }
+
+    /// Moves the shown grid halfway to the picture on screen, stretched over the whole grid, so a
+    /// cut fades over a few frames instead of flashing the desk. Returns whether anything is still
+    /// moving (false once it arrived).
+    pub fn ease(&mut self, cells: &Cells, shown: &mut [[u8; 3]; CELLS], now: Instant) -> bool {
+        let mut moved = self.look(cells, now);
+        let [left, right, top, bottom] = self.area(now);
+        // the cells beside a point of the shown grid and how far it is from the first to the second
+        let spot = |i: usize, n: usize, from: f32, to: f32| {
+            let at = from + (i as f32 + 0.5) * (to - from) / n as f32 - 0.5;
+            let at = at.clamp(from.ceil(), (to.floor() - 1.0).max(from.ceil()));
+            (at as usize, (at as usize + 1).min(n - 1), at.fract())
+        };
+        for (i, s) in shown.iter_mut().enumerate() {
+            let (x0, x1, fx) = spot(i % SCREEN.0, SCREEN.0, left, right);
+            let (y0, y1, fy) = spot(i / SCREEN.0, SCREEN.1, top, bottom);
+            for k in 0..3 {
+                let cell = |x: usize, y: usize| {
+                    let c = &cells[y * SCREEN.0 + x];
+                    c[k] as f32 / c[3].max(1) as f32
+                };
+                let row = |y: usize| cell(x0, y) + (cell(x1, y) - cell(x0, y)) * fx;
+                let to = (row(y0) + (row(y1) - row(y0)) * fy) as u16;
+                let from = u16::from(s[k]);
+                // rounded towards the target, so it always arrives
+                let next = if from < to {
+                    (from + to).div_ceil(2)
+                } else {
+                    (from + to) / 2
+                };
+                moved |= next != from;
+                s[k] = next as u8;
+            }
+        }
+        moved
+    }
 }
 
 #[cfg(test)]
@@ -359,45 +456,101 @@ mod tests {
         average(&img, pitch, w, h, &mut cells);
         assert!(cells.iter().all(|c| c[3] == 4), "two by two pixels a cell");
         let mut shown = [[0; 3]; CELLS];
+        let now = Instant::now();
+        let mut film = Film::new(now);
         for _ in 0..10 {
-            ease(&cells, &mut shown);
+            film.ease(&cells, &mut shown, now);
         }
         assert_eq!(shown[0], [255, 0, 0]);
         assert_eq!(shown[CELLS - 1], [0, 0, 255]);
-        assert!(!ease(&cells, &mut shown), "settled once it arrived");
+        assert!(
+            !film.ease(&cells, &mut shown, now),
+            "settled once it arrived"
+        );
         // one step off either way still arrives
         shown[0] = [254, 1, 1];
-        assert!(ease(&cells, &mut shown));
+        assert!(film.ease(&cells, &mut shown, now));
         assert_eq!(shown[0], [255, 0, 0]);
     }
 
-    #[test]
-    fn black_bars_around_a_film_are_left_out() {
-        // rows 0 to 3 and 23 to 26 black; red above blue between them
-        let mut cells = [[0, 0, 0, 1]; CELLS];
-        for y in 4..23 {
-            for x in 0..SCREEN.0 {
-                cells[y * SCREEN.0 + x] = if y < 13 {
-                    [255, 0, 0, 1]
-                } else {
-                    [0, 0, 255, 1]
-                };
-            }
+    /// A picture, red above blue, between bars of `top` and `bottom` rows.
+    fn film(top: usize, bottom: usize) -> Cells {
+        std::array::from_fn(|i| match i / SCREEN.0 {
+            y if y < top || y >= SCREEN.1 - bottom => [0, 0, 0, 1],
+            y if y < SCREEN.1 / 2 => [255, 0, 0, 1],
+            _ => [0, 0, 255, 1],
+        })
+    }
+
+    /// Shows `cells` for `ms` at 30 frames a second from `now` on; the largest step of the area.
+    fn run(f: &mut Film, cells: &Cells, now: &mut Instant, ms: u64) -> f32 {
+        let (mut shown, mut most) = ([[0; 3]; CELLS], 0.0f32);
+        for _ in 0..ms / 33 {
+            let before = f.area(*now);
+            *now += Duration::from_millis(33);
+            f.ease(cells, &mut shown, *now);
+            let after = f.area(*now);
+            most = (0..4).fold(most, |m, i| m.max((after[i] - before[i]).abs()));
         }
-        assert_eq!(picture(&cells), (0..SCREEN.0, 4..23));
+        most
+    }
+
+    const FILM: [f32; 4] = [0.0, 48.0, 4.0, 23.0];
+    const FULL: [f32; 4] = [0.0, 48.0, 0.0, 27.0];
+
+    #[test]
+    fn a_films_bars_glide_out_after_a_while_and_back_in_soon() {
+        let mut now = Instant::now();
+        let mut f = Film::new(now);
+        run(&mut f, &film(4, 4), &mut now, 900);
+        assert_eq!(f.area(now), FULL, "a dark scene may still end");
+        let step = run(&mut f, &film(4, 4), &mut now, 700);
+        assert!(step > 0.0 && step < 0.5, "smooth: {step} cells a frame");
+        assert_eq!(f.area(now), FILM);
         let mut shown = [[0; 3]; CELLS];
         for _ in 0..10 {
-            ease(&cells, &mut shown);
+            f.ease(&film(4, 4), &mut shown, now);
         }
-        assert_eq!(
-            (shown[0], shown[CELLS - 1]),
-            ([255, 0, 0], [0, 0, 255]),
-            "top and bottom rows show the picture"
-        );
-        // dark only at the top (a night sky): the whole screen
-        for x in 0..SCREEN.0 {
-            cells[(SCREEN.1 - 1) * SCREEN.0 + x] = [0, 255, 0, 1];
-        }
-        assert_eq!(picture(&cells), (0..SCREEN.0, 0..SCREEN.1));
+        assert!(!f.ease(&film(4, 4), &mut shown, now), "settled");
+        let ends = (shown[0], shown[CELLS - 1]);
+        assert_eq!(ends, ([255, 0, 0], [0, 0, 255]), "no black at the edges");
+        run(&mut f, &film(0, 0), &mut now, 300);
+        assert!(f.area(now)[2] < 4.0, "on its way within 0.3 s");
+        run(&mut f, &film(0, 0), &mut now, 500);
+        assert_eq!(f.area(now), FULL);
+    }
+
+    #[test]
+    fn subtitles_buttons_and_black_scenes_leave_the_bars_as_they_are() {
+        let mut now = Instant::now();
+        let mut f = Film::new(now);
+        // subtitles in the lower bar from the start
+        let mut words = film(4, 4);
+        (14..34).for_each(|x| words[24 * SCREEN.0 + x] = [90, 90, 90, 1]);
+        run(&mut f, &words, &mut now, 1700);
+        assert_eq!(f.area(now), FILM);
+        // a player's buttons over the whole lower bar
+        run(&mut f, &film(4, 0), &mut now, 200);
+        let mut buttons = film(4, 4);
+        (0..SCREEN.0).for_each(|x| buttons[24 * SCREEN.0 + x] = [60, 60, 60, 1]);
+        (0..SCREEN.0).for_each(|x| buttons[25 * SCREEN.0 + x] = [30, 30, 30, 1]);
+        run(&mut f, &buttons, &mut now, 3000);
+        assert_eq!(f.area(now), FILM);
+        run(&mut f, &[[0, 0, 0, 1]; CELLS], &mut now, 3000);
+        assert_eq!(f.area(now), FILM, "black between two scenes");
+        // narrower bars: straight to them
+        run(&mut f, &film(2, 2), &mut now, 800);
+        assert_eq!(f.area(now), [0.0, 48.0, 2.0, 25.0]);
+        // dark at the top alone (a night sky) is no bar
+        let mut f = Film::new(now);
+        run(&mut f, &film(6, 0), &mut now, 3000);
+        assert_eq!(f.area(now), FULL);
+        // an old film's bars at the sides
+        let sides: Cells = std::array::from_fn(|i| match i % SCREEN.0 {
+            6..42 => [200, 200, 0, 1],
+            _ => [0, 0, 0, 1],
+        });
+        run(&mut f, &sides, &mut now, 1700);
+        assert_eq!(f.area(now), [6.0, 42.0, 0.0, 27.0]);
     }
 }

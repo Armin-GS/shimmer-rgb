@@ -35,17 +35,25 @@ pub fn audio(lease: &Lease) -> windows::core::Result<()> {
     Ok(())
 }
 
-/// `screen`: columns of colours [r, g, b], left to right, each the full height.
+/// `screen`: columns of colours [r, g, b], left to right, each the full height but for the
+/// `film_bars` black rows of the grid above and below.
 pub fn screen(lease: &Lease) -> windows::core::Result<()> {
-    let mut cells = [[0u8; 3]; SCREEN.0 * SCREEN.1];
+    let mut cells = [[0u32; 4]; SCREEN.0 * SCREEN.1];
+    let mut shown = [[0u8; 3]; SCREEN.0 * SCREEN.1];
+    let mut film = crate::screen::Film::new(Instant::now());
     while_asked(lease, || {
         let w = sim::world();
         let columns = w["screen"].as_array().map_or(&[][..], |c| c);
+        let bars = w["film_bars"].as_u64().unwrap_or(0) as usize;
         for (i, c) in cells.iter_mut().enumerate() {
-            let at = columns.get(i % SCREEN.0 * columns.len() / SCREEN.0);
-            *c = std::array::from_fn(|k| at.and_then(|a| a[k].as_u64()).unwrap_or(0) as u8);
+            let (x, y) = (i % SCREEN.0, i / SCREEN.0);
+            let lit = (bars..SCREEN.1.saturating_sub(bars)).contains(&y);
+            let at = columns.get(x * columns.len() / SCREEN.0).filter(|_| lit);
+            let v = |k: usize| at.and_then(|a| a[k].as_u64()).unwrap_or(0) as u32;
+            *c = [v(0), v(1), v(2), 1];
         }
-        set_screen(&cells);
+        film.ease(&cells, &mut shown, Instant::now());
+        set_screen(&shown);
     });
     set_screen(&[[0; 3]; SCREEN.0 * SCREEN.1]);
     Ok(())
