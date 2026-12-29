@@ -1,6 +1,7 @@
 // What every control and card stands on, in each theme. Two rules hold in all of them, light and
 // dark: what can be pressed or stands on the page is raised, and lighter than the page; what takes
-// something in (a field, a track) is sunken, and darker than it.
+// something in (a field, a track) is sunken, and darker than it. Everything that can be used
+// differs from what is behind it by such a fill or shadow, however gently; none by a line alone.
 //
 //   Glass   see-through sheets over the soft light behind the page: a bright rim, a body lighter
 //           at the top, a shadow below. What is chosen is brighter.
@@ -80,7 +81,7 @@ export component Raised inherits Rectangle {
         border-radius: root.border-radius;
         background: root.card && !root.on ? Theme.card-body : !root.enabled ? Theme.key-off : root.on ? Theme.key-on : root.hover ? Theme.key-hover : Theme.key;
         border-width: 1px;
-        border-color: root.enabled ? Theme.rim : transparent;
+        border-color: !root.enabled ? transparent : Theme.rim;
         drop-shadow-color: root.lifted && !Theme.soft ? Theme.shadow : transparent;
         drop-shadow-blur: root.card ? 16px : 8px;
         drop-shadow-offset-y: root.card ? 6px : 2px;

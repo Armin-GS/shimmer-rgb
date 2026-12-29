@@ -190,6 +190,8 @@ export component ListItem inherits Rectangle {
     callback clicked;
     height: max(Space.row-tall, lines.preferred-height);
     border-radius: 13px;
+    // at rest a gentle fill, so the row stands apart from the page
+    background: root.active || touch.has-hover ? transparent : Theme.glass;
     if root.active || touch.has-hover: Raised {
         width: 100%;
         height: 100%;

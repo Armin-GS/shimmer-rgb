@@ -32,11 +32,11 @@ export global Theme {
         return root.soft ? (root.light ? soft-light : soft-dark) : root.light ? glass-light : glass-dark;
     }
     // a control: resting, under the mouse, chosen, and one that is off
-    out property <brush> key: @linear-gradient(180deg, root.of(#FFFFFF12, #FFFFFFD0, #FFFFFF0A, #FFFFFF59) 0%, root.of(#FFFFFF08, #FFFFFF96, #FFFFFF00, #FFFFFF00) 100%);
-    out property <brush> key-hover: @linear-gradient(180deg, root.of(#FFFFFF20, #FFFFFFF5, #FFFFFF16, #FFFFFF90) 0%, root.of(#FFFFFF12, #FFFFFFC8, #FFFFFF08, #FFFFFF30) 100%);
+    out property <brush> key: @linear-gradient(180deg, root.of(#FFFFFF16, #FFFFFFF0, #FFFFFF10, #FFFFFF8C) 0%, root.of(#FFFFFF0A, #FFFFFFC4, #FFFFFF04, #FFFFFF40) 100%);
+    out property <brush> key-hover: @linear-gradient(180deg, root.of(#FFFFFF26, #FFFFFFFF, #FFFFFF1E, #FFFFFFD0) 0%, root.of(#FFFFFF16, #FFFFFFF0, #FFFFFF0E, #FFFFFF90) 100%);
     out property <brush> key-on: @linear-gradient(180deg, root.of(#FFFFFF33, #FFFFFFFF, #FFFFFF22, #FFFFFFB0) 0%, root.of(#FFFFFF1E, #FFFFFFE6, #FFFFFF10, #FFFFFF60) 100%);
-    out property <brush> key-off: root.of(#FFFFFF0C, #FFFFFF5C, #FFFFFF06, #FFFFFF26);
-    out property <brush> card-body: @linear-gradient(160deg, root.of(#FFFFFF0F, #FFFFFFE8, #FFFFFF00, #FFFFFF00) 0%, root.of(#FFFFFF05, #FFFFFF9C, #FFFFFF00, #FFFFFF00) 100%);
+    out property <brush> key-off: root.of(#FFFFFF10, #FFFFFF80, #FFFFFF0C, #FFFFFF59);
+    out property <brush> card-body: @linear-gradient(160deg, root.of(#FFFFFF0F, #FFFFFFCC, #FFFFFF00, #FFFFFF00) 0%, root.of(#FFFFFF05, #FFFFFF88, #FFFFFF00, #FFFFFF00) 100%);
     // flat fills inside a card or a list: a row under the mouse, a bar, the chosen row
     out property <color> glass: root.of(#FFFFFF0C, #FFFFFF80, #FFFFFF0A, #FFFFFF66);
     out property <color> glass-hover: root.of(#FFFFFF16, #FFFFFFC0, #FFFFFF14, #FFFFFFA0);
@@ -51,7 +51,7 @@ export global Theme {
     out property <color> sunk-shade: root.of(#00000000, #1428461C, #00000098, #14284652);
     out property <color> sunk-light: root.of(#00000000, #00000000, #FFFFFF14, #FFFFFFD8);
     // under a raised shape, and the highlight on the side the light comes from
-    out property <color> shadow: root.of(#0000008C, #14284622, #0000008C, #14284640);
+    out property <color> shadow: root.of(#0000008C, #14284633, #0000008C, #14284640);
     // soft: the two sides of what is raised, mixed from the page's colour and solid: a faint
     // see-through colour leaves the renderer few steps between it and the page, seen as bands
     out property <color> lit-side: root.light ? #FFFFFF : root.window.mix(#FFFFFF, 0.9);
