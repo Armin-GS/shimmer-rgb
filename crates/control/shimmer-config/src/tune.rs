@@ -13,6 +13,18 @@ pub struct Match {
     pub sent: [u8; 3],
 }
 
+/// The test picture: four colours above, four below.
+pub const PICTURE: [[u8; 3]; 8] = [
+    [224, 52, 31],
+    [31, 88, 224],
+    [255, 194, 26],
+    [26, 166, 74],
+    [122, 47, 208],
+    [232, 228, 218],
+    [17, 179, 196],
+    [226, 87, 28],
+];
+
 /// The most matches kept; the oldest go first.
 pub const MOST: usize = 24;
 
@@ -31,7 +43,14 @@ pub struct Light {
     pub mix: [[f32; 3]; 3],
     /// The light it gives for a value is the value to this power.
     pub curve: f32,
+    /// How many times brighter than `mix` it is driven (1 to 2). A true white holds some of the
+    /// LEDs back, and with them the colours they show alone; this makes up for it.
+    pub lift: f32,
 }
+
+/// The light up to which a lifted light follows the screen in step; above, it eases to full, so
+/// bright tones stay apart.
+const STEADY: f32 = 0.6;
 
 /// The matching of one component's LEDs, `first..first + count` of the header.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -192,9 +211,18 @@ pub fn solve(matches: &[Match]) -> Light {
         from.map(|r| [0, 1, 2].map(|c| (0..3).map(|k| r[k] * SCREEN[k][c]).sum::<f64>()));
     // white as bright as the weakest of the three allows
     let most = mix.iter().map(|r| r.iter().sum()).fold(1e-6, f64::max);
+    let mix = mix.map(|r| r.map(|v| v / most));
+    // no colour of the test picture dimmer than the LEDs would show it unmatched
+    let strong = [p[6].exp(), 1.0, p[7].exp()];
+    let bright = |v: Three| (0..3).map(|i| strong[i] * v[i].max(0.0)).sum::<f64>();
+    let share = PICTURE
+        .map(light_of)
+        .map(|c| bright(times(&mix, c)) / bright(c));
+    let least = share.into_iter().fold(1.0, f64::min);
     Light {
-        mix: mix.map(|r| r.map(|v| (v / most) as f32)),
+        mix: mix.map(|r| r.map(|v| v as f32)),
         curve: p[8].exp() as f32,
+        lift: (1.0 / least).min(2.0) as f32,
     }
 }
 
@@ -215,14 +243,20 @@ fn eliminate<const W: usize>(rows: &mut [[f64; W]; UNKNOWN]) -> [f64; UNKNOWN] {
 }
 
 impl Light {
-    /// The values (0 to 1) that look like this light of the screen, in the same hue where it is
-    /// brighter than the LEDs go.
+    /// The values (0 to 1) that look like this light of the screen, all three eased alike where it
+    /// is bright, so the hue stays.
     pub fn values(&self, light: [f32; 3]) -> [f32; 3] {
         let v = self
             .mix
-            .map(|r| (r[0] * light[0] + r[1] * light[1] + r[2] * light[2]).max(0.0));
-        let most = v[0].max(v[1]).max(v[2]).max(1.0);
-        v.map(|v| (v / most).powf(1.0 / self.curve))
+            .map(|r| (r[0] * light[0] + r[1] * light[1] + r[2] * light[2]).max(0.0) * self.lift);
+        let most = v[0].max(v[1]).max(v[2]);
+        let part = if most > STEADY {
+            let up = ((most - STEADY) / (self.lift.max(1.0) - STEADY)).min(1.0);
+            (STEADY + (1.0 - STEADY) * up) / most
+        } else {
+            1.0
+        };
+        v.map(|v| (v * part).powf(1.0 / self.curve))
     }
 }
 
@@ -354,6 +388,31 @@ mod tests {
     }
 
     #[test]
+    fn a_matched_light_is_as_bright_as_before_and_keeps_bright_tones_apart() {
+        // a light whose true white holds red and blue back to about half
+        let l = solve(
+            &[
+                ([255, 255, 255], [209, 255, 138]),
+                ([80, 150, 255], [36, 86, 149]),
+                ([230, 170, 130], [144, 105, 32]),
+                ([0, 190, 170], [33, 124, 57]),
+            ]
+            .map(|(shown, sent)| Match { shown, sent }),
+        );
+        assert!((1.3..1.7).contains(&l.lift), "{l:?}");
+        let bright = |v: [f32; 3]| 0.48 * v[0] + v[1] + 0.18 * v[2];
+        let light = |c: [u8; 3]| bright(l.values(c.map(to_light)).map(|v| v.powf(l.curve)));
+        for c in PICTURE {
+            let share = light(c) / bright(c.map(to_light));
+            assert!(share > 0.93, "{c:?}: {share} of the light before");
+        }
+        let greys: Vec<f32> = (0..=255).step_by(5).map(|v| light([v; 3])).collect();
+        assert!(greys.windows(2).all(|w| w[1] > w[0] * 1.005), "{greys:?}");
+        let full = l.values([1.0; 3]).into_iter().fold(0.0, f32::max);
+        assert!((full - 1.0).abs() < 1e-4, "white is full: {full}");
+    }
+
+    #[test]
     fn nothing_matched_and_nonsense_still_give_a_light() {
         let none = solve(&[]);
         assert_eq!(
@@ -401,6 +460,7 @@ mod tests {
         let l = Light {
             mix: [[1.0, 0.0, 0.0], [0.0, 0.5, 0.0], [0.0, 0.0, 0.25]],
             curve: 1.0,
+            lift: 1.0,
         };
         let mut px = [255; 3];
         calibrate(&mut px, [1, 0, 2], Some(&l), 22, [100; 3], 10_000);

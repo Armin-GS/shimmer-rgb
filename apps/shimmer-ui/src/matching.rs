@@ -5,21 +5,10 @@
 use crate::{MainWindow, MatchState};
 use shimmer_api::Command;
 use shimmer_canvas::from_light;
-use shimmer_config::tune::{self, Light, MOST, Match, ROUND};
+use shimmer_config::tune::{self, Light, MOST, Match, PICTURE, ROUND};
 use shimmer_config::{Backlight, Component, backlight, channels};
 use slint::{ComponentHandle, ModelRc, VecModel};
 
-/// The test picture: four colours above, four below.
-const PICTURE: [[u8; 3]; 8] = [
-    [224, 52, 31],
-    [31, 88, 224],
-    [255, 194, 26],
-    [26, 166, 74],
-    [122, 47, 208],
-    [232, 228, 218],
-    [17, 179, 196],
-    [226, 87, 28],
-];
 const LOOK: usize = 5;
 const PICKED: usize = 6;
 
