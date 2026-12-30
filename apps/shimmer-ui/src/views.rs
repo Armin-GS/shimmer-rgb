@@ -39,6 +39,8 @@ pub fn header_view(setup: &mut Setup, number: u8, blinking: &[[u16; 3]]) -> Head
             green: c.balance.map_or(100, |b| b[1]).into(),
             blue: c.balance.map_or(100, |b| b[2]).into(),
             gamma: c.gamma.unwrap_or(c.usual_gamma()),
+            backlight: c.kind == backlight::KIND,
+            matched: c.matched(),
             order: ORDERS
                 .iter()
                 .position(|o| Some(*o) == c.order.as_deref())
@@ -592,6 +594,7 @@ fn back_view(c: &Component) -> BacklightView {
         ranges: ModelRc::new(VecModel::from(ranges)),
         depth: b.depth,
         mirror: b.mirror,
+        glow: b.glow / backlight::GLOW * 100.0,
     }
 }
 

@@ -15,7 +15,7 @@ use std::path::PathBuf;
 type Check = (&'static str, fn(&mut World) -> Outcome);
 
 /// The checks by name, in the order they run.
-const CHECKS: [Check; 22] = [
+const CHECKS: [Check; 23] = [
     ("devices", device_list),
     ("smoke", smoke),
     ("parts", parts),
@@ -33,6 +33,7 @@ const CHECKS: [Check; 22] = [
     ("names", names),
     ("find", find),
     ("backlight", backlight),
+    ("match", match_screen),
     ("tray", tray),
     ("release", release),
     ("network", network),
@@ -1771,6 +1772,176 @@ fn backlight(w: &mut World) -> Outcome {
     kept(w, "the other canvas", &|c| c.space != 0)?;
     shows("the screen on that canvas", &[(0, blue), (3, red)])?;
     window.shot(&w.dir.join("moved.png"))?;
+    drop(window);
+    daemon.quit(w)
+}
+
+/// A backlight with red and green swapped, a weak blue and a gamma of its own is matched to the
+/// screen by someone who only compares hues; afterwards colours it never saw look right too.
+fn match_screen(w: &mut World) -> Outcome {
+    use shimmer_config::{Setup, tune};
+    let wled = lights::Wled::start(12)?;
+    let mut setup = Setup::default();
+    let n = setup.add_network().ok_or("no room")?;
+    let h = setup.header_mut(n);
+    (h.name, h.address, h.off) = ("Strip".into(), wled.address.clone(), false);
+    let c = &mut h.component[0];
+    (c.name, c.leds, c.kind) = ("TV".into(), 12, "Backlight".into());
+    c.place = Some(shimmer_config::Place::CENTRE);
+    w.settings(
+        "setup.toml",
+        &toml::to_string(&setup).map_err(|e| e.to_string())?,
+    )?;
+    let daemon = Rgbd::start(w)?;
+    Link::open().send(Command::Effect(Some(Kind::Screen.defaults())));
+    let mut window = Window::open(w)?;
+    let pause = |ms| std::thread::sleep(std::time::Duration::from_millis(ms));
+    // hue and paleness (CIE u' and v') of light from a red, green and blue at these points (CIE x
+    // and y) and strengths: LEDs as in strips, and a screen's
+    let hue = |light: [f32; 3], points: [[f32; 3]; 3]| {
+        let mut sum = [0.0f32; 3];
+        for (l, [x, y, strong]) in light.into_iter().zip(points) {
+            let one = [x / y, 1.0, (1.0 - x - y) / y];
+            (0..3).for_each(|k| sum[k] += l * strong * one[k]);
+        }
+        let all = (sum[0] + 15.0 * sum[1] + 3.0 * sum[2]).max(1e-6);
+        [4.0 * sum[0] / all, 9.0 * sum[1] / all]
+    };
+    const LEDS: [[f32; 3]; 3] = [[0.685, 0.312, 0.34], [0.18, 0.69, 0.6], [0.137, 0.08, 0.06]];
+    const SCREEN: [[f32; 3]; 3] = [
+        [0.64, 0.33, 0.2126],
+        [0.3, 0.6, 0.7152],
+        [0.15, 0.06, 0.0722],
+    ];
+    let wall = |led: usize| {
+        let v = wled.shown().get(led).copied().unwrap_or_default();
+        let light = v.map(|v| (f32::from(v) / 255.0).powf(1.8));
+        hue([light[1], light[0], light[2]], LEDS)
+    };
+    let screen = |c: [u8; 3]| hue(c.map(shimmer_canvas::to_light), SCREEN);
+    let off = |c: [u8; 3]| {
+        let (a, b) = (wall(0), screen(c));
+        (a[0] - b[0]).hypot(a[1] - b[1])
+    };
+    let part = |w: &World| {
+        let s: Setup = toml::from_str(&w.file("settings/setup.toml")).ok()?;
+        (s.header.iter().find(|h| h.number == n)?.component.first()).cloned()
+    };
+    // colours the matching does not use, as the wall shows them
+    let unseen = |w: &mut World, what: &str| -> Result<f32, String> {
+        let mut most = 0.0f32;
+        for c in [[230, 60, 30], [40, 170, 60], [120, 120, 120], [90, 60, 200]] {
+            w.set("screen", json!([c]))?;
+            pause(900);
+            most = most.max(off(c));
+        }
+        println!("        {what}: hues off by {most:.3} at most");
+        Ok(most)
+    };
+    let before = unseen(w, "before")?;
+
+    window.click("Devices")?;
+    window.click("Strip")?;
+    pause(300);
+    window.shot(&w.dir.join("before.png"))?;
+    window.click("Match to the screen")?;
+    let same = |v: [u8; 3], c: [u8; 3]| (0..3).all(|i| v[i].abs_diff(c[i]) <= 2);
+    let zones = |what: &str, c: [u8; 3]| {
+        until(what, 5.0, || {
+            wled.shown().iter().any(|v| same(*v, c)).then_some(())
+        })
+    };
+    zones("red beside red", [255, 0, 0])?;
+    window.shot(&w.dir.join("order.png"))?;
+    window.click("Swap red and green")?;
+    window.click("They are")?;
+
+    // looks for the spot of the pad where the wall is closest to the screen's colour
+    let find = |window: &mut Window, shown: [u8; 3]| -> Result<f32, String> {
+        let at = until("the pad", 5.0, || {
+            let all = window.tree().ok()?;
+            let e = all.iter().find(|e| e["label"] == "Look of the wall")?;
+            Some([0, 1, 2, 3].map(|i| e["at"][i].as_f64().unwrap_or(0.0)))
+        })?;
+        let mut look = |[x, y]: [f64; 2]| -> Result<f32, String> {
+            let (x, y) = (
+                at[0] + (x + 1.0) / 2.0 * at[2],
+                at[1] + (y + 1.0) / 2.0 * at[3],
+            );
+            window.order(&format!("press {x} {y}"))?;
+            window.order(&format!("release {x} {y}"))?;
+            pause(70);
+            Ok(off(shown))
+        };
+        let (mut spot, mut step) = ([0.0f64; 2], 0.4);
+        let mut best = look(spot)?;
+        while step > 0.015 {
+            let mut better = false;
+            for (x, y) in [(1.0, 0.0), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0)] {
+                let next = [spot[0] + x * step, spot[1] + y * step];
+                if next.iter().any(|v| v.abs() > 0.98) {
+                    continue;
+                }
+                let is = look(next)?;
+                if is < best - 0.001 {
+                    (spot, best, better) = (next, is, true);
+                    break;
+                }
+            }
+            if !better {
+                step /= 2.0;
+            }
+        }
+        look(spot)
+    };
+    for (i, shown) in tune::ROUND.into_iter().enumerate() {
+        pause(200);
+        let left = find(&mut window, shown)?;
+        println!("        colour {}: made alike to {left:.3}", i + 1);
+        window.shot(&w.dir.join(format!("colour{}.png", i + 1)))?;
+        window.click("Next")?;
+    }
+    until("the test picture", 5.0, || {
+        let all = window.tree().ok()?;
+        all.iter()
+            .any(|e| e["label"] == "Match colour 3")
+            .then_some(())
+    })?;
+    window.shot(&w.dir.join("look.png"))?;
+    window.click("Match colour 3")?;
+    pause(200);
+    find(&mut window, [255, 194, 26])?;
+    window.click("Next")?;
+    must(
+        part(w).is_some_and(|c| c.matches.is_empty()),
+        "nothing kept before Done",
+    )?;
+    window.click("Done")?;
+    let kept = until("the matches kept", 5.0, || {
+        part(w).filter(|c| c.matches.len() == 5)
+    })?;
+    must(kept.order.as_deref() == Some("GRB"), "the order kept")?;
+    let curve = tune::solve(&kept.matches).curve;
+    println!("        its own gamma of 1.8 found as {curve:.2}");
+    must((1.55..2.1).contains(&curve), "its own gamma found")?;
+    let after = unseen(w, "after")?;
+    must(
+        after < 0.015 && after < before / 5.0,
+        &format!("hues off by {before:.3} before and {after:.3} after"),
+    )?;
+    window.shot(&w.dir.join("after.png"))?;
+
+    // left with Esc: all as it was
+    window.click("Match again")?;
+    zones("the test again", [0, 255, 0])?;
+    window.order("key Escape")?;
+    let still = unseen(w, "after Esc")?;
+    must((still - after).abs() < 0.004, "Esc changes nothing")?;
+    must(part(w) == Some(kept), "the matches still there")?;
+    window.click("Set by hand")?;
+    until("the matches gone", 5.0, || {
+        part(w).filter(|c| c.matches.is_empty())
+    })?;
     drop(window);
     daemon.quit(w)
 }

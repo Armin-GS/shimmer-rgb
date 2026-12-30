@@ -8,6 +8,7 @@ use std::{fs, io, path::Path};
 
 pub mod backlight;
 pub use backlight::Backlight;
+pub mod tune;
 
 /// One thing on a header: a fan, pump, strip or backlight. Chained components take consecutive LED ranges;
 /// `copies` are identical items on a splitter that share one range.
@@ -56,6 +57,10 @@ pub struct Component {
     /// Which part of the picture each zone copies, for a backlight (`Component::zones`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub backlight: Option<Backlight>,
+    /// Colours matched by eye to the screen it sits behind (`tune`); any of them take the place of
+    /// its gamma and white balance.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub matches: Vec<tune::Match>,
 }
 
 fn is_main(n: &u16) -> bool {
@@ -178,6 +183,11 @@ impl Component {
         (self.kind == backlight::KIND).then(|| {
             (self.backlight.clone()).unwrap_or_else(|| Backlight::new(self.leds, USUAL_SHAPE))
         })
+    }
+
+    /// Whether its colours follow matches made by eye: a backlight's do.
+    pub fn matched(&self) -> bool {
+        self.kind == backlight::KIND && !self.matches.is_empty()
     }
 
     /// The gamma it has until one is set: a backlight gives the light the screen gives for a
@@ -499,7 +509,8 @@ impl HeaderSetup {
         self.component
             .iter()
             .flat_map(|c| {
-                std::iter::repeat_n(scaled(c.balance.unwrap_or([100; 3])), usize::from(c.leds))
+                let own = c.balance.filter(|_| !c.matched());
+                std::iter::repeat_n(scaled(own.unwrap_or([100; 3])), usize::from(c.leds))
             })
             .collect()
     }
@@ -514,6 +525,22 @@ impl HeaderSetup {
                     usize::from(c.leds),
                 )
             })
+            .collect()
+    }
+
+    /// What matching the screen changes about the components of the header.
+    pub fn tuned(&self, tiles: &[Placing]) -> Vec<tune::Tuned> {
+        let parts = self.component.iter().zip(self.starts());
+        parts
+            .map(|(c, first)| tune::Tuned {
+                first,
+                count: c.leds,
+                neighbours: (c.zones().filter(|_| c.place.is_some())).map_or(Vec::new(), |b| {
+                    b.neighbours(c.leds, screen(tiles, c.space).1)
+                }),
+                light: c.matched().then(|| tune::solve(&c.matches)),
+            })
+            .filter(|t| t.light.is_some() || !t.neighbours.is_empty())
             .collect()
     }
 

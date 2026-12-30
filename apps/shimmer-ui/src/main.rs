@@ -20,6 +20,7 @@ use std::{
 slint::include_modules!();
 
 mod font;
+mod matching;
 mod picture;
 #[cfg(feature = "sim")]
 mod sim;
@@ -42,6 +43,8 @@ thread_local! {
 thread_local! {
     /// The ids behind the Inputs page's output and display rows (`show_input_choices`).
     static CHOICES: RefCell<[Vec<String>; 2]> = RefCell::default();
+    /// The display the Screen effect follows, by device name (empty: the main one).
+    static DISPLAY: RefCell<String> = RefCell::default();
     /// Adds outputs for OpenRGB zones, Dynamic Lighting arrays or USB devices (by address prefix)
     /// new to the setup, and marks the USB devices at the given addresses untested (set once the
     /// setup handlers exist).
@@ -353,6 +356,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                         sensitivity,
                     );
                     CHOICES.set(ids);
+                    DISPLAY.set(display);
                 }
                 Event::Receiving(games) => {
                     let on: Vec<bool> = Kind::ALL.iter().map(|k| games.contains(k)).collect();
@@ -1891,13 +1895,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 sizes: s.header_mut(n).sizes(&placing),
                 slices: s.header_mut(n).slices(&placing),
             });
-            api.send(Command::Balance {
-                header: n,
-                gains: s.header_mut(n).balance(),
-                copies: s.header_mut(n).copies(),
-                channels: s.header_mut(n).channels(),
-                gamma: s.header_mut(n).gamma(),
-            });
+            api.send(shimmer_api::balance(s.header_mut(n), &placing));
             show_layout(&ui, &mut s);
             HISTORY.with_borrow(|h| {
                 ui.global::<LayoutState>().set_can_undo(!h.undo.is_empty());
@@ -1947,13 +1945,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                     sizes: h.sizes(&placing),
                     slices: h.slices(&placing),
                 });
-                api.send(Command::Balance {
-                    header: n,
-                    gains: h.balance(),
-                    copies: h.copies(),
-                    channels: h.channels(),
-                    gamma: h.gamma(),
-                });
+                api.send(shimmer_api::balance(h, &placing));
             }
             show_layout(&ui, &mut s);
         })
@@ -2166,14 +2158,8 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                     slices: s.header_mut(n).slices(&placing),
                 });
             }
-            let h = s.header_mut(n);
-            api.send(Command::Balance {
-                header: n,
-                gains: h.balance(),
-                copies: h.copies(),
-                channels: h.channels(),
-                gamma: h.gamma(),
-            });
+            let placing = s.placing("");
+            api.send(shimmer_api::balance(s.header_mut(n), &placing));
             if let Some(i) = row_of(&*headers, n).filter(|_| rebuild) {
                 headers.set_row_data(i, header_view(&mut s, n, &blinking.lock().unwrap()));
                 ui.set_device_counts(device_counts(&headers.iter().collect::<Vec<_>>()).into());
@@ -3086,6 +3072,136 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     layout.on_back_depth(move |n, j, depth| {
         let depth = depth.clamp(*backlight::DEPTH.start(), *backlight::DEPTH.end());
         z(n, j, &|b| b.depth = depth)
+    });
+    let z = zones.clone();
+    layout.on_back_glow(move |n, j, part| {
+        z(n, j, &|b| {
+            b.glow = (part / 100.0).clamp(0.0, 1.0) * backlight::GLOW
+        })
+    });
+    // ── Matching a backlight to its screen ──
+    let matching: Rc<RefCell<Option<matching::Matching>>> = Rc::default();
+    let g = ui.global::<MatchState>();
+    // where the window was, to put it back there: its corner, and whether it filled its screen
+    let was: Rc<Cell<Option<(slint::PhysicalPosition, bool)>>> = Rc::default();
+    let (m, s, weak, a, w) = (
+        matching.clone(),
+        setup.clone(),
+        ui.as_weak(),
+        api.clone(),
+        was.clone(),
+    );
+    g.on_start(move |n, j, look| {
+        let Some(ui) = weak.upgrade() else { return };
+        let shape = shape_of(&s, n, j);
+        let at = (header_number(n), j.max(0) as usize);
+        let new = {
+            let mut s = s.borrow_mut();
+            let h = s.header_mut(at.0);
+            if !h.lit() {
+                ui.set_problem("Turn the light on first, then match it.".into());
+                return;
+            }
+            let first = h.starts().get(at.1).copied().unwrap_or(0);
+            (h.component.get(at.1))
+                .and_then(|c| matching::Matching::new((at.0, at.1, first), c, shape, look))
+        };
+        let Some(new) = new else { return };
+        let window = ui.window();
+        w.set(Some((window.position(), window.is_maximized())));
+        window.set_maximized(false);
+        if let Some((x, y)) = DISPLAY.with_borrow(|d| shimmer_platform::display_corner(d)) {
+            window.set_position(slint::PhysicalPosition::new(x, y));
+        }
+        window.set_fullscreen(true);
+        new.draw(&ui);
+        a.send(new.show(0.0, 0.0, false));
+        *m.borrow_mut() = Some(new);
+    });
+    // ends it: the window goes back to where it was, the light to its lighting
+    let end: Rc<dyn Fn()> = {
+        let (m, weak, a) = (matching.clone(), ui.as_weak(), api.clone());
+        Rc::new(move || {
+            let Some(ui) = weak.upgrade() else { return };
+            if m.borrow_mut().take().is_none() {
+                return;
+            }
+            ui.global::<MatchState>().set_open(false);
+            a.send(Command::EndTest);
+            ui.window().set_fullscreen(false);
+            if let Some((at, filled)) = was.take() {
+                ui.window().set_position(at);
+                ui.window().set_maximized(filled);
+            }
+        })
+    };
+    // changes the matching, then shows its step on the screen (`draw`) and on the light
+    type Step<'a> = &'a dyn Fn(&mut matching::Matching, (f32, f32));
+    let step: Rc<dyn Fn(bool, bool, Step)> = {
+        let (m, weak, a) = (matching.clone(), ui.as_weak(), api.clone());
+        Rc::new(move |draw, before, change| {
+            let (mut m, Some(ui)) = (m.borrow_mut(), weak.upgrade()) else {
+                return;
+            };
+            let Some(m) = m.as_mut() else { return };
+            let g = ui.global::<MatchState>();
+            change(m, (g.get_x(), g.get_y()));
+            if draw {
+                m.draw(&ui);
+            }
+            a.send(m.show(g.get_x(), g.get_y(), before));
+        })
+    };
+    let st = step.clone();
+    g.on_moved(move || st(false, false, &|_, _| {}));
+    let held = Rc::new(Cell::new(false));
+    let (st, h) = (step.clone(), held.clone());
+    g.on_again(move || st(false, h.get(), &|_, _| {}));
+    let st = step.clone();
+    g.on_before(move |on| {
+        held.set(on);
+        st(false, on, &|_, _| {})
+    });
+    let st = step.clone();
+    g.on_swap(move |x, y| st(false, false, &|m, _| m.swap(x as u8, y as u8)));
+    let st = step.clone();
+    g.on_pick(move |i| st(true, false, &|m, _| m.pick(i.max(0) as usize)));
+    let st = step.clone();
+    g.on_set_glow(move |part| st(false, false, &|m, _| m.set_glow(part)));
+    let (st, en, m, e) = (step.clone(), end.clone(), matching.clone(), edit.clone());
+    g.on_next(move || {
+        let more = Cell::new(true);
+        st(true, false, &|m, (x, y)| more.set(m.next(x, y)));
+        if more.get() {
+            return;
+        }
+        let done = m.borrow_mut().take();
+        if let Some(done) = done {
+            e(i32::from(done.header), true, &|all| {
+                if let Some(c) = all.get_mut(done.index) {
+                    *c = done.after(c.clone());
+                }
+            });
+            *m.borrow_mut() = Some(done);
+        }
+        en();
+    });
+    let en = end.clone();
+    g.on_back(move || {
+        let more = Cell::new(true);
+        step(true, false, &|m, _| more.set(m.back()));
+        if !more.get() {
+            en();
+        }
+    });
+    g.on_cancel(move || end());
+    let e = edit.clone();
+    g.on_forget(move |n, j| {
+        e(n, true, &|all| {
+            if let Some(c) = all.get_mut(j.max(0) as usize) {
+                c.matches.clear();
+            }
+        })
     });
     let z = zones.clone();
     layout.on_back_mirror(move |n, j, on| z(n, j, &|b| b.mirror = on));

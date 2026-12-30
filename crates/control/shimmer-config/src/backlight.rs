@@ -63,8 +63,18 @@ pub struct Backlight {
     pub depth: f32,
     /// A change at one end of a side is made at its other end and on the opposite side too.
     pub mirror: bool,
+    /// How far each zone's light spreads on the wall, in parts of the picture's height: its
+    /// distance from the wall, in effect (`neighbours`; 0: not reckoned with).
+    #[serde(default = "usual_glow")]
+    pub glow: f32,
     /// Left, top, right and bottom.
     pub sides: [Side; 4],
+}
+
+/// The widest glow, and the one until it is set: a television about 10 cm from the wall.
+pub const GLOW: f32 = 0.6;
+fn usual_glow() -> f32 {
+    0.15
 }
 
 impl Backlight {
@@ -81,6 +91,7 @@ impl Backlight {
             back: false,
             depth: 0.17,
             mirror: true,
+            glow: usual_glow(),
             sides: counts.map(|n| Side {
                 loose: [false; 2],
                 zones: Side::even(n, [0.0, 1.0]),
@@ -127,6 +138,142 @@ impl Backlight {
             }
         }
         all
+    }
+
+    /// How much each zone (rows, in the light's own order) takes from the colour of each so that
+    /// the light of all of them on the wall comes closest to the picture carried on around the
+    /// screen: a zone allows for what its neighbours add to its stretch. Every row adds up to 1, so
+    /// a picture in one colour stays as it is. Empty without a glow or with too many zones, which
+    /// are narrow enough to blend by themselves.
+    pub fn neighbours(&self, zones: u16, shape: f32) -> Vec<f32> {
+        const MOST: usize = 64;
+        /// How far inside the edge the lights sit, and the wall looked at around the picture, both
+        /// in parts of its height.
+        const INSET: f32 = 0.07;
+        const AROUND: f32 = 0.42;
+        const STEP: f32 = 0.06;
+        /// How strongly a zone holds on to its own colour at least, and the most a zone may change
+        /// for a change of the picture as large: more would flicker.
+        const OWN: f32 = 0.05;
+        const LIVELY: f32 = 2.5;
+        let order = self.order();
+        let n = usize::from(zones);
+        if self.glow <= 0.0 || n > MOST || order.len() != n || n < 2 {
+            return Vec::new();
+        }
+        let deep = self.glow.min(GLOW).powi(2);
+        // where each zone's light comes from: ten points along it
+        let lamps: Vec<[(f32, f32); 10]> = order
+            .iter()
+            .map(|&(side, zone)| {
+                let [from, to] = self.sides[side].zones[zone];
+                std::array::from_fn(|k| {
+                    let at = from + (to - from) * (k as f32 + 0.5) / 10.0;
+                    let across = INSET + at * (shape - 2.0 * INSET);
+                    let down = INSET + at * (1.0 - 2.0 * INSET);
+                    match side {
+                        LEFT => (INSET, down),
+                        RIGHT => (shape - INSET, down),
+                        TOP => (across, INSET),
+                        _ => (across, 1.0 - INSET),
+                    }
+                })
+            })
+            .collect();
+        let long = |i: usize| {
+            let (side, zone) = order[i];
+            let [from, to] = self.sides[side].zones[zone];
+            let whole = if matches!(side, TOP | BOTTOM) {
+                shape
+            } else {
+                1.0
+            };
+            (to - from) * whole
+        };
+        // the zone whose stretch is at or closest to a place on a side
+        let zone_at = |side: usize, at: f32| {
+            let off = |i: usize| {
+                let [from, to] = self.sides[side].zones[order[i].1];
+                (from - at).max(at - to).max(0.0)
+            };
+            (0..n)
+                .filter(|&i| order[i].0 == side)
+                .min_by(|&a, &b| off(a).total_cmp(&off(b)))
+        };
+        // least squares over the wall: `both` how far two zones light the same places, `want` how
+        // far each lights the places that carry on each zone's part of the picture
+        let (mut both, mut want) = (vec![0.0f32; n * n], vec![0.0f32; n * n]);
+        let mut lit = vec![0.0f32; n];
+        let steps = |long: f32| 0..=((long + 2.0 * AROUND) / STEP) as usize;
+        for (i, j) in steps(shape).flat_map(|i| steps(1.0).map(move |j| (i, j))) {
+            let (x, y) = (i as f32 * STEP - AROUND, j as f32 * STEP - AROUND);
+            let (ox, oy) = ((-x).max(x - shape).max(0.0), (-y).max(y - 1.0).max(0.0));
+            if ox + oy < 0.02 {
+                continue; // behind the screen
+            }
+            let side = |side: usize, at: f32, part: f32| {
+                (part > 0.0)
+                    .then(|| zone_at(side, at.clamp(0.0, 1.0)))
+                    .flatten()
+                    .map(|z| (z, part))
+            };
+            let mut carries = [
+                side(if x < 0.0 { LEFT } else { RIGHT }, y, ox / (ox + oy)),
+                side(
+                    if y < 0.0 { TOP } else { BOTTOM },
+                    x / shape,
+                    oy / (ox + oy),
+                ),
+            ];
+            let whole: f32 = carries.iter().flatten().map(|c| c.1).sum();
+            if whole == 0.0 {
+                continue; // no zone along here
+            }
+            carries.iter_mut().flatten().for_each(|c| c.1 /= whole);
+            for (k, l) in lit.iter_mut().enumerate() {
+                let far = |&(a, b): &(f32, f32)| (a - x).powi(2) + (b - y).powi(2);
+                let each = lamps[k].iter().map(|p| (deep / (deep + far(p))).powi(2));
+                *l = each.sum::<f32>() * long(k);
+            }
+            // each place by its own brightness: a dim one shows less
+            let sum = lit.iter().sum::<f32>().max(1e-9);
+            for a in 0..n {
+                for b in 0..n {
+                    both[a * n + b] += lit[a] * lit[b] / sum;
+                }
+                for &(z, part) in carries.iter().flatten() {
+                    want[a * n + z] += lit[a] * part;
+                }
+            }
+        }
+        let usual = (0..n).map(|i| both[i * n + i]).sum::<f32>() / n as f32;
+        let mut own = OWN;
+        loop {
+            let (mut both, mut table) = (both.clone(), want.clone());
+            for i in 0..n {
+                both[i * n + i] += own * usual;
+                table[i * n + i] += own * usual;
+            }
+            // solved in place, all columns at once
+            for i in 0..n {
+                for k in (0..n).filter(|&k| k != i) {
+                    let part = both[k * n + i] / both[i * n + i];
+                    for j in 0..n {
+                        both[k * n + j] -= part * both[i * n + j];
+                        table[k * n + j] -= part * table[i * n + j];
+                    }
+                }
+            }
+            for i in 0..n {
+                let own = both[i * n + i];
+                table[i * n..][..n].iter_mut().for_each(|v| *v /= own);
+            }
+            let lively = |row: &[f32]| row.iter().map(|v| v.abs()).sum::<f32>();
+            if table.chunks_exact(n).all(|r| lively(r) <= LIVELY) || own > 100.0 {
+                return table;
+            }
+            own *= 2.0;
+        }
     }
 
     /// The light's first zone is this one.
@@ -342,6 +489,40 @@ impl Backlight {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn zones_allow_for_their_neighbours_and_leave_one_colour_alone() {
+        let mut b = Backlight::new(12, 1.78);
+        let t = b.neighbours(12, 1.78);
+        assert_eq!(t.len(), 144);
+        for (i, row) in t.chunks(12).enumerate() {
+            assert!((row.iter().sum::<f32>() - 1.0).abs() < 1e-3, "{row:?}");
+            assert!(
+                row[i] > 1.0,
+                "zone {i} makes up for what others add: {row:?}"
+            );
+            assert!(row.iter().all(|v| (-0.4..1.6).contains(v)), "{row:?}");
+        }
+        // two neighbours, red and blue: each gives a little less of the other's colour than it has
+        let mut c = [[180, 100, 100]; 12];
+        (6..12).for_each(|i| c[i] = [100, 100, 180]);
+        let before = c;
+        crate::tune::mix_zones(&t, &mut c, &mut [[0; 3]; 12]);
+        assert!(c[5][0] > before[5][0] && c[5][2] < before[5][2], "{c:?}");
+        assert!(c.iter().all(|c| c[1].abs_diff(100) <= 1), "{c:?}");
+        b.glow = 0.0;
+        assert!(b.neighbours(12, 1.78).is_empty());
+        // three sides, gaps and the widest glow
+        let mut b = Backlight::new(30, 1.6);
+        b.set_count(BOTTOM, 0);
+        (b.glow, b.sides[TOP].zones[2]) = (GLOW, [0.4, 0.4]);
+        let n = b.total() as u16;
+        let t = b.neighbours(n, 1.6);
+        assert_eq!(t.len(), usize::from(n) * usize::from(n));
+        for row in t.chunks(usize::from(n)) {
+            assert!(row.iter().map(|v| v.abs()).sum::<f32>() <= 2.5, "{row:?}");
+        }
+    }
 
     fn counts(b: &Backlight) -> [usize; 4] {
         std::array::from_fn(|i| b.sides[i].zones.len())

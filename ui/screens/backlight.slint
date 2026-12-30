@@ -9,6 +9,7 @@ import { Tag, SectionTitle, Caption, Hint, Tiny, Emphasis, OnPicture } from "../
 import { Theme } from "../theme/steel.slint";
 import { Space } from "../theme/space.slint";
 import { LayoutState, LayoutItem, SpaceView } from "layout-state.slint";
+import { GlowSlider, MatchState } from "match.slint";
 
 // The strip along the edge inside a picture, where there is no room around it (the Scenes canvas).
 export component BacklightEdge inherits Rectangle {
@@ -397,6 +398,15 @@ export component BacklightPanel inherits VerticalLayout {
                 accessible-label: "Depth into the picture";
                 changed(v) => { LayoutState.back-depth(root.item.header, root.item.index, v / 100); }
             }
+        }
+        // more zones are narrow enough to blend by themselves
+        if root.item.leds <= 64: GlowSlider {
+            glow: root.item.back.glow;
+            changed(v) => { LayoutState.back-glow(root.item.header, root.item.index, v); }
+        }
+        Button {
+            text: "Show test colours";
+            clicked => { MatchState.start(root.item.header, root.item.index, true); }
         }
         VerticalLayout {
             spacing: 6px;

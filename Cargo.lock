@@ -4358,6 +4358,7 @@ version = "0.2.0-beta.3"
 dependencies = [
  "serde_json",
  "shimmer-api",
+ "shimmer-canvas",
  "shimmer-config",
  "shimmer-devices",
  "shimmer-platform",

@@ -138,7 +138,8 @@ pub fn for_network(command: &Command) -> bool {
         Command::Identify { header, .. }
         | Command::StopIdentify { header, .. }
         | Command::LightFrom { header, .. }
-        | Command::LightOne { header, .. } => net(header),
+        | Command::LightOne { header, .. }
+        | Command::Show { header, .. } => net(header),
         _ => false,
     }
 }
@@ -261,20 +262,6 @@ fn listen(layers: &[shimmer_scenes::Layer]) {
 mod tests {
     use super::*;
     use std::sync::mpsc;
-
-    #[test]
-    fn a_dim_colour_keeps_its_weaker_channels() {
-        let mut orange = [255, 120, 40];
-        calibrate(&mut orange, [0, 1, 2], 10, [100; 3], 200); // 2%
-        assert_eq!(orange, [5, 2, 1]);
-        let mut full = [255; 3];
-        calibrate(&mut full, [0, 1, 2], 10, [100; 3], 10_000);
-        assert_eq!(full, [255; 3]);
-        // gamma, white balance and brightness in one step: 40 on the curve is 4.33 of 255
-        let mut dark = [40; 3];
-        calibrate(&mut dark, [0, 1, 2], 22, [100, 90, 80], 10_000);
-        assert_eq!(dark, [4, 4, 3]);
-    }
 
     #[test]
     fn identify_lights_the_first_led_white_and_the_last_red() {
@@ -532,21 +519,5 @@ impl Follow {
         let tiles = self.tiles.get(self.layout()).map_or(&[][..], |t| t);
         let layers = shimmer_scenes::on_tiles(&layers, tiles);
         (!layers.is_empty()).then_some((layers, brightness))
-    }
-}
-
-/// Calibrates one LED in place: takes its channels in the order `channels` names, applies its
-/// gamma (tenths, 10 for none), then its white balance and `dim` (brightness times brightness,
-/// out of 10,000).
-fn calibrate(px: &mut [u8; 3], channels: [u8; 3], gamma: u8, gains: [u8; 3], dim: u32) {
-    *px = channels.map(|c| px[usize::from(c.min(2))]);
-    for (c, g) in px.iter_mut().zip(gains) {
-        let mut v = f32::from(*c);
-        if gamma != 10 {
-            v = (v / 255.0).powf(f32::from(gamma) / 10.0) * 255.0;
-        }
-        // rounded once, to the nearest: a dim colour cut down would lose its weaker channels and
-        // shift in hue
-        *c = (v * (dim * u32::from(g.min(100))) as f32 / 1e6).round() as u8;
     }
 }

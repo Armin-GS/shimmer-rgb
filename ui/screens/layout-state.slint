@@ -79,6 +79,8 @@ export struct BacklightView {
     ranges: [float],
     depth: float,
     mirror: bool,
+    // how far its light spreads on the wall, in percent of the most
+    glow: float,
 }
 
 export struct LayoutItem {
@@ -230,6 +232,7 @@ export global LayoutState {
     callback back-count(int, int, int, int);
     callback back-even(int, int, int);
     callback back-depth(int, int, float);
+    callback back-glow(int, int, float);
     callback back-mirror(int, int, bool);
     // the light's first zone is this one (side, zone), or it runs the other way
     callback back-start(int, int, int, int);

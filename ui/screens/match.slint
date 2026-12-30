@@ -1,0 +1,223 @@
+// Matching a backlight to the screen it sits behind: the window fills that screen with a test
+// colour, the light shows the same one, and the wall is made to look alike, one colour after the
+// other. A panel in the middle holds what is adjusted; the picture around it is the test.
+import { Button, Slider } from "../components/glass.slint";
+import { Theme } from "../theme/steel.slint";
+import { Space } from "../theme/space.slint";
+import { Floating, SectionTitle, BodyText, Caption, Hint } from "../components/classes.slint";
+
+export global MatchState {
+    in property <bool> open;
+    // 0 the three channels, 1 to 4 a colour each, 5 the test picture, 6 a colour picked in it
+    in property <int> step;
+    // the first step shown: before it there is only leaving
+    in property <int> first;
+    // the colour of steps 1 to 4 and 6
+    in property <color> colour;
+    // the test picture: four colours above, four below
+    in property <[color]> picture;
+    // the looks the dot can give the wall, and where it is (-1 to 1 each way)
+    in property <image> pad;
+    in-out property <float> x;
+    in-out property <float> y;
+    // how far the light spreads on the wall, in percent of the most (-1: a light with too many
+    // zones to allow for it)
+    in property <float> glow;
+    // from a page: the output, the component on it, and whether only the test picture is wanted
+    callback start(int, int, bool);
+    // back to gamma and white balance
+    callback forget(int, int);
+    callback swap(int, int);
+    callback moved();
+    callback set-glow(float);
+    callback pick(int);
+    callback before(bool);
+    callback next();
+    callback back();
+    callback cancel();
+    // the light keeps a test colour for 10 s
+    callback again();
+    pure public function glow-name(part: float) -> string {
+        return part <= 0 ? "Off" : part < 34 ? "Narrow" : part < 67 ? "Medium" : "Wide";
+    }
+}
+
+// The slider for how far a backlight's light spreads on the wall.
+export component GlowSlider inherits VerticalLayout {
+    in property <float> glow;
+    callback changed(float);
+    spacing: 2px;
+    HorizontalLayout {
+        Caption { text: "Wall glow"; horizontal-stretch: 1; }
+        Caption { text: MatchState.glow-name(slider.value); horizontal-alignment: right; }
+    }
+    slider := Slider {
+        minimum: 0;
+        maximum: 100;
+        value: root.glow;
+        accessible-label: "Wall glow";
+        changed(v) => { root.changed(v); }
+    }
+    changed glow => { slider.value = self.glow; }
+}
+
+component Pad inherits Rectangle {
+    width: 270px;
+    height: 190px;
+    function to(x: length, y: length) {
+        MatchState.x = Math.clamp(x / root.width * 2 - 1, -1, 1);
+        MatchState.y = Math.clamp(y / root.height * 2 - 1, -1, 1);
+        MatchState.moved();
+    }
+    Image {
+        width: 100%;
+        height: 100%;
+        source: MatchState.pad;
+        image-fit: fill;
+    }
+    if MatchState.step == 1: Rectangle {
+        Caption { x: 10px; y: (parent.height - self.height) / 2; text: "Warmer"; color: #1A1C1E; }
+        Caption { x: parent.width - self.width - 10px; y: (parent.height - self.height) / 2; text: "Cooler"; color: #1A1C1E; }
+        Caption { y: 8px; text: "Pinker"; color: #1A1C1E; }
+        Caption { y: parent.height - self.height - 8px; text: "Greener"; color: #1A1C1E; }
+    }
+    // white in a dark ring: seen on every colour
+    Rectangle {
+        x: (MatchState.x + 1) / 2 * parent.width - self.width / 2;
+        y: (MatchState.y + 1) / 2 * parent.height - self.height / 2;
+        width: 22px;
+        height: 22px;
+        border-radius: 11px;
+        border-width: 2px;
+        border-color: #1A1C1E;
+        Rectangle {
+            width: parent.width - 4px;
+            height: parent.height - 4px;
+            border-radius: self.width / 2;
+            border-width: 3px;
+            border-color: #FFFFFF;
+        }
+    }
+    TouchArea {
+        accessible-role: slider;
+        accessible-label: "Look of the wall";
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.down { root.to(self.mouse-x, self.mouse-y); }
+        }
+        moved => { if self.pressed { root.to(self.mouse-x, self.mouse-y); } }
+    }
+}
+
+export component MatchScreen inherits Rectangle {
+    property <int> step: MatchState.step;
+    property <bool> colour: (self.step >= 1 && self.step <= 4) || self.step == 6;
+    property <bool> look: self.step == 5;
+    background: self.colour ? MatchState.colour : #000000;
+    init => { keys.focus(); }
+    changed step => { keys.focus(); }
+
+    // takes the clicks meant for the page under it
+    TouchArea { }
+    keys := FocusScope {
+        width: 0px;
+        height: 0px;
+        key-pressed(e) => {
+            if e.text == Key.Escape { MatchState.cancel(); return accept; }
+            if !root.colour { return reject; }
+            if e.text == Key.Return { MatchState.next(); return accept; }
+            let x = e.text == Key.LeftArrow ? -0.02 : e.text == Key.RightArrow ? 0.02 : 0;
+            let y = e.text == Key.UpArrow ? -0.02 : e.text == Key.DownArrow ? 0.02 : 0;
+            if x == 0 && y == 0 { return reject; }
+            MatchState.x = Math.clamp(MatchState.x + x, -1, 1);
+            MatchState.y = Math.clamp(MatchState.y + y, -1, 1);
+            MatchState.moved();
+            accept
+        }
+    }
+    Timer { interval: 4s; running: true; triggered => { MatchState.again(); } }
+
+    // red, green and blue where the zones beside them show the same
+    if root.step == 0: Rectangle {
+        Rectangle { x: 0; width: 25%; background: #FF0000; }
+        Rectangle { x: parent.width * 0.25; width: 50%; background: #00FF00; }
+        Rectangle { x: parent.width * 0.75; width: 25%; background: #0000FF; }
+    }
+    if root.look: Rectangle {
+        for c[i] in MatchState.picture: Rectangle {
+            x: Math.mod(i, 4) * parent.width / 4;
+            y: i < 4 ? 0 : parent.height / 2;
+            width: parent.width / 4 + 1px;
+            height: parent.height / 2 + 1px;
+            background: c;
+            accessible-role: button;
+            accessible-label: "Match colour " + (i + 1);
+            accessible-action-default => { MatchState.pick(i); }
+            TouchArea { mouse-cursor: pointer; clicked => { MatchState.pick(i); } }
+        }
+    }
+
+    Floating {
+        width: panel.preferred-width;
+        height: panel.preferred-height;
+        TouchArea { }
+        panel := VerticalLayout {
+            padding: 20px;
+            spacing: Space.edge;
+            SectionTitle {
+                text: root.step == 0 ? "Are the colours in their places?" : root.step == 1 ? "Make the wall white" : root.look ? "How does it look?" : "Make the wall match";
+            }
+            Caption {
+                width: 270px;
+                wrap: word-wrap;
+                text: root.step == 0 ? "The wall should glow red on the left, green in the middle and blue on the right, like the screen beside it." : root.look ? "Click a colour that looks wrong on the wall to match it. Every match improves all colours." : "Compare the wall with the edge of the screen. Drag the dot until they look alike; the brightness may differ.";
+            }
+            if root.step == 0: VerticalLayout {
+                spacing: Space.rows;
+                Button { text: "Swap red and green"; clicked => { MatchState.swap(0, 1); } }
+                Button { text: "Swap green and blue"; clicked => { MatchState.swap(1, 2); } }
+                Button { text: "Swap red and blue"; clicked => { MatchState.swap(0, 2); } }
+            }
+            if root.colour: Pad { }
+            if root.look && MatchState.glow >= 0: VerticalLayout {
+                spacing: Space.rows;
+                GlowSlider { glow: MatchState.glow; changed(v) => { MatchState.set-glow(v); } }
+                Caption { width: 270px; wrap: word-wrap; text: "Slide until colours beside each other stay apart on the wall. Too wide shows colours that are not in the picture."; }
+            }
+            HorizontalLayout {
+                spacing: Space.gap;
+                Button {
+                    text: root.step == MatchState.first ? "Cancel" : "Back";
+                    horizontal-stretch: 1;
+                    clicked => { MatchState.back(); }
+                }
+                if root.colour: Button {
+                    text: "Reset";
+                    horizontal-stretch: 1;
+                    clicked => { MatchState.x = 0; MatchState.y = 0; MatchState.moved(); }
+                }
+                if root.look: Button {
+                    text: "Hold for before";
+                    changed pressed => { MatchState.before(self.pressed); }
+                }
+                Button {
+                    text: root.look ? "Done" : root.step == 0 ? "They are" : "Next";
+                    primary: true;
+                    horizontal-stretch: 1;
+                    clicked => { MatchState.next(); }
+                }
+            }
+            // where it stands: six steps
+            if MatchState.first == 0: HorizontalLayout {
+                alignment: center;
+                spacing: 7px;
+                for i in 6: Rectangle {
+                    width: i == Math.min(root.step, 5) ? 22px : 8px;
+                    height: 8px;
+                    border-radius: 4px;
+                    background: i == Math.min(root.step, 5) ? Theme.accent-text : Theme.track;
+                }
+            }
+            Hint { text: "Esc leaves everything as it was."; horizontal-alignment: center; }
+        }
+    }
+}

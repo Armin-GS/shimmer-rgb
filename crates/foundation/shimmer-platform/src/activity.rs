@@ -157,6 +157,27 @@ pub fn sdr_white(device: &str) -> f32 {
     level.map_or(1.0, |l| (l as f32 / 1000.0).max(1.0))
 }
 
+/// The upper left corner on the desktop of the display with this device name (empty: the main one).
+pub fn display_corner(device: &str) -> Option<(i32, i32)> {
+    use windows_sys::Win32::Graphics::Gdi::{
+        DEVMODEW, ENUM_CURRENT_SETTINGS, EnumDisplaySettingsW,
+    };
+    if device.is_empty() {
+        return Some((0, 0));
+    }
+    let name: Vec<u16> = device.encode_utf16().chain([0]).collect();
+    // SAFETY: the name ends with 0 and the struct says how large it is; it holds plain data, and
+    // for a display the position is the part of the union Windows fills
+    unsafe {
+        let mut mode: DEVMODEW = std::mem::zeroed();
+        mode.dmSize = size_of::<DEVMODEW>() as u16;
+        (EnumDisplaySettingsW(name.as_ptr(), ENUM_CURRENT_SETTINGS, &mut mode) != 0).then(|| {
+            let at = mode.Anonymous1.Anonymous2.dmPosition;
+            (at.x, at.y)
+        })
+    }
+}
+
 fn active_displays() -> Option<Vec<String>> {
     use windows_sys::Win32::Devices::Display::{
         DISPLAYCONFIG_DEVICE_INFO_GET_TARGET_NAME, DISPLAYCONFIG_TARGET_DEVICE_NAME,

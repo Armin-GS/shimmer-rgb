@@ -11,6 +11,7 @@ use super::{BLINK, BLINK_STEPS, FRAMES, TEST, frame_gap, identify};
 use super::{lamps, openrgb, smart, usb};
 use shimmer_api::{Command, Event};
 use shimmer_canvas::{Canvas, Samples, Zone};
+use shimmer_config::tune::{self, Tuned};
 use shimmer_config::{LAMPS, NetworkColours, NetworkLighting, OPENRGB, Running, USB};
 use shimmer_devices::providers::wled;
 use shimmer_scenes::{Layer, Target};
@@ -42,6 +43,12 @@ const FROM: &str = if cfg!(feature = "sim") {
 /// How long another effect takes to blend in.
 const BLEND: Duration = Duration::from_millis(400);
 
+/// Test lights: a range of LEDs lit to be found, or values from an LED on; the rest dark.
+enum Test {
+    Find(Range<usize>),
+    Show(usize, Vec<[u8; 3]>),
+}
+
 /// One network device and its buffers, sized when its layout arrives.
 struct Light {
     number: u8,
@@ -59,10 +66,11 @@ struct Light {
     gains: Vec<[u8; 3]>,
     channels: Vec<[u8; 3]>,
     gamma: Vec<u8>,
+    tuned: Vec<Tuned>,
     /// LEDs blinking for Identify, steps left and when the next step is due.
     blink: Option<(Range<usize>, u8, Instant)>,
-    /// LEDs the LED finder lights (the rest dark) and when that ends.
-    test: Option<(Range<usize>, Instant)>,
+    /// What test lights show and when that ends.
+    test: Option<(Test, Instant)>,
     /// LEDs per address (fans on a splitter), for the current limit of a header.
     copies: Vec<u8>,
     /// An ARGB header or channel of a board or hub: held to a header's current budget.
@@ -110,6 +118,7 @@ impl Light {
             gains: Vec::new(),
             channels: Vec::new(),
             gamma: Vec::new(),
+            tuned: Vec::new(),
             blink: None,
             test: None,
             copies: Vec::new(),
@@ -199,6 +208,11 @@ impl Light {
                     &mut self.out,
                     None,
                 );
+                for t in &self.tuned {
+                    if let Some(zones) = self.out.get_mut(leds(t)) {
+                        tune::mix_zones(&t.neighbours, zones, &mut self.scratch);
+                    }
+                }
                 if let Some(at) = self.changed {
                     let p = now.saturating_duration_since(at).as_secs_f32() / BLEND.as_secs_f32();
                     if p >= 1.0 {
@@ -226,8 +240,9 @@ impl Light {
             }
         };
         let mut ended = None;
-        // LEDs lit to be found, as bright whatever their gamma
+        // LEDs lit to be found, as bright whatever their gamma, and those sent values as they are
         let mut found = 0..0;
+        let mut shown = false;
         if let Some((leds, steps, next)) = &mut self.blink {
             if *next <= now {
                 (*steps, *next) = (steps.saturating_sub(1), *next + BLINK);
@@ -245,15 +260,25 @@ impl Light {
                 found = leds;
             }
         }
-        if let Some((leds, until)) = &self.test {
-            if *until <= now {
-                self.test = None;
-            } else {
+        match &self.test {
+            Some((_, until)) if *until <= now => self.test = None,
+            Some((test, _)) => {
                 let n = self.out.len();
                 self.out.fill([0; 3]);
-                identify(&mut self.out[leds.start.min(n)..leds.end.min(n)]);
+                match test {
+                    Test::Find(leds) => {
+                        identify(&mut self.out[leds.start.min(n)..leds.end.min(n)]);
+                    }
+                    Test::Show(first, values) => {
+                        for (o, v) in self.out.iter_mut().skip(*first).zip(values) {
+                            *o = *v;
+                        }
+                        shown = true;
+                    }
+                }
                 found = 0..n;
             }
+            None => {}
         }
         let dim = u32::from(brightness.min(100)) * u32::from(master.min(100));
         for (i, (((px, &gain), &ch), &gamma)) in self
@@ -264,8 +289,17 @@ impl Light {
             .zip(&self.gamma)
             .enumerate()
         {
-            let gamma = if found.contains(&i) { 10 } else { gamma };
-            super::calibrate(px, ch, gamma, gain, dim);
+            if shown {
+                let most = gain.into_iter().max().unwrap_or(0);
+                tune::calibrate(px, [0, 1, 2], None, 10, [most; 3], dim);
+                continue;
+            }
+            let found = found.contains(&i);
+            let light = (self.tuned.iter())
+                .find(|t| !found && leds(t).contains(&i))
+                .and_then(|t| t.light.as_ref());
+            let gamma = if found { 10 } else { gamma };
+            tune::calibrate(px, ch, light, gamma, gain, dim);
         }
         if self.header {
             shimmer_safety::limit_current(
@@ -276,6 +310,11 @@ impl Light {
         }
         ended
     }
+}
+
+/// The LEDs of a component that was matched to the screen.
+fn leds(t: &Tuned) -> Range<usize> {
+    usize::from(t.first)..usize::from(t.first) + usize::from(t.count)
 }
 
 /// Whether `address` is an ARGB header or channel of a USB board or hub ("usb:VVVV:PPPP:n").
@@ -679,6 +718,7 @@ pub fn run(
                 channels,
                 gamma,
                 copies,
+                tuned,
             } => {
                 if let Some(l) = light(&mut lights, header).map(|i| &mut lights[i]) {
                     let n = l.out.len();
@@ -686,6 +726,7 @@ pub fn run(
                     fill(&mut l.gains, &gains, n, [100; 3]);
                     fill(&mut l.channels, &channels, n, [0, 1, 2]);
                     fill(&mut l.gamma, &gamma, n, 10);
+                    l.tuned = tuned;
                 }
             }
             Command::Colour {
@@ -733,13 +774,25 @@ pub fn run(
             }
             Command::LightFrom { header, first } => {
                 if let Some(l) = light(&mut lights, header).map(|i| &mut lights[i]) {
-                    l.test = Some((usize::from(first)..usize::MAX, Instant::now() + TEST));
+                    l.test = Some((
+                        Test::Find(usize::from(first)..usize::MAX),
+                        Instant::now() + TEST,
+                    ));
                 }
             }
             Command::LightOne { header, index } => {
                 if let Some(l) = light(&mut lights, header).map(|i| &mut lights[i]) {
                     let i = usize::from(index);
-                    l.test = Some((i..i + 1, Instant::now() + TEST));
+                    l.test = Some((Test::Find(i..i + 1), Instant::now() + TEST));
+                }
+            }
+            Command::Show {
+                header,
+                first,
+                values,
+            } => {
+                if let Some(l) = light(&mut lights, header).map(|i| &mut lights[i]) {
+                    l.test = Some((Test::Show(first.into(), values), Instant::now() + TEST));
                 }
             }
             Command::Writes(keys) => {

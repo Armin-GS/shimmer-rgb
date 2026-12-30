@@ -6,6 +6,7 @@ import { Space } from "../theme/space.slint";
 import { Row, StatusDot, GroupLabel, ListItem, Card, HoldButton, TimedButton, IconButton, Chip } from "../components/basics.slint";
 import { ColourChoice } from "../components/colours.slint";
 import { ScrollList, LineEdit, SpinBox, ComboBox, Slider, Button, ScrollView, CheckBox, Switch } from "../components/glass.slint";
+import { MatchState } from "match.slint";
 import { Marks, Floating, Scrim, Well, PageTitle, SectionTitle, ItemTitle, ItemText, BodyText, Emphasis, Caption, Hint } from "../components/classes.slint";
 
 export struct ComponentRow {
@@ -23,6 +24,10 @@ export struct ComponentRow {
     order: int,
     // gamma, 1 to 3
     gamma: float,
+    // a light behind a screen, and whether its colours follow matches made by eye instead of gamma
+    // and white balance
+    backlight: bool,
+    matched: bool,
 }
 
 export struct HeaderView {
@@ -333,8 +338,65 @@ component KeptRow inherits HorizontalLayout {
     @children
 }
 
-// Colour calibration of one component: white balance (red, green and blue in percent of full) and
-// the order it reads colours in.
+// White balance (red, green and blue in percent of full), colour order and gamma of one component.
+component ByHand inherits VerticalLayout {
+    in property <bool> enabled;
+    in property <ComponentRow> item;
+    callback set(int, int, int);
+    callback order(int);
+    callback gamma(float);
+    // a dragged slider keeps its own value: set them from the item when it changes
+    function sync() {
+        // no component: the neutral balance, not a colour turned all the way down
+        red.value = root.enabled ? root.item.red : 100;
+        green.value = root.enabled ? root.item.green : 100;
+        blue.value = root.enabled ? root.item.blue : 100;
+        gamma.value = max(1, root.item.gamma);
+    }
+    init => { self.sync(); }
+    changed item => { self.sync(); }
+    changed enabled => { self.sync(); }
+    spacing: 10px;
+    Caption { wrap: word-wrap; text: "Set the device colour to white, then lower the colour that shows too strongly."; }
+    HorizontalLayout {
+        spacing: 10px;
+        Caption { text: "R"; vertical-alignment: center; }
+        red := Slider { minimum: 0; maximum: 100; step: 1; enabled: root.enabled; changed(v) => { root.set(round(v), round(green.value), round(blue.value)); } }
+        Rectangle { width: 6px; horizontal-stretch: 0; }
+        Caption { text: "G"; vertical-alignment: center; }
+        green := Slider { minimum: 0; maximum: 100; step: 1; enabled: root.enabled; changed(v) => { root.set(round(red.value), round(v), round(blue.value)); } }
+        Rectangle { width: 6px; horizontal-stretch: 0; }
+        Caption { text: "B"; vertical-alignment: center; }
+        blue := Slider { minimum: 0; maximum: 100; step: 1; enabled: root.enabled; changed(v) => { root.set(round(red.value), round(green.value), round(v)); } }
+    }
+    HorizontalLayout {
+        spacing: 8px;
+        Caption { text: "Colour order"; vertical-alignment: center; horizontal-stretch: 1; }
+        ComboBox {
+            width: 150px;
+            enabled: root.enabled;
+            model: ["As the device", "RBG", "GRB", "GBR", "BRG", "BGR"];
+            index: root.item.order;
+            selected => { root.order(self.current-index); }
+        }
+    }
+    Caption { wrap: word-wrap; text: "If the test colours light the wrong colours, pick the order that shows them right."; }
+    HorizontalLayout {
+        spacing: 8px;
+        Caption { text: "Gamma"; vertical-alignment: center; }
+        gamma := Slider {
+            minimum: 1;
+            maximum: 3;
+            step: 0.1;
+            enabled: root.enabled;
+            changed(v) => { root.gamma(round(v * 10) / 10); }
+        }
+        Caption { text: gamma.value.to-fixed(1); min-width: 28px; vertical-alignment: center; }
+    }
+    Caption { wrap: word-wrap; text: "Above 1, dim colours get dimmer and mixed colours look deeper. 1 sends colours as drawn."; }
+}
+
+// Colour calibration of one component: by hand, or for a backlight matched to the screen.
 component BalanceCard inherits Card {
     in property <[string]> names;
     in property <ComponentRow> item;
@@ -342,17 +404,8 @@ component BalanceCard inherits Card {
     callback set(int, int, int);
     callback order(int);
     callback gamma(float);
-    // a dragged slider keeps its own value: set them from the item when it changes
-    function sync() {
-        // no component: the neutral balance, not a colour turned all the way down
-        red.value = root.names.length > 0 ? root.item.red : 100;
-        green.value = root.names.length > 0 ? root.item.green : 100;
-        blue.value = root.names.length > 0 ? root.item.blue : 100;
-        gamma.value = max(1, root.item.gamma);
-    }
-    init => { self.sync(); }
-    changed item => { self.sync(); }
-    changed names => { self.sync(); }
+    callback match();
+    callback forget();
     VerticalLayout {
         padding: Space.card;
         spacing: 10px;
@@ -366,45 +419,24 @@ component BalanceCard inherits Card {
                 current-index <=> root.index;
             }
         }
+        if root.item.backlight: Caption {
+            wrap: word-wrap;
+            text: root.item.matched ? "Matched to the screen, as it looks on your wall." : "A few test colours, made alike on the screen and the wall by eye, set everything below.";
+        }
+        if root.item.backlight: HorizontalLayout {
+            spacing: Space.gap;
+            Button { text: root.item.matched ? "Match again" : "Match to the screen"; primary: !root.item.matched; horizontal-stretch: 1; clicked => { root.match(); } }
+            if root.item.matched: Button { text: "Set by hand"; horizontal-stretch: 1; clicked => { root.forget(); } }
+        }
         // the test colour line
         @children
-        Caption { wrap: word-wrap; text: "Set the device colour to white, then lower the colour that shows too strongly."; }
-        HorizontalLayout {
-            spacing: 10px;
-            Caption { text: "R"; vertical-alignment: center; }
-            red := Slider { minimum: 0; maximum: 100; step: 1; enabled: root.names.length > 0; changed(v) => { root.set(round(v), round(green.value), round(blue.value)); } }
-            Rectangle { width: 6px; horizontal-stretch: 0; }
-            Caption { text: "G"; vertical-alignment: center; }
-            green := Slider { minimum: 0; maximum: 100; step: 1; enabled: root.names.length > 0; changed(v) => { root.set(round(red.value), round(v), round(blue.value)); } }
-            Rectangle { width: 6px; horizontal-stretch: 0; }
-            Caption { text: "B"; vertical-alignment: center; }
-            blue := Slider { minimum: 0; maximum: 100; step: 1; enabled: root.names.length > 0; changed(v) => { root.set(round(red.value), round(green.value), round(v)); } }
+        if !root.item.matched: ByHand {
+            enabled: root.names.length > 0;
+            item: root.item;
+            set(r, g, b) => { root.set(r, g, b); }
+            order(i) => { root.order(i); }
+            gamma(g) => { root.gamma(g); }
         }
-        HorizontalLayout {
-            spacing: 8px;
-            Caption { text: "Colour order"; vertical-alignment: center; horizontal-stretch: 1; }
-            ComboBox {
-                width: 150px;
-                enabled: root.names.length > 0;
-                model: ["As the device", "RBG", "GRB", "GBR", "BRG", "BGR"];
-                index: root.item.order;
-                selected => { root.order(self.current-index); }
-            }
-        }
-        Caption { wrap: word-wrap; text: "If the test colours light the wrong colours, pick the order that shows them right."; }
-        HorizontalLayout {
-            spacing: 8px;
-            Caption { text: "Gamma"; vertical-alignment: center; }
-            gamma := Slider {
-                minimum: 1;
-                maximum: 3;
-                step: 0.1;
-                enabled: root.names.length > 0;
-                changed(v) => { root.gamma(round(v * 10) / 10); }
-            }
-            Caption { text: gamma.value.to-fixed(1); min-width: 28px; vertical-alignment: center; }
-        }
-        Caption { wrap: word-wrap; text: "Above 1, dim colours get dimmer and mixed colours look deeper. 1 sends colours as drawn."; }
     }
 }
 
@@ -1294,6 +1326,8 @@ export component DevicesPage inherits Rectangle {
                     set(r, g, b) => { root.set-balance(root.number, root.balanced, r, g, b); }
                     order(i) => { root.set-order(root.number, root.balanced, i); }
                     gamma(g) => { root.set-gamma(root.number, root.balanced, g); }
+                    match => { MatchState.start(root.number, root.balanced, false); }
+                    forget => { MatchState.forget(root.number, root.balanced); }
                     TestColours {
                         pick(c, b) => { root.colour(root.number, 0, root.span, c, b); }
                     }

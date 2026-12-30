@@ -12,6 +12,9 @@ slint::include_modules!();
 mod audit;
 #[path = "../src/font.rs"]
 mod font;
+#[path = "../src/matching.rs"]
+#[allow(dead_code)]
+mod matching;
 #[path = "../src/themes.rs"]
 #[allow(dead_code)]
 mod themes;
@@ -759,6 +762,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             (2, "backlight-run"),
             (2, "backlight-carried"),
             (3, "scenes-backlight"),
+            (5, "match-order"),
+            (5, "match-white"),
+            (5, "match-colour"),
+            (5, "match-look"),
             (7, "settings-performance"),
             (7, "settings-updates"),
             (2, "led-editor-picked"),
@@ -844,6 +851,27 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 show_setup(&ui, &mut demo, &scenes.scene[0], 0);
                 ui.global::<LayoutState>().set_canvas(0);
             }
+            // a backlight matched to its screen, at one of the steps
+            let step = name.strip_prefix("match-");
+            if let Some(step) = step {
+                let all = tv_setup(false).header;
+                let c = (all.into_iter().flat_map(|h| h.component))
+                    .find(|c| c.zones().is_some())
+                    .unwrap();
+                let mut m = matching::Matching::new((9, 0, 0), &c, 1.78, step == "look").unwrap();
+                let on = match step {
+                    "white" => 1,
+                    "colour" => 3,
+                    _ => 0,
+                };
+                (0..on).for_each(|_| assert!(m.next(0.0, 0.0)));
+                m.draw(&ui);
+                if on > 0 {
+                    ui.global::<MatchState>().set_x(-0.24);
+                    ui.global::<MatchState>().set_y(0.12);
+                }
+            }
+            ui.global::<MatchState>().set_open(step.is_some());
             // a TV backlight around the desk's canvas, or on one of its own
             let tv = name.contains("backlight");
             if tv {

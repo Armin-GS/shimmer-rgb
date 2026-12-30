@@ -41,7 +41,7 @@ pub const CONTROL_PIPE: &str = if cfg!(feature = "sim") {
     "shimmer-rgb-control"
 };
 /// Raised whenever a message changes shape.
-pub const API_VERSION: u32 = 65;
+pub const API_VERSION: u32 = 66;
 
 /// The Task Scheduler task that starts `rgbd` at logon with administrator rights; the UI starts
 /// it through the task too when it exists.
@@ -101,6 +101,13 @@ pub enum Command {
     LightFrom { header: u8, first: u16 },
     /// Light one LED of a header, the rest dark (mapping where each LED sits); test lights too.
     LightOne { header: u8, index: u16 },
+    /// Send the LEDs of a header from `first` on these values as they are (no gamma, balance or
+    /// channel order; brightness counts), the rest dark: matching colours by eye. Test lights too.
+    Show {
+        header: u8,
+        first: u16,
+        values: Vec<[u8; 3]>,
+    },
     /// End the test lights now (every other board command ends them too).
     EndTest,
     /// Show a colour on LEDs `first..first + count` of a header.
@@ -210,13 +217,15 @@ pub enum Command {
     /// many LEDs each address lights (fans on a splitter), for the current limit, and the channel
     /// each LED takes from red, green and blue (`shimmer_config::channels`), and each LED's gamma in
     /// tenths (10 to 30); LEDs past the end stay at full, count once, keep the header's order and
-    /// a gamma of 1. Sent with `Layout`.
+    /// a gamma of 1. `tuned`: what matching the screen changes, by component. Sent with `Layout`.
     Balance {
         header: u8,
         gains: Vec<[u8; 3]>,
         copies: Vec<u8>,
         channels: Vec<[u8; 3]>,
         gamma: Vec<u8>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        tuned: Vec<shimmer_config::tune::Tuned>,
     },
     /// The network devices (WLED), OpenRGB zones and Dynamic Lighting arrays to stream to: each
     /// one's number (4 on, as in `Layout` and `Balance`) and host name or IP address, "openrgb:"
@@ -656,6 +665,18 @@ fn connect() -> Result<(File, File), String> {
     Err("The Shimmer RGB background program did not start within 5 seconds.".into())
 }
 
+/// The colour calibration of an output, with the canvases at `placing`.
+pub fn balance(h: &shimmer_config::HeaderSetup, placing: &[shimmer_config::Placing]) -> Command {
+    Command::Balance {
+        header: h.number,
+        gains: h.balance(),
+        copies: h.copies(),
+        channels: h.channels(),
+        gamma: h.gamma(),
+        tuned: h.tuned(placing),
+    }
+}
+
 /// The commands that hand the daemon a setup: the outputs to light, their memory writes and
 /// models, and each output's places and colour calibration, in the layout in use and, by name, in
 /// every saved layout (a scene may name one). The UI sends them when it connects; the daemon sends
@@ -682,13 +703,7 @@ pub fn setup_commands(setup: &shimmer_config::Setup) -> Vec<Command> {
             sizes: h.sizes(&placing),
             slices: h.slices(&placing),
         });
-        out.push(Command::Balance {
-            header: n,
-            gains: h.balance(),
-            copies: h.copies(),
-            channels: h.channels(),
-            gamma: h.gamma(),
-        });
+        out.push(balance(h, &placing));
     }
     for saved in &setup.layouts {
         let mut s = setup.clone();

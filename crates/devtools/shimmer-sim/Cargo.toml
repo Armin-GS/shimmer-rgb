@@ -17,6 +17,7 @@ required-features = ["sim"]
 
 [dependencies]
 shimmer-api = { path = "../../interface/shimmer-api" }
+shimmer-canvas = { path = "../../render/shimmer-canvas" }
 shimmer-config = { path = "../../control/shimmer-config" }
 shimmer-devices = { path = "../../hardware/shimmer-devices" }
 shimmer-platform = { path = "../../foundation/shimmer-platform" }
