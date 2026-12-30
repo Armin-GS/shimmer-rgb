@@ -4,7 +4,7 @@
 //! nothing. Nothing is kept beyond the grid, which lives in memory only. Duplication needs a
 //! per-monitor DPI aware process (`shimmer_platform::dpi_aware`).
 
-use shimmer_effects::{SCREEN, set_screen};
+use shimmer_effects::{SCREEN, from_light, set_screen, to_light};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 use windows::Win32::Foundation::{E_NOTIMPL, HMODULE};
@@ -15,7 +15,9 @@ use windows::Win32::Graphics::Direct3D11::{
     D3D11_RESOURCE_MISC_GENERATE_MIPS, D3D11_SDK_VERSION, D3D11_TEXTURE2D_DESC,
     D3D11_USAGE_DEFAULT, D3D11_USAGE_STAGING, D3D11CreateDevice, ID3D11Texture2D,
 };
-use windows::Win32::Graphics::Dxgi::Common::{DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_SAMPLE_DESC};
+use windows::Win32::Graphics::Dxgi::Common::{
+    DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_FORMAT_B8G8R8A8_UNORM_SRGB, DXGI_SAMPLE_DESC,
+};
 use windows::Win32::Graphics::Dxgi::{
     CreateDXGIFactory1, DXGI_ERROR_WAIT_TIMEOUT, DXGI_OUTDUPL_FRAME_INFO, DXGI_OUTPUT_DESC,
     IDXGIAdapter1, IDXGIFactory1, IDXGIOutput, IDXGIOutput1,
@@ -172,7 +174,8 @@ fn capture() -> windows::core::Result<()> {
                 Height: height,
                 MipLevels: mips,
                 ArraySize: 1,
-                Format: DXGI_FORMAT_B8G8R8A8_UNORM,
+                // the GPU then shrinks the picture as light, not by its values
+                Format: DXGI_FORMAT_B8G8R8A8_UNORM_SRGB,
                 SampleDesc: DXGI_SAMPLE_DESC {
                     Count: 1,
                     Quality: 0,
@@ -272,20 +275,26 @@ fn capture() -> windows::core::Result<()> {
     }
 }
 
-/// Averages a BGRA image (`pitch` bytes a row) into the screen grid: each cell gets the sum of
-/// its pixels' red, green and blue, and their count.
+/// Averages a BGRA image (`pitch` bytes a row) into the screen grid, as light: each cell gets its
+/// red, green and blue, and a count of 1.
 fn average(bgra: &[u8], pitch: usize, w: usize, h: usize, cells: &mut [[u32; 4]; CELLS]) {
+    // light in 65,535ths: a cell has a few dozen pixels at most
     cells.fill([0; 4]);
+    let light = |v: u8| (to_light(v) * 65_535.0).round() as u32;
     for y in 0..h {
         let row = &bgra[y * pitch..][..w * 4];
         let cy = y * SCREEN.1 / h;
         for (x, px) in row.chunks_exact(4).enumerate() {
             let c = &mut cells[cy * SCREEN.0 + x * SCREEN.0 / w];
-            c[0] += u32::from(px[2]);
-            c[1] += u32::from(px[1]);
-            c[2] += u32::from(px[0]);
+            c[0] += light(px[2]);
+            c[1] += light(px[1]);
+            c[2] += light(px[0]);
             c[3] += 1;
         }
+    }
+    for c in cells {
+        let mean = |k: usize| from_light(c[k] as f32 / (c[3].max(1) as f32 * 65_535.0)).into();
+        *c = [mean(0), mean(1), mean(2), 1];
     }
 }
 
@@ -454,7 +463,15 @@ mod tests {
         }
         let mut cells = [[0; 4]; CELLS];
         average(&img, pitch, w, h, &mut cells);
-        assert!(cells.iter().all(|c| c[3] == 4), "two by two pixels a cell");
+        assert_eq!(cells[0], [255, 0, 0, 1]);
+        assert_eq!(cells[CELLS - 1], [0, 0, 255, 1]);
+        // one row white, the next black: half the light, not half the value
+        let stripes: Vec<u8> = (0..w * h * 4)
+            .map(|i| if i / (w * 4) % 2 == 0 { 255 } else { 0 })
+            .collect();
+        let mut half = [[0; 4]; CELLS];
+        average(&stripes, w * 4, w, h, &mut half);
+        assert!(half.iter().all(|c| *c == [188, 188, 188, 1]));
         let mut shown = [[0; 3]; CELLS];
         let now = Instant::now();
         let mut film = Film::new(now);

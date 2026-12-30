@@ -2588,6 +2588,8 @@ pub fn set_screen(cells: &[Rgb]) {
     }
 }
 
+pub use shimmer_canvas::{from_light, to_light};
+
 /// The screen's colour at `x` and `y` (0 to 1), running smoothly from the middle of one cell of
 /// the grid to the next.
 pub fn screen_at(x: f32, y: f32) -> [f32; 3] {

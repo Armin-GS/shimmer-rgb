@@ -270,6 +270,10 @@ mod tests {
         let mut full = [255; 3];
         calibrate(&mut full, [0, 1, 2], 10, [100; 3], 10_000);
         assert_eq!(full, [255; 3]);
+        // gamma, white balance and brightness in one step: 40 on the curve is 4.33 of 255
+        let mut dark = [40; 3];
+        calibrate(&mut dark, [0, 1, 2], 22, [100, 90, 80], 10_000);
+        assert_eq!(dark, [4, 4, 3]);
     }
 
     #[test]
@@ -537,10 +541,12 @@ impl Follow {
 fn calibrate(px: &mut [u8; 3], channels: [u8; 3], gamma: u8, gains: [u8; 3], dim: u32) {
     *px = channels.map(|c| px[usize::from(c.min(2))]);
     for (c, g) in px.iter_mut().zip(gains) {
+        let mut v = f32::from(*c);
         if gamma != 10 {
-            *c = ((f32::from(*c) / 255.0).powf(f32::from(gamma) / 10.0) * 255.0).round() as u8;
+            v = (v / 255.0).powf(f32::from(gamma) / 10.0) * 255.0;
         }
-        // to the nearest: a dim colour cut down would lose its weaker channels and shift in hue
-        *c = ((u32::from(*c) * dim * u32::from(g.min(100)) + 500_000) / 1_000_000) as u8;
+        // rounded once, to the nearest: a dim colour cut down would lose its weaker channels and
+        // shift in hue
+        *c = (v * (dim * u32::from(g.min(100))) as f32 / 1e6).round() as u8;
     }
 }

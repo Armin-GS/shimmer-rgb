@@ -320,6 +320,28 @@ impl Zone {
     }
 }
 
+// ─── Light ────────────────────────────────────────────────────────
+/// The light a screen gives for a colour value (0 to 1): values are stored on a curve, so half the
+/// value is about a fifth of the light.
+pub fn to_light(v: u8) -> f32 {
+    static LIGHT: std::sync::LazyLock<[f32; 256]> = std::sync::LazyLock::new(|| {
+        std::array::from_fn(|v| match v as f32 / 255.0 {
+            v if v <= 0.04045 => v / 12.92,
+            v => ((v + 0.055) / 1.055).powf(2.4),
+        })
+    });
+    LIGHT[usize::from(v)]
+}
+
+/// The colour value a screen shows `light` (0 to 1) with.
+pub fn from_light(light: f32) -> u8 {
+    let v = match light {
+        l if l <= 0.003_130_8 => l * 12.92,
+        l => 1.055 * l.powf(1.0 / 2.4) - 0.055,
+    };
+    (v * 255.0).round() as u8
+}
+
 // ─── Samples ──────────────────────────────────────────────────────
 /// The canvas pixels each LED reads: the nearest pixel, every pixel of the round patch its size
 /// covers, or its zone, averaged.
@@ -327,6 +349,8 @@ pub struct Samples {
     px: Box<[u32]>,
     /// LED `k` reads `px[ends[k - 1]..ends[k]]` (from 0 for the first).
     ends: Box<[u32]>,
+    /// The LEDs that average their pixels as light (`to_light`): those with a box of the picture.
+    light: Box<[bool]>,
 }
 
 impl Samples {
@@ -347,7 +371,7 @@ impl Samples {
         zones: &[Option<Zone>],
     ) -> Self {
         let at = |v: f32, n: usize| (v.round().max(0.0) as usize).min(n - 1);
-        let (mut px, mut ends) = (Vec::new(), Vec::new());
+        let (mut px, mut ends, mut light) = (Vec::new(), Vec::new(), Vec::new());
         for (k, (x, y, r)) in points.into_iter().enumerate() {
             let r = r.min(MAX_RADIUS);
             let before = px.len();
@@ -374,10 +398,12 @@ impl Samples {
                 px.push((at(y, HEIGHT) * WIDTH + at(x, WIDTH)) as u32); // small, or wholly off the canvas
             }
             ends.push(px.len() as u32);
+            light.push(matches!(zones.get(k), Some(Some(Zone::Box(_)))));
         }
         Self {
             px: px.into(),
             ends: ends.into(),
+            light: light.into(),
         }
     }
 
@@ -408,6 +434,20 @@ impl Samples {
         self.ends.is_empty()
     }
 
+    /// The average of `patch`, the colours LED `k` reads; none when there are none.
+    fn average(&self, k: usize, patch: impl Iterator<Item = Rgb>) -> Option<Rgb> {
+        if self.light[k] {
+            let (sum, n) = patch.fold(([0.0f32; 3], 0u32), |(s, n), c| {
+                (std::array::from_fn(|i| s[i] + to_light(c[i])), n + 1)
+            });
+            return (n > 0).then(|| sum.map(|s| from_light(s / n as f32)));
+        }
+        let (sum, n) = patch.fold(([0u32; 3], 0u32), |(s, n), c| {
+            (std::array::from_fn(|i| s[i] + u32::from(c[i])), n + 1)
+        });
+        (n > 0).then(|| sum.map(|s| ((s + n / 2) / n) as u8))
+    }
+
     /// Like `sample`, for an effect drawn over the whole canvas and shown squeezed into `area`
     /// (`squeeze`): calls `each` with an LED's number and its average over the patch pixels inside
     /// the area; LEDs whose patch lies wholly outside it are skipped.
@@ -416,17 +456,11 @@ impl Samples {
         for (k, &end) in self.ends.iter().enumerate() {
             let patch = &self.px[from..end as usize];
             from = end as usize;
-            let (mut sum, mut n) = ([0u32; 3], 0u32);
-            for &i in patch {
-                if let Some(j) = squeeze(area, i as usize % WIDTH, i as usize / WIDTH) {
-                    for (s, &c) in sum.iter_mut().zip(&canvas.px[j]) {
-                        *s += u32::from(c);
-                    }
-                    n += 1;
-                }
-            }
-            if n > 0 {
-                each(k, sum.map(|s| ((s + n / 2) / n) as u8));
+            let inside = (patch.iter())
+                .filter_map(|&i| squeeze(area, i as usize % WIDTH, i as usize / WIDTH))
+                .map(|j| canvas.px[j]);
+            if let Some(c) = self.average(k, inside) {
+                each(k, c);
             }
         }
     }
@@ -435,21 +469,16 @@ impl Samples {
     /// both hold).
     pub fn sample(&self, canvas: &Canvas, out: &mut [Rgb]) {
         let mut from = 0;
-        for (o, &end) in out.iter_mut().zip(self.ends.iter()) {
+        for (k, (o, &end)) in out.iter_mut().zip(self.ends.iter()).enumerate() {
             let patch = &self.px[from..end as usize];
             from = end as usize;
             if let [one] = patch {
                 *o = canvas.px[*one as usize];
                 continue;
             }
-            let mut sum = [0u32; 3];
-            for &i in patch {
-                for (s, &c) in sum.iter_mut().zip(&canvas.px[i as usize]) {
-                    *s += u32::from(c);
-                }
+            if let Some(c) = self.average(k, patch.iter().map(|&i| canvas.px[i as usize])) {
+                *o = c;
             }
-            let n = patch.len() as u32;
-            *o = sum.map(|s| ((s + n / 2) / n) as u8);
         }
     }
 }
@@ -460,6 +489,27 @@ pub const MAX_RADIUS: f32 = 20.0;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_box_of_the_picture_averages_as_light_and_other_patches_by_value() {
+        assert!((0..=255).all(|v| from_light(to_light(v)) == v));
+        // half black, half white
+        let mut c = Canvas::default();
+        c.paint(|x, _| [if x < 10 { 0 } else { 255 }; 3]);
+        let s = Samples::zoned(
+            [(9.5, 20.0, 4.0), (0.0, 0.0, 0.0)],
+            &[None, Some(Zone::Box([0.0, 0.0, 20.0, 10.0]))],
+        );
+        let mut out = [[0; 3]; 2];
+        s.sample(&c, &mut out);
+        assert_eq!(out[1], [188; 3], "half the light of white");
+        assert!((120..=135).contains(&out[0][0]), "{:?}", out[0]);
+        let mut whole = [[0; 3]; 2];
+        s.sample_in(&c, [0.0, 0.0, WIDTH as f32, HEIGHT as f32], |k, v| {
+            whole[k] = v
+        });
+        assert_eq!(whole, out);
+    }
 
     #[test]
     fn a_picture_by_columns_is_the_same_on_every_row() {
@@ -552,7 +602,7 @@ mod tests {
         );
         let mut out = [[0; 3]; 3];
         s.sample(&c, &mut out);
-        assert_eq!(out, [[100, 0, 100], [0, 0, 200], [200, 0, 0]]);
+        assert_eq!(out, [[146, 0, 146], [0, 0, 200], [200, 0, 0]]);
     }
 
     #[test]

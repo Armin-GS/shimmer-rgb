@@ -35,7 +35,8 @@ pub struct Component {
     /// order differs (none: as the header).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub order: Option<String>,
-    /// Gamma applied to each channel before the white balance, 1 to 3 (none: 1, colours as sent).
+    /// Gamma applied to each channel before the white balance, 1 to 3 (1: colours as sent; none:
+    /// `usual_gamma`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gamma: Option<f32>,
     /// Width in mm of the round patch of the canvas each LED averages (none: the one point under
@@ -177,6 +178,16 @@ impl Component {
         (self.kind == backlight::KIND).then(|| {
             (self.backlight.clone()).unwrap_or_else(|| Backlight::new(self.leds, USUAL_SHAPE))
         })
+    }
+
+    /// The gamma it has until one is set: a backlight gives the light the screen gives for a
+    /// colour (2.2), everything else shows colours as sent (1).
+    pub fn usual_gamma(&self) -> f32 {
+        if self.kind == backlight::KIND {
+            2.2
+        } else {
+            1.0
+        }
     }
 
     /// Whether it can sample by slice: a fan or a pump.
@@ -512,7 +523,7 @@ impl HeaderSetup {
             .iter()
             .flat_map(|c| {
                 std::iter::repeat_n(
-                    (c.gamma.unwrap_or(1.0).clamp(1.0, 3.0) * 10.0).round() as u8,
+                    (c.gamma.unwrap_or(c.usual_gamma()).clamp(1.0, 3.0) * 10.0).round() as u8,
                     usize::from(c.leds),
                 )
             })
@@ -2281,6 +2292,14 @@ mod tests {
         assert_eq!(h.channels(), vec![[1, 0, 2], [0, 1, 2]]);
         h.component[1].gamma = Some(2.24);
         assert_eq!(h.gamma(), vec![10, 22]);
+        h.component[0].kind = backlight::KIND.into();
+        h.component[1].kind = backlight::KIND.into();
+        h.component[1].gamma = Some(1.0);
+        assert_eq!(
+            h.gamma(),
+            vec![22, 10],
+            "a backlight's own, until one is set"
+        );
     }
 
     #[test]

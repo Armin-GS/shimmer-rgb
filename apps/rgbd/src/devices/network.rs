@@ -226,6 +226,8 @@ impl Light {
             }
         };
         let mut ended = None;
+        // LEDs lit to be found, as bright whatever their gamma
+        let mut found = 0..0;
         if let Some((leds, steps, next)) = &mut self.blink {
             if *next <= now {
                 (*steps, *next) = (steps.saturating_sub(1), *next + BLINK);
@@ -236,10 +238,11 @@ impl Light {
                 self.blink = None;
             } else {
                 if *steps % 2 == 1 {
-                    identify(&mut self.out[leds]);
+                    identify(&mut self.out[leds.clone()]);
                 } else {
-                    self.out[leds].fill([0; 3]);
+                    self.out[leds.clone()].fill([0; 3]);
                 }
+                found = leds;
             }
         }
         if let Some((leds, until)) = &self.test {
@@ -249,16 +252,19 @@ impl Light {
                 let n = self.out.len();
                 self.out.fill([0; 3]);
                 identify(&mut self.out[leds.start.min(n)..leds.end.min(n)]);
+                found = 0..n;
             }
         }
         let dim = u32::from(brightness.min(100)) * u32::from(master.min(100));
-        for (((px, &gain), &ch), &gamma) in self
+        for (i, (((px, &gain), &ch), &gamma)) in self
             .out
             .iter_mut()
             .zip(&self.gains)
             .zip(&self.channels)
             .zip(&self.gamma)
+            .enumerate()
         {
+            let gamma = if found.contains(&i) { 10 } else { gamma };
             super::calibrate(px, ch, gamma, gain, dim);
         }
         if self.header {

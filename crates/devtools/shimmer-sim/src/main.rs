@@ -1636,7 +1636,8 @@ fn backlight(w: &mut World) -> Outcome {
 
     window.click("Layout")?;
     window.click("TV zone 1")?;
-    let near = |a: [u8; 3], b: [u8; 3]| (0..3).all(|i| a[i].abs_diff(b[i]) <= 8);
+    // a zone beside the middle of the screen holds a little of the blend from red to blue
+    let near = |a: [u8; 3], b: [u8; 3]| (0..3).all(|i| a[i].abs_diff(b[i]) <= 16);
     let shows = |what: &str, want: &[(usize, [u8; 3])]| {
         until(what, 5.0, || {
             let now = wled.shown();
@@ -1657,6 +1658,14 @@ fn backlight(w: &mut World) -> Outcome {
         (11, red),
     ];
     shows("each zone in the colour beside it", &halves)?;
+    // half the value is about a fifth of the light, on a screen and so on its backlight
+    w.set("screen", json!([[128, 128, 128]]))?;
+    shows(
+        "a grey as bright as the screen's",
+        &[(0, [56; 3]), (6, [56; 3])],
+    )?;
+    w.set("screen", json!([[255, 0, 0], [0, 0, 255]]))?;
+    shows("red and blue again", &halves)?;
 
     // the start of the top pulled in: its zone alone is lit meanwhile, then both ends and the
     // bottom have moved, in one step back with Undo

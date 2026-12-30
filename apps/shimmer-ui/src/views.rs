@@ -38,7 +38,7 @@ pub fn header_view(setup: &mut Setup, number: u8, blinking: &[[u16; 3]]) -> Head
             red: c.balance.map_or(100, |b| b[0]).into(),
             green: c.balance.map_or(100, |b| b[1]).into(),
             blue: c.balance.map_or(100, |b| b[2]).into(),
-            gamma: c.gamma.unwrap_or(1.0),
+            gamma: c.gamma.unwrap_or(c.usual_gamma()),
             order: ORDERS
                 .iter()
                 .position(|o| Some(*o) == c.order.as_deref())

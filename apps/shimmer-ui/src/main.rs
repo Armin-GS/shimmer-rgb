@@ -3363,7 +3363,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         let j = j.max(0) as usize;
         e(n, false, &|cs| {
             if let Some(c) = cs.get_mut(j) {
-                c.gamma = (g != 1.0).then_some(g);
+                c.gamma = (g != c.usual_gamma()).then_some(g);
             }
         });
         let rows = row_of(&*h, header_number(n))
