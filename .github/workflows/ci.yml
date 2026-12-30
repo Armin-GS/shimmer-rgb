@@ -1,6 +1,8 @@
 # Checks every push to main and every pull request that changes more than the website or the
-# docs: build, tests, the UI renders, lints, and the dependency policy (deny.toml). Uses the same
-# toolchain as a local build: Rust for x86_64-pc-windows-gnullvm with llvm-mingw's clang and lld.
+# docs: build, tests, the UI renders, lints, and the dependency policy (deny.toml). A push to main
+# also makes the packages, beside the tests, and tries the installer; the release workflow
+# publishes those very files. Uses the same toolchain as a local build: Rust for
+# x86_64-pc-windows-gnullvm with llvm-mingw's clang and lld.
 name: CI
 
 on:
@@ -29,6 +31,8 @@ jobs:
     name: Build and test
     runs-on: windows-latest
     timeout-minutes: 60
+    env:
+      CARGO_PROFILE_DEV_DEBUG: 0 # no debugger here: quicker to build, less to cache
     steps:
       - uses: actions/checkout@v7
 
@@ -61,19 +65,13 @@ jobs:
       - name: Formatting
         run: cargo fmt --all --check
 
-      # shared with the release workflow, which can read what main saves; a new Cargo.lock or Rust
-      # version, or a cache unused for 7 days, starts a fresh one
+      # a new Cargo.lock or Rust version, or a cache unused for 7 days, starts a fresh one
       - uses: Swatinem/rust-cache@v2
         with:
-          shared-key: windows
+          shared-key: test
 
       - name: Build
         run: cargo build --workspace --all-targets
-
-      # main also builds the packaged programs, so a release finds their dependencies compiled
-      - name: Release build (main)
-        if: github.ref == 'refs/heads/main'
-        run: cargo build --release -p rgbd -p shimmer-ui -p shimmerctl
 
       - name: Test
         run: cargo test --workspace
@@ -83,8 +81,18 @@ jobs:
           cargo run -p shimmer-devices --example compatibility
           git diff --exit-code -- docs/compatibility site/devices.json
 
+      # the program the build made, a quarter of the pages to a run
       - name: Render every page
-        run: cargo run -p shimmer-ui --example screens
+        shell: pwsh
+        run: |
+          $runs = 0..3 | ForEach-Object {
+            $env:AUDIT_PART = "$_/4"
+            $run = Start-Process target/debug/examples/screens.exe -NoNewWindow -PassThru
+            $null = $run.Handle # or its exit code is lost
+            $run
+          }
+          $runs | ForEach-Object { $_.WaitForExit() }
+          if ($runs.ExitCode -ne 0) { throw "Not every page could be drawn." }
 
       - name: Upload page renders
         uses: actions/upload-artifact@v7
@@ -96,6 +104,77 @@ jobs:
       # reported as annotations; not a gate yet
       - name: Clippy
         run: cargo clippy --workspace --all-targets
+
+  # the installer and the portable zip, each with its SHA-256; not for pull requests
+  package:
+    name: Package
+    if: github.event_name != 'pull_request'
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: llvm-mingw (cache)
+        id: llvm
+        uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}/${{ env.LLVM_MINGW }}
+          key: ${{ env.LLVM_MINGW }}
+
+      - name: llvm-mingw (download)
+        if: steps.llvm.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          $zip = "$env:RUNNER_TEMP\llvm-mingw.zip"
+          Invoke-WebRequest "https://github.com/mstorsjo/llvm-mingw/releases/download/$env:LLVM_MINGW_TAG/$env:LLVM_MINGW.zip" -OutFile $zip
+          Expand-Archive $zip -DestinationPath $env:RUNNER_TEMP
+
+      - name: llvm-mingw on PATH
+        shell: pwsh
+        run: Add-Content $env:GITHUB_PATH "$env:RUNNER_TEMP\$env:LLVM_MINGW\bin"
+
+      - name: Rust (gnullvm)
+        shell: pwsh
+        run: |
+          rustup toolchain install stable-x86_64-pc-windows-gnullvm --profile minimal
+          rustup default stable-x86_64-pc-windows-gnullvm
+          rustc -V
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: package
+
+      - name: WiX 5
+        run: |
+          dotnet tool install --global wix --version 5.0.2
+          wix extension add --global WixToolset.UI.wixext/5.0.2
+
+      # with PawnIO's latest signed installer
+      - name: Package
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ./tools/package.ps1 -Msi
+          foreach ($file in Get-ChildItem dist/* -File -Include *.zip, *.msi -Name) {
+            (Get-FileHash "dist/$file" -Algorithm SHA256).Hash.ToLower() + "  $file" | Out-File "dist/$file.sha256" -Encoding ascii
+          }
+
+      # the folder and shortcuts chosen are used, and kept by an update
+      - name: Try the installer
+        shell: pwsh
+        run: ./tools/test-installer.ps1
+
+      - name: Keep the packages for a release
+        uses: actions/upload-artifact@v7
+        with:
+          name: package
+          path: |
+            dist/*.zip*
+            dist/*.msi*
+          if-no-files-found: error
+          compression-level: 0 # compressed already
+          retention-days: 14
 
   deny:
     name: Dependencies (${{ matrix.checks }})

@@ -39,5 +39,6 @@ Memory leaks show as a slope, not a ceiling.
 
 Every push to `main` and every pull request: formatting, build, tests, a check that
 `docs/compatibility/` matches the device data, a render of every page (uploaded as an artifact),
-Clippy, and the dependency policy (`deny.toml`). A version tag builds the release packages
-(`.github/workflows/release.yml`).
+Clippy, and the dependency policy (`deny.toml`). A push to `main` also makes the packages and
+tries the installer, beside the tests; a version tag publishes the packages of its commit once
+everything has passed (`.github/workflows/release.yml`).

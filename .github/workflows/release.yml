@@ -1,49 +1,41 @@
-# Builds a release when a version tag is pushed: v1.2.3 for a release, v1.2.3-beta.1 or
-# v1.2.3-rc.1 for a pre-release. The tag must match the version in Cargo.toml. Nothing is built
-# until CI has passed on the tagged commit and the dependency policy holds in full, advisories
-# included; push main first, and when a check fails, fix it on main and move the unpublished tag
-# to the fixed commit. Starts from the toolchain and build caches CI saves on main (rebuilt when
-# they are missing or out of date). Tests, then tools/package.ps1 -Msi makes the installer and
-# the portable zip (with PawnIO's latest signed installer), each with its SHA-256, and publishes
-# them as a GitHub release (a pre-release when the tag has a suffix). A manual run checks the
-# dependencies and keeps the packages as a workflow artifact instead.
+# Publishes a release when a version tag is pushed: v1.2.3 for a release, v1.2.3-beta.1 or
+# v1.2.3-rc.1 for a pre-release. The tag must match the version in Cargo.toml. It publishes the
+# packages CI made from the tagged commit on main and tried there, once CI has passed on it and the
+# dependency policy holds in full, advisories included; push main first, and when a check fails,
+# fix it on main and move the unpublished tag to the fixed commit. CI keeps its packages for 14
+# days; after that, run CI again on the commit.
 name: Release
 
 on:
   push:
     tags: ["v*"]
-  workflow_dispatch:
 
 permissions:
-  contents: write
-
-env:
-  CARGO_TERM_COLOR: always
-  CARGO_INCREMENTAL: 0
-  LLVM_MINGW: llvm-mingw-20261202-ucrt-x86_64
-  LLVM_MINGW_TAG: "20261202"
+  contents: read
 
 jobs:
-  # CI on the tagged commit (build, tests, formatting, renders, licences): waited for, and it must
-  # pass; the tag is pushed after main, so its run has started or ended by now
+  # CI on the tagged commit (build, tests, formatting, renders, licences, the packages): waited
+  # for, and it must pass; the tag is pushed after main, so its run has started or ended by now
   ci:
     name: CI passed on this commit
-    if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
     timeout-minutes: 90
+    outputs:
+      run: ${{ steps.wait.outputs.run }}
     permissions:
       actions: read
       contents: read
     steps:
       - name: Wait for CI
+        id: wait
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
           for i in $(seq 1 170); do
-            run=$(gh run list --workflow CI --commit "$GITHUB_SHA" --event push --limit 1 --json status,conclusion --jq '.[0] // empty | "\(.status) \(.conclusion)"')
+            run=$(gh run list --workflow CI --commit "$GITHUB_SHA" --event push --limit 1 --json databaseId,status,conclusion --jq '.[0] // empty | "\(.status) \(.conclusion) \(.databaseId)"')
             case "$run" in
-              "completed success") echo "CI passed"; exit 0 ;;
+              "completed success "*) echo "run=${run##* }" >> "$GITHUB_OUTPUT"; echo "CI passed"; exit 0 ;;
               completed*) echo "::error::CI on this commit ended: $run. Fix it on main, then move the tag."; exit 1 ;;
               "") [ "$i" -gt 20 ] && { echo "::error::No CI run for this commit: push main before the tag."; exit 1; } ;;
             esac
@@ -68,75 +60,33 @@ jobs:
         with:
           command: check ${{ matrix.checks }}
 
-  package:
-    # a manual run skips the CI wait, never the dependency policy
+  publish:
+    name: Publish
     needs: [ci, deny]
-    if: ${{ !cancelled() && needs.deny.result == 'success' && (needs.ci.result == 'success' || needs.ci.result == 'skipped') }}
-    runs-on: windows-latest
-    timeout-minutes: 60
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      actions: read # the packages of the CI run
+      contents: write # the release
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0 # the release notes list the commits since the previous tag
 
-      - name: llvm-mingw (cache)
-        id: llvm
-        uses: actions/cache/restore@v6
-        with:
-          path: ${{ runner.temp }}/${{ env.LLVM_MINGW }}
-          key: ${{ env.LLVM_MINGW }}
-
-      - name: llvm-mingw (download)
-        if: steps.llvm.outputs.cache-hit != 'true'
-        shell: pwsh
-        run: |
-          $zip = "$env:RUNNER_TEMP\llvm-mingw.zip"
-          Invoke-WebRequest "https://github.com/mstorsjo/llvm-mingw/releases/download/$env:LLVM_MINGW_TAG/$env:LLVM_MINGW.zip" -OutFile $zip
-          Expand-Archive $zip -DestinationPath $env:RUNNER_TEMP
-
-      - name: llvm-mingw on PATH
-        shell: pwsh
-        run: Add-Content $env:GITHUB_PATH "$env:RUNNER_TEMP\$env:LLVM_MINGW\bin"
-
-      - name: Rust (gnullvm)
-        shell: pwsh
-        run: |
-          rustup toolchain install stable-x86_64-pc-windows-gnullvm --profile minimal
-          rustup default stable-x86_64-pc-windows-gnullvm
-
-      # what CI saved on main: the crates, and the dependencies built for tests and for the package;
-      # a tag's own cache could not be read by the next tag, so nothing is saved here
-      - uses: Swatinem/rust-cache@v2
-        with:
-          shared-key: windows
-          save-if: false
-
-      # the same tests CI runs, in the same build mode, so they reuse its cache
-      - name: Test
-        run: cargo test --workspace
-
-      - name: WiX 5
-        run: |
-          dotnet tool install --global wix --version 5.0.2
-          wix extension add --global WixToolset.UI.wixext/5.0.2
-
-      - name: Package
-        shell: pwsh
+      - name: The packages CI made
         env:
           GH_TOKEN: ${{ github.token }}
+          RUN: ${{ needs.ci.outputs.run }}
         run: |
-          ./tools/package.ps1 -Msi
-          foreach ($file in Get-ChildItem dist/* -File -Include *.zip, *.msi -Name) {
-            (Get-FileHash "dist/$file" -Algorithm SHA256).Hash.ToLower() + "  $file" | Out-File "dist/$file.sha256" -Encoding ascii
-          }
-
-      # the folder and shortcuts chosen are used, and kept by an update
-      - name: Try the installer
-        shell: pwsh
-        run: ./tools/test-installer.ps1
+          gh run download "$RUN" --name package --dir dist
+          cd dist
+          for file in *.sha256; do tr -d '\r' < "$file" | sha256sum --check; done
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' ../Cargo.toml | head -1)
+          for file in "Shimmer-RGB-$version-setup.msi" "Shimmer-RGB-$version-portable.zip"; do
+            test -f "$file" && test -f "$file.sha256"
+          done
 
       - name: Publish release
-        if: startsWith(github.ref, 'refs/tags/')
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
@@ -173,12 +123,3 @@ jobs:
           $lines = foreach ($g in $groups.Keys) { if ($groups[$g]) { "## $g"; ""; $groups[$g]; "" } }
           ($download + $lines) -join "`n" | Out-File notes.md -Encoding utf8
           gh release create $tag (Get-ChildItem dist -File | ForEach-Object FullName) $pre --notes-file notes.md --generate-notes --title "Shimmer RGB $tag"
-
-      - name: Keep the package (manual runs)
-        if: "!startsWith(github.ref, 'refs/tags/')"
-        uses: actions/upload-artifact@v7
-        with:
-          name: package
-          path: |
-            dist/*.zip*
-            dist/*.msi*

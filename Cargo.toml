@@ -23,3 +23,7 @@ opt-level = 3
 lto = "thin"
 codegen-units = 1
 strip = true
+
+# the window is one large crate: in four parts it builds in 60% of the time, 10% larger
+[profile.release.package.shimmer-ui]
+codegen-units = 4
