@@ -1,7 +1,8 @@
 //! Looks at the chosen display, else the main one (Desktop Duplication), and hands the effects a
 //! small grid of its colours (`shimmer_effects::SCREEN`). The GPU shrinks each new frame through its
 //! mip chain, so the processor reads a few thousand pixels, not millions; a still screen costs
-//! nothing. Nothing is kept beyond the grid, which lives in memory only. Duplication needs a
+//! nothing. With HDR the picture is read as light: ordinary white is full, and anything brighter
+//! keeps its hue at full. Nothing is kept beyond the grid, which lives in memory only. Duplication needs a
 //! per-monitor DPI aware process (`shimmer_platform::dpi_aware`).
 
 use shimmer_effects::{SCREEN, from_light, set_screen, to_light};
@@ -13,14 +14,16 @@ use windows::Win32::Graphics::Direct3D11::{
     D3D11_BIND_RENDER_TARGET, D3D11_BIND_SHADER_RESOURCE, D3D11_CPU_ACCESS_READ,
     D3D11_CREATE_DEVICE_BGRA_SUPPORT, D3D11_MAP_READ, D3D11_MAPPED_SUBRESOURCE,
     D3D11_RESOURCE_MISC_GENERATE_MIPS, D3D11_SDK_VERSION, D3D11_TEXTURE2D_DESC,
-    D3D11_USAGE_DEFAULT, D3D11_USAGE_STAGING, D3D11CreateDevice, ID3D11Texture2D,
+    D3D11_USAGE_DEFAULT, D3D11_USAGE_STAGING, D3D11CreateDevice, ID3D11ShaderResourceView,
+    ID3D11Texture2D,
 };
 use windows::Win32::Graphics::Dxgi::Common::{
-    DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_FORMAT_B8G8R8A8_UNORM_SRGB, DXGI_SAMPLE_DESC,
+    DXGI_FORMAT, DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_FORMAT_B8G8R8A8_UNORM_SRGB,
+    DXGI_FORMAT_R16G16B16A16_FLOAT, DXGI_SAMPLE_DESC,
 };
 use windows::Win32::Graphics::Dxgi::{
     CreateDXGIFactory1, DXGI_ERROR_WAIT_TIMEOUT, DXGI_OUTDUPL_FRAME_INFO, DXGI_OUTPUT_DESC,
-    IDXGIAdapter1, IDXGIFactory1, IDXGIOutput, IDXGIOutput1,
+    IDXGIAdapter1, IDXGIFactory1, IDXGIOutput, IDXGIOutput1, IDXGIOutput5,
 };
 use windows::core::Interface;
 
@@ -30,6 +33,8 @@ static LEASE: crate::Lease = crate::Lease::new(crate::SCREEN);
 const WAIT_MS: u32 = 100;
 /// The shortest time between two frames read (about 30 a second).
 const GAP: Duration = Duration::from_millis(33);
+/// How often the brightness of ordinary white on an HDR display is read again.
+const WHITE: Duration = Duration::from_secs(5);
 const CELLS: usize = SCREEN.0 * SCREEN.1;
 
 /// Keeps the capture running for about the next second (starting it if needed).
@@ -131,8 +136,9 @@ fn capture() -> windows::core::Result<()> {
                 })
             })
             .or(all.first())
-            .map(|(a, o, _)| (a.clone(), o.clone()))
+            .map(|(a, o, d)| (a.clone(), (o.clone(), name(d))))
             .ok_or_else(windows::core::Error::empty)?;
+        let (output, on) = output;
         let (mut device, mut context) = (None, None);
         D3D11CreateDevice(
             &adapter,
@@ -149,11 +155,18 @@ fn capture() -> windows::core::Result<()> {
             device.ok_or_else(windows::core::Error::empty)?,
             context.ok_or_else(windows::core::Error::empty)?,
         );
-        let output: IDXGIOutput1 = output.cast()?;
-        let dup = output.DuplicateOutput(&device)?;
-        // shortcut: the textures take the mode's size and 8-bit colour; a frame of another size or
-        // format (portrait, HDR) stops the capture with a message; read them by sizing the textures
-        // from the first frame and converting half floats when a user needs it
+        // an HDR picture as light, any other in 8-bit colour; without this call (before Windows 10
+        // 1703) always 8-bit, an HDR picture cut off at 80 nits
+        let dup = match output.cast::<IDXGIOutput5>() {
+            Ok(o) => o.DuplicateOutput1(
+                &device,
+                0,
+                &[DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_FORMAT_R16G16B16A16_FLOAT],
+            )?,
+            Err(_) => output.cast::<IDXGIOutput1>()?.DuplicateOutput(&device)?,
+        };
+        // shortcut: the textures take the mode's size; a frame of another size (portrait) stops the
+        // capture with a message; size them from the first frame when a user needs it
         let mode = dup.GetDesc().ModeDesc;
         let (w, h) = (mode.Width, mode.Height);
         // the smallest mip level that still has at least two pixels per cell each way
@@ -161,7 +174,8 @@ fn capture() -> windows::core::Result<()> {
             .take_while(|k| (w >> k) as usize >= SCREEN.0 * 2 && (h >> k) as usize >= SCREEN.1 * 2)
             .count() as u32;
         let (lw, lh) = (w >> level, h >> level);
-        let texture = |width,
+        let texture = |format,
+                       width,
                        height,
                        mips,
                        usage,
@@ -174,8 +188,7 @@ fn capture() -> windows::core::Result<()> {
                 Height: height,
                 MipLevels: mips,
                 ArraySize: 1,
-                // the GPU then shrinks the picture as light, not by its values
-                Format: DXGI_FORMAT_B8G8R8A8_UNORM_SRGB,
+                Format: format,
                 SampleDesc: DXGI_SAMPLE_DESC {
                     Count: 1,
                     Quality: 0,
@@ -189,27 +202,36 @@ fn capture() -> windows::core::Result<()> {
             device.CreateTexture2D(&desc, None, Some(&mut t))?;
             t.ok_or_else(windows::core::Error::empty)
         };
-        let mips = texture(
-            w,
-            h,
-            level + 1,
-            D3D11_USAGE_DEFAULT,
-            D3D11_BIND_RENDER_TARGET.0 | D3D11_BIND_SHADER_RESOURCE.0,
-            0,
-            D3D11_RESOURCE_MISC_GENERATE_MIPS.0,
-        )?;
-        let small = texture(
-            lw,
-            lh,
-            1,
-            D3D11_USAGE_STAGING,
-            0,
-            D3D11_CPU_ACCESS_READ.0,
-            0,
-        )?;
-        let mut view = None;
-        device.CreateShaderResourceView(&mips, None, Some(&mut view))?;
-        let view = view.ok_or_else(windows::core::Error::empty)?;
+        // the picture with its smaller copies, their view, and the small one the processor reads
+        type Shrink = (ID3D11Texture2D, ID3D11ShaderResourceView, ID3D11Texture2D);
+        let shrink = |format| -> windows::core::Result<Shrink> {
+            let mips = texture(
+                format,
+                w,
+                h,
+                level + 1,
+                D3D11_USAGE_DEFAULT,
+                D3D11_BIND_RENDER_TARGET.0 | D3D11_BIND_SHADER_RESOURCE.0,
+                0,
+                D3D11_RESOURCE_MISC_GENERATE_MIPS.0,
+            )?;
+            let small = texture(
+                format,
+                lw,
+                lh,
+                1,
+                D3D11_USAGE_STAGING,
+                0,
+                D3D11_CPU_ACCESS_READ.0,
+                0,
+            )?;
+            let mut view = None;
+            device.CreateShaderResourceView(&mips, None, Some(&mut view))?;
+            Ok((mips, view.ok_or_else(windows::core::Error::empty)?, small))
+        };
+        // made for the first frame, and again when the display changes to HDR or back
+        let mut made: Option<(DXGI_FORMAT, Shrink)> = None;
+        let (mut white, mut white_read) = (shimmer_platform::sdr_white(&on), Instant::now());
         let (mut cells, mut shown) = ([[0u32; 4]; CELLS], [[0u8; 3]; CELLS]);
         let (mut asked, mut settled) = (Instant::now(), true);
         let mut film = Film::new(asked);
@@ -238,34 +260,47 @@ fn capture() -> windows::core::Result<()> {
                 dup.ReleaseFrame()?; // only the pointer moved
                 continue;
             }
-            let copied = frame.ok_or_else(windows::core::Error::empty).and_then(|f| f.cast::<ID3D11Texture2D>()).and_then(|desktop| {
+            let hdr = frame.ok_or_else(windows::core::Error::empty).and_then(|f| f.cast::<ID3D11Texture2D>()).and_then(|desktop| {
                 // a copy between textures of another format or size would silently do nothing
                 let mut d = D3D11_TEXTURE2D_DESC::default();
                 desktop.GetDesc(&mut d);
-                if d.Format != DXGI_FORMAT_B8G8R8A8_UNORM || (d.Width, d.Height) != (w, h) {
-                    return Err(windows::core::Error::new(E_NOTIMPL, "this display sends its picture in a form the Screen effect does not read (HDR on, or turned to portrait)"));
+                let hdr = d.Format == DXGI_FORMAT_R16G16B16A16_FLOAT;
+                if !(hdr || d.Format == DXGI_FORMAT_B8G8R8A8_UNORM) || (d.Width, d.Height) != (w, h) {
+                    return Err(windows::core::Error::new(E_NOTIMPL, "this display sends its picture in a form the Screen effect does not read (turned to portrait)"));
                 }
-                context.CopySubresourceRegion(&mips, 0, 0, 0, 0, &desktop, 0, None);
-                Ok(())
+                if made.as_ref().is_none_or(|(f, _)| *f != d.Format) {
+                    // 8-bit colour under its other name, so the GPU shrinks it as light too
+                    let format = if hdr { d.Format } else { DXGI_FORMAT_B8G8R8A8_UNORM_SRGB };
+                    made = Some((d.Format, shrink(format)?));
+                }
+                if let Some((_, (mips, ..))) = &made {
+                    context.CopySubresourceRegion(mips, 0, 0, 0, 0, &desktop, 0, None);
+                }
+                Ok(hdr)
             });
             dup.ReleaseFrame()?;
-            copied?;
-            context.GenerateMips(&view);
-            context.CopySubresourceRegion(&small, 0, 0, 0, 0, &mips, level, None);
+            let hdr = hdr?;
+            let Some((_, (mips, view, small))) = &made else {
+                continue;
+            };
+            context.GenerateMips(view);
+            context.CopySubresourceRegion(small, 0, 0, 0, 0, mips, level, None);
+            if hdr && white_read.elapsed() > WHITE {
+                (white, white_read) = (shimmer_platform::sdr_white(&on), Instant::now());
+            }
             let mut mapped = D3D11_MAPPED_SUBRESOURCE::default();
-            context.Map(&small, 0, D3D11_MAP_READ, 0, Some(&mut mapped))?;
+            context.Map(small, 0, D3D11_MAP_READ, 0, Some(&mut mapped))?;
             let bytes = std::slice::from_raw_parts(
                 mapped.pData as *const u8,
                 mapped.RowPitch as usize * lh as usize,
             );
-            average(
-                bytes,
-                mapped.RowPitch as usize,
-                lw as usize,
-                lh as usize,
-                &mut cells,
-            );
-            context.Unmap(&small, 0);
+            let (pitch, size) = (mapped.RowPitch as usize, (lw as usize, lh as usize));
+            if hdr {
+                average(bytes, pitch, size, &mut cells, |px| light_hdr(px, white));
+            } else {
+                average(bytes, pitch, size, &mut cells, light);
+            }
+            context.Unmap(small, 0);
             settled = !film.ease(&cells, &mut shown, Instant::now());
             set_screen(&shown);
             std::thread::sleep(GAP);
@@ -275,26 +310,54 @@ fn capture() -> windows::core::Result<()> {
     }
 }
 
-/// Averages a BGRA image (`pitch` bytes a row) into the screen grid, as light: each cell gets its
-/// red, green and blue, and a count of 1.
-fn average(bgra: &[u8], pitch: usize, w: usize, h: usize, cells: &mut [[u32; 4]; CELLS]) {
-    // light in 65,535ths: a cell has a few dozen pixels at most
-    cells.fill([0; 4]);
-    let light = |v: u8| (to_light(v) * 65_535.0).round() as u32;
+/// The light of a pixel in 8-bit colour (blue, green, red, unused).
+fn light(px: &[u8; 4]) -> [f32; 3] {
+    [px[2], px[1], px[0]].map(to_light)
+}
+
+/// The light of an HDR pixel (red, green, blue and alpha as half floats, 1 for 80 nits), 1 for
+/// ordinary white, which is `white` times 80 nits. A colour outside the usual range is negative
+/// in one of them, taken as none.
+fn light_hdr(px: &[u8; 8], white: f32) -> [f32; 3] {
+    std::array::from_fn(|k| (half(u16::from_le_bytes([px[2 * k], px[2 * k + 1]])) / white).max(0.0))
+}
+
+/// The value of a half float.
+fn half(v: u16) -> f32 {
+    let (exponent, part) = (i32::from(v >> 10 & 31), f32::from(v & 1023) / 1024.0);
+    let size = match exponent {
+        0 => part * 2f32.powi(-14),
+        31 => 0.0, // not a colour
+        e => (1.0 + part) * 2f32.powi(e - 15),
+    };
+    if v >> 15 == 0 { size } else { -size }
+}
+
+/// Averages an image (`pitch` bytes a row, `size` across and down, `N` bytes a pixel) into the
+/// screen grid by the light of its pixels: each cell gets its red, green and blue, and a count of 1.
+fn average<const N: usize>(
+    image: &[u8],
+    pitch: usize,
+    (w, h): (usize, usize),
+    cells: &mut Cells,
+    light: impl Fn(&[u8; N]) -> [f32; 3],
+) {
+    let mut sums = [[0.0f32; 4]; CELLS];
     for y in 0..h {
-        let row = &bgra[y * pitch..][..w * 4];
         let cy = y * SCREEN.1 / h;
-        for (x, px) in row.chunks_exact(4).enumerate() {
-            let c = &mut cells[cy * SCREEN.0 + x * SCREEN.0 / w];
-            c[0] += light(px[2]);
-            c[1] += light(px[1]);
-            c[2] += light(px[0]);
-            c[3] += 1;
+        for (x, px) in image[y * pitch..][..w * N].as_chunks().0.iter().enumerate() {
+            let sum = &mut sums[cy * SCREEN.0 + x * SCREEN.0 / w];
+            let [r, g, b] = light(px);
+            for (s, v) in sum.iter_mut().zip([r, g, b, 1.0]) {
+                *s += v;
+            }
         }
     }
-    for c in cells {
-        let mean = |k: usize| from_light(c[k] as f32 / (c[3].max(1) as f32 * 65_535.0)).into();
-        *c = [mean(0), mean(1), mean(2), 1];
+    for (cell, [r, g, b, n]) in cells.iter_mut().zip(sums) {
+        // brighter than white: as bright as it goes, in the same hue
+        let full = r.max(g).max(b).max(n).max(1.0);
+        let [r, g, b] = [r, g, b].map(|v| from_light(v / full).into());
+        *cell = [r, g, b, 1];
     }
 }
 
@@ -462,7 +525,7 @@ mod tests {
             }
         }
         let mut cells = [[0; 4]; CELLS];
-        average(&img, pitch, w, h, &mut cells);
+        average(&img, pitch, (w, h), &mut cells, light);
         assert_eq!(cells[0], [255, 0, 0, 1]);
         assert_eq!(cells[CELLS - 1], [0, 0, 255, 1]);
         // one row white, the next black: half the light, not half the value
@@ -470,8 +533,26 @@ mod tests {
             .map(|i| if i / (w * 4) % 2 == 0 { 255 } else { 0 })
             .collect();
         let mut half = [[0; 4]; CELLS];
-        average(&stripes, w * 4, w, h, &mut half);
+        average(&stripes, w * 4, (w, h), &mut half, light);
         assert!(half.iter().all(|c| *c == [188, 188, 188, 1]));
+        // HDR with white at 200 nits: left half white, right half a red five times as bright
+        let one = |v: f32| -> [u8; 2] {
+            let e = v.log2().floor();
+            let part = ((v / e.exp2() - 1.0) * 1024.0) as u16;
+            (((e as i32 + 15) as u16) << 10 | part).to_le_bytes()
+        };
+        let (full, over, dim) = (one(2.5), one(12.5), one(1.25));
+        let hdr: Vec<u8> = (0..w * h)
+            .flat_map(|i| match i % w {
+                x if x < w / 2 => [full, full, full, full].concat(),
+                _ => [over, dim, [0; 2], full].concat(),
+            })
+            .collect();
+        let mut lit = [[0; 4]; CELLS];
+        average(&hdr, w * 8, (w, h), &mut lit, |px| light_hdr(px, 2.5));
+        assert_eq!(lit[0], [255, 255, 255, 1], "ordinary white is full");
+        assert_eq!(lit[CELLS - 1], [255, 89, 0, 1], "brighter keeps its hue");
+        assert_eq!(super::half(0xBC00), -1.0);
         let mut shown = [[0; 3]; CELLS];
         let now = Instant::now();
         let mut film = Film::new(now);

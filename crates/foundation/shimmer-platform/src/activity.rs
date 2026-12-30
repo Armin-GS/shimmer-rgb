@@ -92,15 +92,14 @@ pub fn displays() -> Vec<String> {
     last.clone()
 }
 
-fn active_displays() -> Option<Vec<String>> {
+/// How Windows sends a picture to each display in use; none while it does not answer.
+fn paths() -> Option<Vec<windows_sys::Win32::Devices::Display::DISPLAYCONFIG_PATH_INFO>> {
     use windows_sys::Win32::Devices::Display::{
-        DISPLAYCONFIG_DEVICE_INFO_GET_TARGET_NAME, DISPLAYCONFIG_TARGET_DEVICE_NAME,
-        DisplayConfigGetDeviceInfo, GetDisplayConfigBufferSizes, QDC_ONLY_ACTIVE_PATHS,
-        QueryDisplayConfig,
+        GetDisplayConfigBufferSizes, QDC_ONLY_ACTIVE_PATHS, QueryDisplayConfig,
     };
     // SAFETY: Windows fills the buffers up to the lengths given, which it writes back; every struct
     // is plain data for which zero is a value
-    let paths = unsafe {
+    unsafe {
         let (mut paths, mut modes) = (0, 0);
         if GetDisplayConfigBufferSizes(QDC_ONLY_ACTIVE_PATHS, &mut paths, &mut modes) != 0 {
             return None;
@@ -120,9 +119,50 @@ fn active_displays() -> Option<Vec<String>> {
             return None;
         }
         path.truncate(paths as usize);
-        path
+        Some(path)
+    }
+}
+
+/// How bright Windows shows ordinary white on the display with this device name
+/// (`\\.\DISPLAY1`), in units of 80 nits: 1 without HDR, else as the "SDR content brightness"
+/// setting says. 1 while Windows does not answer.
+pub fn sdr_white(device: &str) -> f32 {
+    use windows_sys::Win32::Devices::Display::{
+        DISPLAYCONFIG_DEVICE_INFO_GET_SDR_WHITE_LEVEL, DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME,
+        DISPLAYCONFIG_SDR_WHITE_LEVEL, DISPLAYCONFIG_SOURCE_DEVICE_NAME,
+        DisplayConfigGetDeviceInfo,
     };
-    let mut names: Vec<String> = paths
+    let level = paths().unwrap_or_default().iter().find_map(|p| {
+        // SAFETY: each header says what is asked and how large the struct is that Windows fills
+        unsafe {
+            let mut s: DISPLAYCONFIG_SOURCE_DEVICE_NAME = std::mem::zeroed();
+            s.header.r#type = DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME;
+            s.header.size = size_of::<DISPLAYCONFIG_SOURCE_DEVICE_NAME>() as u32;
+            s.header.adapterId = p.sourceInfo.adapterId;
+            s.header.id = p.sourceInfo.id;
+            if DisplayConfigGetDeviceInfo(&mut s.header) != 0
+                || text(&s.viewGdiDeviceName) != device
+            {
+                return None;
+            }
+            let mut w: DISPLAYCONFIG_SDR_WHITE_LEVEL = std::mem::zeroed();
+            w.header.r#type = DISPLAYCONFIG_DEVICE_INFO_GET_SDR_WHITE_LEVEL;
+            w.header.size = size_of::<DISPLAYCONFIG_SDR_WHITE_LEVEL>() as u32;
+            w.header.adapterId = p.targetInfo.adapterId;
+            w.header.id = p.targetInfo.id;
+            (DisplayConfigGetDeviceInfo(&mut w.header) == 0).then_some(w.SDRWhiteLevel)
+        }
+    });
+    // in thousandths of 80 nits
+    level.map_or(1.0, |l| (l as f32 / 1000.0).max(1.0))
+}
+
+fn active_displays() -> Option<Vec<String>> {
+    use windows_sys::Win32::Devices::Display::{
+        DISPLAYCONFIG_DEVICE_INFO_GET_TARGET_NAME, DISPLAYCONFIG_TARGET_DEVICE_NAME,
+        DisplayConfigGetDeviceInfo,
+    };
+    let mut names: Vec<String> = paths()?
         .iter()
         .filter_map(|p| {
             // SAFETY: the header says what is asked and how large the struct is that Windows fills
