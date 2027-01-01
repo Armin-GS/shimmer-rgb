@@ -1,7 +1,7 @@
 //! Prints the Gigabyte Fusion 2 controller's own description. Sends only the read requests `60`
 //! and `61`.
 
-use shimmer_devices::vendors::gigabyte_fusion2::{Fusion2, PIDS, USAGE, USAGE_PAGE, VID};
+use shimmer_devices::vendors::gigabyte::{Fusion2, PIDS, USAGE, USAGE_PAGE, VID};
 
 fn main() -> std::io::Result<()> {
     let (dev, pid) = shimmer_transport::open_hid(VID, &PIDS, USAGE_PAGE, USAGE)?;

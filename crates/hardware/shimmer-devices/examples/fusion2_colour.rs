@@ -1,7 +1,7 @@
 //! Streams dim red, green and blue to ARGB headers 1 to 3 (32 LEDs each) for 15 seconds, then
 //! hands them back to the board's built-in effects. Volatile commands only.
 
-use shimmer_devices::vendors::gigabyte_fusion2::{Fusion2, Header, PIDS, USAGE, USAGE_PAGE, VID};
+use shimmer_devices::vendors::gigabyte::{Fusion2, Header, PIDS, USAGE, USAGE_PAGE, VID};
 use std::{thread, time::Duration};
 
 fn main() -> std::io::Result<()> {

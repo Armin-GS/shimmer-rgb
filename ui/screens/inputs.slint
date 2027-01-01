@@ -1,7 +1,7 @@
 // Inputs page: a tile for each input effects can follow, with its values while it runs.
 
-import { Button, ComboBox, PageScroll, Slider } from "../components/glass.slint";
-import { Theme } from "../theme/steel.slint";
+import { Button, ComboBox, PageScroll, Slider } from "../components/controls.slint";
+import { Theme } from "../theme/palette.slint";
 import { Space } from "../theme/space.slint";
 import { Card, HoldButton, Row, StatusDot } from "../components/basics.slint";
 import { PageTitle, SectionTitle, ItemTitle, BodyText, Emphasis, Caption, Hint, Tiny } from "../components/classes.slint";
@@ -254,7 +254,7 @@ export component InputsPage inherits Rectangle {
                                 BodyText {
                                     text: InputsState.remote-address == "" ? "This PC is on no network the TV could reach it by."
                                         : !root.remote-on ? "Type these in PicCap on an LG TV, then choose TV under Picture from in the Screen effect."
-                                        : !root.remote-connected ? "Waiting for the TV. Type these in PicCap and press Start there. If Windows asks, allow Shimmer RGB on private networks."
+                                        : !root.remote-connected ? "Waiting for the TV. Type these in PicCap and press Start there. If Windows asks, allow Shimmer RGB on your kind of network, private or public."
                                         : root.remote-hdr-on ? "Connected, showing HDR. Black bars are left out."
                                         : "Connected. Black bars are left out.";
                                     wrap: word-wrap;

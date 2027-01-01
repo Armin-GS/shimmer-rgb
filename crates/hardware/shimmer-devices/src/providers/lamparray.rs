@@ -1,7 +1,7 @@
 //! Lamp arrays reached through Windows Dynamic Lighting
 //! (`docs/hardware/windows-dynamic-lighting.md`). Nothing is written to device memory.
 
-use crate::vendors::{asus_laptop, gigabyte_fusion2 as fusion2};
+use crate::vendors::{asus_laptop, gigabyte as fusion2};
 use windows::Devices::Enumeration::DeviceInformation;
 use windows::Devices::Lights::LampArray;
 use windows::UI::Color;

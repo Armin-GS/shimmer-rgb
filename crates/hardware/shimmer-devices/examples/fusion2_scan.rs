@@ -1,7 +1,7 @@
 //! Prints the LEDs of each Gen2 strip detected on ARGB headers 1 to 3, then turns every zone off.
 //! Each header's scan ends with persistent lighting off (`47 00`).
 
-use shimmer_devices::vendors::gigabyte_fusion2::{Fusion2, Header, PIDS, USAGE, USAGE_PAGE, VID};
+use shimmer_devices::vendors::gigabyte::{Fusion2, Header, PIDS, USAGE, USAGE_PAGE, VID};
 
 fn main() -> std::io::Result<()> {
     let (dev, pid) = shimmer_transport::open_hid(VID, &PIDS, USAGE_PAGE, USAGE)?;

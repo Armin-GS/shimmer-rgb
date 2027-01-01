@@ -5,7 +5,7 @@ pub mod asus;
 pub mod asus_laptop;
 pub mod corsair;
 pub mod ene;
-pub mod gigabyte_fusion2;
+pub mod gigabyte;
 pub mod kingston;
 pub mod lianli;
 pub mod msi;

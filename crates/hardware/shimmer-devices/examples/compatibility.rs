@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, HashSet};
 use std::fmt::Write;
 
 /// Devices of the board and hub drivers confirmed on hardware; protocol files mark their own.
-const TESTED: [(u16, u16); 1] = [(vendors::gigabyte_fusion2::VID, 0x5711)];
+const TESTED: [(u16, u16); 1] = [(vendors::gigabyte::VID, 0x5711)];
 
 /// Brands with fewer models than this share one page.
 const OWN_PAGE: usize = 5;
@@ -34,7 +34,7 @@ fn status(vid: u16, pid: u16) -> Status {
     if TESTED.contains(&(vid, pid)) || files.iter().any(|d| d.tested) {
         Status::Works
     } else if !files.is_empty()
-        || (vid == vendors::gigabyte_fusion2::VID && vendors::gigabyte_fusion2::PIDS.contains(&pid))
+        || (vid == vendors::gigabyte::VID && vendors::gigabyte::PIDS.contains(&pid))
         || (vid == vendors::asus::board::VID
             && vendors::asus::board::PRODUCTS.iter().any(|p| p.0 == pid))
         || vendors::msi::board(vid, pid, "").is_some()
@@ -175,9 +175,9 @@ fn main() -> std::io::Result<()> {
         }
     }
     // driven devices missing from the database
-    let fusion = vendors::gigabyte_fusion2::PIDS.map(|p| {
+    let fusion = vendors::gigabyte::PIDS.map(|p| {
         (
-            vendors::gigabyte_fusion2::VID,
+            vendors::gigabyte::VID,
             p,
             "Gigabyte RGB Fusion 2 (motherboard)",
             "motherboard",

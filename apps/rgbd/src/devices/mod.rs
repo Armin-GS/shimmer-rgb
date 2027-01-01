@@ -222,7 +222,7 @@ fn listen(layers: &[shimmer_scenes::Layer]) {
             )
         })
     {
-        shimmer_inputs::game::want();
+        shimmer_inputs::game_state::want();
     }
     if shown().any(|k| k == shimmer_api::Kind::Typing) {
         shimmer_inputs::keys::want();

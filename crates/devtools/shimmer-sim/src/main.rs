@@ -6,7 +6,7 @@ mod app;
 mod devices;
 mod games;
 mod lights;
-mod remote;
+mod remote_picture;
 mod smart;
 
 use app::{Link, Outcome, Rgbd, Window, World, until};
@@ -2152,9 +2152,12 @@ fn remote_picture(w: &mut World) -> Outcome {
     let mut effect = Kind::Screen.defaults();
     link.send(Command::Effect(Some(effect.clone())));
     ends("the screen", green, green)?;
-    must(!remote::port_open(), "the port is open with no use for it")?;
+    must(
+        !remote_picture::port_open(),
+        "the port is open with no use for it",
+    )?;
 
-    let sender = remote::Sender::start([red, blue]);
+    let sender = remote_picture::Sender::start([red, blue]);
     effect.extra.numbers[1] = 1;
     link.send(Command::Effect(Some(effect.clone())));
     ends("the picture sent", red, blue)?;
@@ -2171,11 +2174,11 @@ fn remote_picture(w: &mut World) -> Outcome {
     let grey = [148; 3];
     sender.show([grey, grey]);
     ends("a grey as it is", grey, grey)?;
-    let said = remote::post(r#"{"command":"sysinfo"}"#)?;
+    let said = remote_picture::post(r#"{"command":"sysinfo"}"#)?;
     must(said.contains("hyperhdr"), "no answer to who is there")?;
     let kind = |name: &str| {
         let table = format!("\"flatbuffers_user_lut_filename\":\"{name}\"");
-        remote::post(&format!(
+        remote_picture::post(&format!(
             "{{\"command\":\"videomodehdr\",{table},\"HDR\":1}}"
         ))
     };
@@ -2217,7 +2220,7 @@ fn remote_picture(w: &mut World) -> Outcome {
     link.send(Command::Effect(Some(effect)));
     ends("the screen again", green, green)?;
     until("a closed port", 5.0, || {
-        (!remote::port_open()).then_some(())
+        (!remote_picture::port_open()).then_some(())
     })?;
     drop(link);
     daemon.quit(w)

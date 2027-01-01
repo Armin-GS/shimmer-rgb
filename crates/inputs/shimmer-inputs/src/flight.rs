@@ -55,7 +55,7 @@ pub fn want() {
 pub fn installed() -> bool {
     let steam = shimmer_platform::steam_folder();
     let on_steam = steam.as_deref().is_some_and(|s| {
-        crate::game::libraries(s).any(|lib| {
+        crate::game_state::libraries(s).any(|lib| {
             let apps = lib.join("steamapps");
             (STEAM_APPS.iter()).any(|id| apps.join(format!("appmanifest_{id}.acf")).is_file())
         })

@@ -5,7 +5,7 @@
 //!   fusion2_probe off                       every zone off
 //!   fusion2_probe takeover                  the start sequence, one numbered stage at a time
 
-use shimmer_devices::vendors::gigabyte_fusion2::{Fusion2, Header, PIDS, USAGE, USAGE_PAGE, VID};
+use shimmer_devices::vendors::gigabyte::{Fusion2, Header, PIDS, USAGE, USAGE_PAGE, VID};
 use std::{env, io, thread, time::Duration};
 
 const LEDS: usize = 32; // the most for LED-count code 0

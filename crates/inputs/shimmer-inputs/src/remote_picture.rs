@@ -6,7 +6,7 @@
 //! sends pictures once an answer repeats it, and disconnects after a second without an answer.
 //! Whether the picture is HDR arrives as a JSON post to `MODE_PORT`.
 
-use crate::screen::{CELLS, Cells, Film, average_at};
+use crate::grid::{CELLS, Cells, Film, average_at};
 use shimmer_effects::{SCREEN, set_remote, to_light};
 use std::io::{self, ErrorKind, Read, Write};
 use std::net::{IpAddr, Ipv4Addr, TcpListener, TcpStream, UdpSocket};
@@ -332,9 +332,9 @@ fn colour([y, u, v]: [u8; 3]) -> [u8; 3] {
 fn light_hdr(c: [u8; 3]) -> [f32; 3] {
     static PQ: LazyLock<[f32; 256]> = LazyLock::new(|| {
         std::array::from_fn(|v| {
-            let e = (v as f32 / 255.0).powf(1.0 / 78.84375);
-            let part = (e - 0.8359375).max(0.0) / (18.8515625 - 18.6875 * e);
-            part.powf(1.0 / 0.159_301_76) * 10_000.0 / 203.0
+            let e = (v as f32 / 255.0).powf(32.0 / 2523.0);
+            let part = (e - 107.0 / 128.0).max(0.0) / (2413.0 / 128.0 - 2392.0 / 128.0 * e);
+            part.powf(16384.0 / 2610.0) * 10_000.0 / 203.0
         })
     });
     let [r, g, b] = c.map(|v| PQ[usize::from(v)]);
@@ -349,7 +349,7 @@ fn light_hdr(c: [u8; 3]) -> [f32; 3] {
 /// Answers a JSON post: `sysinfo` with an HDR-capable server, `videomodehdr` with success. Returns
 /// whether the latter asks for HDR, by its colour table's name or its `HDR` value.
 fn mode(mut s: TcpStream) -> Option<bool> {
-    let body = crate::game::read_post(&mut s).ok()??;
+    let body = crate::game_state::read_post(&mut s).ok()??;
     let said: serde_json::Value = serde_json::from_slice(&body).ok()?;
     let (info, hdr) = match said["command"].as_str()? {
         "sysinfo" => (serde_json::json!({ "hyperhdr": {} }), None),

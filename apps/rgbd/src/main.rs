@@ -425,7 +425,7 @@ fn run() -> std::io::Result<()> {
     thread::spawn(move || watch_apps(&o, &q, owner));
     let o = outbox.clone();
     shimmer_inputs::on_problem(move |p| o.lock().unwrap().send(Event::Problem(p)));
-    shimmer_inputs::game::set_token(&prefs.game_token);
+    shimmer_inputs::game_state::set_token(&prefs.game_token);
     let (to_schedule, schedule_rx) = mpsc::channel();
     let (o, q, s) = (outbox.clone(), queues.clone(), to_schedule.clone());
     thread::spawn(move || run_schedule(schedule_rx, &dir, &o, &q));
@@ -801,8 +801,8 @@ fn handle(
                 token = new_token();
                 change_prefs(prefs, outbox, |p| p.game_token = token.clone());
             }
-            shimmer_inputs::game::set_token(&token);
-            let done = shimmer_inputs::game::install(
+            shimmer_inputs::game_state::set_token(&token);
+            let done = shimmer_inputs::game_state::install(
                 shimmer_platform::steam_folder().as_deref(),
                 &token,
                 game,
@@ -819,8 +819,10 @@ fn handle(
             outbox.lock().unwrap().send(games_set_up());
         }
         Command::RemoveGame(game) => {
-            let done =
-                shimmer_inputs::game::remove(shimmer_platform::steam_folder().as_deref(), game);
+            let done = shimmer_inputs::game_state::remove(
+                shimmer_platform::steam_folder().as_deref(),
+                game,
+            );
             if done.is_ok() && game == shimmer_api::Kind::RocketLeague {
                 change_prefs(prefs, outbox, |p| p.rocket_league = false);
             }
@@ -1451,14 +1453,14 @@ fn keep_rocket_league(outbox: &Mutex<Outbox<&File>>, prefs: &Path) {
     let set_up = |p: &Path| shimmer_config::load::<Preferences>(p).is_ok_and(|p| p.rocket_league);
     let steam = shimmer_platform::steam_folder();
     // installed without the preference set
-    if !set_up(prefs) && shimmer_inputs::game::installed(steam.as_deref(), RocketLeague) {
+    if !set_up(prefs) && shimmer_inputs::game_state::installed(steam.as_deref(), RocketLeague) {
         change_prefs(prefs, outbox, |p| p.rocket_league = true);
     }
     // one try each time it is found off
     let mut tried = false;
     loop {
         thread::sleep(Duration::from_secs(5));
-        if !set_up(prefs) || shimmer_inputs::game::installed(steam.as_deref(), RocketLeague) {
+        if !set_up(prefs) || shimmer_inputs::game_state::installed(steam.as_deref(), RocketLeague) {
             tried = false;
             continue;
         }
@@ -1469,7 +1471,7 @@ fn keep_rocket_league(outbox: &Mutex<Outbox<&File>>, prefs: &Path) {
             .unwrap_or_default()
             .game_token;
         let mut o = outbox.lock().unwrap();
-        match shimmer_inputs::game::install(steam.as_deref(), &token, RocketLeague) {
+        match shimmer_inputs::game_state::install(steam.as_deref(), &token, RocketLeague) {
             Ok(_) => o.send(Event::Status(
                 "Rocket League's update turned its game data off; Shimmer RGB turned it on again"
                     .into(),
@@ -1553,7 +1555,7 @@ fn games_set_up() -> Event {
     Event::GamesSetUp(
         games
             .into_iter()
-            .filter(|&g| shimmer_inputs::game::installed(steam.as_deref(), g))
+            .filter(|&g| shimmer_inputs::game_state::installed(steam.as_deref(), g))
             .chain(
                 shimmer_inputs::flight::ready()
                     .is_ok()

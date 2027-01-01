@@ -8,8 +8,8 @@ use shimmer_api::Event;
 use shimmer_devices::protocols::{self, Driven};
 use shimmer_devices::providers::lamparray;
 use shimmer_devices::vendors::{
-    asrock, asus::board as aura, asus::mouse, asus_laptop as laptop, corsair, gigabyte_fusion2,
-    lianli, msi, nzxt,
+    asrock, asus::board as aura, asus::mouse, asus_laptop as laptop, corsair, gigabyte, lianli,
+    msi, nzxt,
 };
 use shimmer_transport::{Hid, HidInfo};
 use std::io;
@@ -94,7 +94,7 @@ enum Family {
     Corsair(u8),
     /// A Gigabyte RGB Fusion 2 board: its zones, each header's colour order and LED limit.
     Fusion2 {
-        zones: &'static [gigabyte_fusion2::Zone],
+        zones: &'static [gigabyte::Zone],
         orders: [Option<[usize; 3]>; 6],
         limits: [u16; 6],
     },
@@ -160,10 +160,9 @@ fn board_name(h: &HidInfo) -> Option<&'static str> {
                 .then_some("ASRock Polychrome motherboard")
         })
         .or_else(|| {
-            (h.vid == gigabyte_fusion2::VID
-                && gigabyte_fusion2::PIDS.contains(&h.pid)
-                && (h.usage_page, h.usage)
-                    == (gigabyte_fusion2::USAGE_PAGE, gigabyte_fusion2::USAGE))
+            (h.vid == gigabyte::VID
+                && gigabyte::PIDS.contains(&h.pid)
+                && (h.usage_page, h.usage) == (gigabyte::USAGE_PAGE, gigabyte::USAGE))
                 .then_some("Gigabyte RGB Fusion motherboard")
         })
         .or_else(|| {
@@ -201,18 +200,17 @@ impl Board {
             None if let Some((_, n)) = corsair::product(h.vid, h.pid) => Ok(Family::Corsair(n)),
             None if let Some((_, k)) = lianli::product(h.vid, h.pid) => Ok(Family::LianLi(k)),
             None if let Some(d) = hub(h) => Ok(Family::Hub(d)),
-            None if h.vid == gigabyte_fusion2::VID => open(
-                Some(gigabyte_fusion2::USAGE_PAGE),
-                Some(gigabyte_fusion2::USAGE),
-            )
-            .and_then(|dev| gigabyte_fusion2::Fusion2::new(dev, h.pid).info())
-            .map(|info| Family::Fusion2 {
-                zones: gigabyte_fusion2::zones(h.pid, info.device_num, motherboard()),
-                orders: info.channel_order,
-                limits: info
-                    .led_count_codes
-                    .map(|c| 32 << [0, 1, 3, 4, 5][usize::from(c.min(4))]),
-            }),
+            None if h.vid == gigabyte::VID => {
+                open(Some(gigabyte::USAGE_PAGE), Some(gigabyte::USAGE))
+                    .and_then(|dev| gigabyte::Fusion2::new(dev, h.pid).info())
+                    .map(|info| Family::Fusion2 {
+                        zones: gigabyte::zones(h.pid, info.device_num, motherboard()),
+                        orders: info.channel_order,
+                        limits: info
+                            .led_count_codes
+                            .map(|c| 32 << [0, 1, 3, 4, 5][usize::from(c.min(4))]),
+                    })
+            }
             None if h.vid == asrock::VID => open(None, None)
                 .and_then(|mut dev| asrock::read_layout(&mut dev, motherboard()))
                 .map(Family::Asrock),
@@ -970,12 +968,8 @@ fn drive_board(b: &Board, mail: &Shared) {
             zones,
             orders,
             limits,
-        } => open(
-            Some(gigabyte_fusion2::USAGE_PAGE),
-            Some(gigabyte_fusion2::USAGE),
-        )
-        .and_then(|dev| {
-            let mut f = gigabyte_fusion2::Fusion2::new(dev, b.pid);
+        } => open(Some(gigabyte::USAGE_PAGE), Some(gigabyte::USAGE)).and_then(|dev| {
+            let mut f = gigabyte::Fusion2::new(dev, b.pid);
             stream_fusion2(zones, orders, limits, &mut f, mail)
         }),
         Family::Unread => Ok(()),
@@ -1094,18 +1088,15 @@ const LOOK_AGAIN: Duration = Duration::from_secs(5);
 /// changed single-colour zones. A board Windows Dynamic Lighting uses is left alone. Every zone
 /// goes dark at the end.
 fn stream_fusion2<H: Hid>(
-    zones: &[gigabyte_fusion2::Zone],
+    zones: &[gigabyte::Zone],
     orders: &[Option<[usize; 3]>; 6],
     limits: &[u16; 6],
-    f: &mut gigabyte_fusion2::Fusion2<H>,
+    f: &mut gigabyte::Fusion2<H>,
     mail: &Shared,
 ) -> io::Result<()> {
     let pid = f.pid();
     let windows = || {
-        shimmer_platform::dynamic_lighting_uses(&format!(
-            "VID_{:04X}&PID_{pid:04X}",
-            gigabyte_fusion2::VID
-        ))
+        shimmer_platform::dynamic_lighting_uses(&format!("VID_{:04X}&PID_{pid:04X}", gigabyte::VID))
     };
     f.info()?; // reads whether it has a Dynamic Lighting mode
     if f.has_lamp_array() && windows() {
@@ -1987,7 +1978,7 @@ mod tests {
 
     #[test]
     fn a_gigabyte_board_starts_then_gets_its_headers_and_zones_then_goes_dark() {
-        use gigabyte_fusion2::Zone;
+        use gigabyte::Zone;
         static ZONES: [Zone; 2] = [
             Zone {
                 led: 5,
@@ -2011,7 +2002,7 @@ mod tests {
             info[0] = 0xCC;
             let mut dev = Record::default();
             dev.replies.push_back(info);
-            let mut f = gigabyte_fusion2::Fusion2::new(dev, 0x5702);
+            let mut f = gigabyte::Fusion2::new(dev, 0x5702);
             stream_fusion2(&ZONES, &[Some([1, 0, 2]); 6], &[32; 6], &mut f, &m2).unwrap();
             f.into_inner().sent
         });

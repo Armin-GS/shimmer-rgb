@@ -89,7 +89,7 @@ fn capture() -> windows::core::Result<()> {
         } else {
             Game::default()
         };
-        let g = crate::game::moments(&posted(Kind::League), g, clock());
+        let g = crate::game_state::moments(&posted(Kind::League), g, clock());
         set_game(Kind::League, g);
         std::thread::sleep(if g.live {
             Duration::from_millis(250)

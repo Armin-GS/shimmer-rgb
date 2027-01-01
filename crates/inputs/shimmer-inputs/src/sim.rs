@@ -40,7 +40,7 @@ pub fn audio(lease: &Lease) -> windows::core::Result<()> {
 pub fn screen(lease: &Lease) -> windows::core::Result<()> {
     let mut cells = [[0u32; 4]; SCREEN.0 * SCREEN.1];
     let mut shown = [[0u8; 3]; SCREEN.0 * SCREEN.1];
-    let mut film = crate::screen::Film::new(Instant::now());
+    let mut film = crate::grid::Film::new(Instant::now());
     while_asked(lease, || {
         let w = sim::world();
         let columns = w["screen"].as_array().map_or(&[][..], |c| c);

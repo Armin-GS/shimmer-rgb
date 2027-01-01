@@ -85,7 +85,7 @@ pub fn from_protocols() -> Vec<Device> {
 pub fn boards() -> Vec<Device> {
     let mut all = Vec::new();
     {
-        use vendors::gigabyte_fusion2 as g;
+        use vendors::gigabyte as g;
         for pid in g::PIDS {
             let info = reply(
                 64,

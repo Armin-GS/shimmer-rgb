@@ -370,8 +370,9 @@ fn rate(ini: &str) -> Option<f32> {
 /// The Stats API ini of each copy found (Steam and Epic Games): `TAStatsAPI.ini`, or
 /// `DefaultStatsAPI.ini` when only that exists.
 fn inis(steam: Option<&Path>) -> Vec<PathBuf> {
-    let from_steam = steam
-        .and_then(|s| crate::game::find_cfg(s, r"steamapps\common\rocketleague\TAGame\Config"));
+    let from_steam = steam.and_then(|s| {
+        crate::game_state::find_cfg(s, r"steamapps\common\rocketleague\TAGame\Config")
+    });
     #[cfg(feature = "sim")]
     let manifests = Some(shimmer_platform::sim::dir().join("Epic"));
     #[cfg(not(feature = "sim"))]
