@@ -1,7 +1,5 @@
-# Logitech G512 SE. Output reports on HID interface 1: each frame sends the keys as their ID and
-# colour in long reports 12 (64 bytes, usage FF43:0604), then commits with a short report 11 (20
-# bytes, usage FF43:0602). Volatile: effects stored on the device, profiles and the save command are
-# never sent.
+# Logitech G512 SE: keys as their ID and colour, then the commit. Volatile: stored effects, profiles
+# and the save command are never sent.
 report = "output"
 length = 64
 per_packet = 105

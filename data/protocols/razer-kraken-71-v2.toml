@@ -1,7 +1,5 @@
-# Razer Kraken 7.1 V2 headset: one colour for both ear cups. On interface 3 (consumer
-# collection): output report 40 01 00 00 08 (9 bytes) once at start, then each frame output
-# report 04 of 37 bytes: 04 40 03 11 89 and the colour, 1 ms apart. Volatile: audio settings and
-# the save command are never sent.
+# Razer Kraken 7.1 V2 headset: one colour for both ear cups. Volatile: audio settings and the save
+# command are never sent.
 report = "output"
 length = 37
 per_packet = 1

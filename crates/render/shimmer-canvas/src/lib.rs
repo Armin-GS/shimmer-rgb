@@ -1,6 +1,5 @@
 //! The lighting canvas: one preallocated 320x200 RGB image that effects draw on, and the sample
-//! tables that read it at each LED (docs/architecture.md, "Frame loop"). A table is built when a
-//! layout changes; per frame, sampling is a lookup.
+//! tables, built per layout, that read it at each LED (docs/architecture.md, "Frame loop").
 
 pub const WIDTH: usize = 320;
 pub const HEIGHT: usize = 200;
@@ -9,8 +8,7 @@ pub type Rgb = [u8; 3];
 
 pub struct Canvas {
     pub px: Box<[Rgb]>,
-    /// When not `every`, the pixels painting draws (the ones a sample table reads); the rest keep
-    /// what they had.
+    /// The pixels painting draws when not `every`, by index; the rest keep their colour.
     wanted: Vec<u32>,
     every: bool,
 }
@@ -26,9 +24,8 @@ impl Default for Canvas {
 }
 
 impl Canvas {
-    /// From now on painting draws only the pixels `samples` reads (`None`, or patches that add up
-    /// to half the canvas or more: every pixel). Reuses its buffer, so after the first call with the
-    /// most LEDs it no longer allocates.
+    /// Limits painting to the pixels `samples` reads; `None`, or half the canvas or more, paints
+    /// every pixel. Reuses its buffer.
     pub fn paint_only(&mut self, samples: Option<&Samples>) {
         let few = samples.filter(|s| s.px.len() < WIDTH * HEIGHT / 2);
         self.wanted.clear();
@@ -37,7 +34,7 @@ impl Canvas {
         self.every = few.is_none();
     }
 
-    /// Calls `f(i)` for every pixel painted (by index, rows top to bottom) and stores the colour.
+    /// Paints each pixel with `f(index)`, rows top to bottom.
     pub fn paint_pixels(&mut self, mut f: impl FnMut(usize) -> Rgb) {
         if self.every {
             for (i, p) in self.px.iter_mut().enumerate() {
@@ -50,9 +47,9 @@ impl Canvas {
         }
     }
 
-    /// Calls `f(x, y)` for every pixel painted and stores the colour it returns.
+    /// Paints each pixel with `f(x, y)`.
     pub fn paint(&mut self, mut f: impl FnMut(usize, usize) -> Rgb) {
-        // one call of `f`, so it is inlined into the loop; locals, so the choice is made once
+        // a single call of `f`, so it is inlined
         let (every, wanted, px) = (self.every, &self.wanted[..], &mut self.px[..]);
         let n = if every { px.len() } else { wanted.len() };
         for k in 0..n {
@@ -61,7 +58,7 @@ impl Canvas {
         }
     }
 
-    /// Paints a picture that changes only from left to right: one row, copied down.
+    /// Paints each column with `f(x)`.
     pub fn paint_columns(&mut self, mut f: impl FnMut(usize) -> Rgb) {
         if !self.every {
             return self.paint_pixels(|i| f(i % WIDTH));
@@ -76,14 +73,13 @@ impl Canvas {
     }
 }
 
-/// The canvas covers 640 x 400 mm: two millimetres per pixel.
+/// The canvas covers 640 x 400 mm.
 pub const MM_PER_PX: f32 = 2.0;
 
-/// How a component's LEDs sit around its centre before rotation and scale.
+/// How a component's LEDs sit around its centre, before rotation and scale.
 #[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub enum Shape {
-    /// A circle 100 mm across (the LED ring of a 120 mm fan or a pump cap), LED 0 at the top,
-    /// going clockwise.
+    /// A circle 100 mm across, LED 0 at the top, going clockwise.
     Ring,
     /// A straight line, 60 LEDs per metre, LED 0 on the left.
     Line,
@@ -102,9 +98,8 @@ impl Shape {
     }
 }
 
-/// Canvas position, in pixels, of each of `n` LEDs of a `shape` centred at `(x, y)` mm, scaled
-/// by `(sx, sy)` along its own width and height (a negative scale mirrors it), then turned
-/// `rotation` degrees clockwise.
+/// Canvas position, in pixels, of each of `n` LEDs of a `shape` centred at `centre` mm, scaled
+/// along its own width and height (negative mirrors), then turned `rotation` degrees clockwise.
 pub fn place(
     shape: Shape,
     n: usize,
@@ -115,8 +110,8 @@ pub fn place(
     (0..n).map(move |i| to_canvas(shape.local(i, n), centre, rotation, scale))
 }
 
-/// Canvas position, in pixels, of a point `(lx, ly)` mm from the centre of a component placed as
-/// in `place`.
+/// Canvas position, in pixels, of a point `(lx, ly)` mm from the centre of a component placed as in
+/// `place`.
 pub fn to_canvas(
     (lx, ly): (f32, f32),
     (x, y): (f32, f32),
@@ -131,8 +126,8 @@ pub fn to_canvas(
     )
 }
 
-/// Where LED `led` of motherboard header `header` (0 to 2) sits until it is placed: each header one
-/// row of 32 slots across the full width, the rows evenly spaced.
+/// Default position of LED `led` on motherboard header `header` (0 to 2), in canvas pixels: one row
+/// of 32 slots per header.
 pub fn default_point(header: usize, led: usize) -> (f32, f32) {
     (
         (led as f32 + 0.5) * WIDTH as f32 / 32.0,
@@ -140,9 +135,8 @@ pub fn default_point(header: usize, led: usize) -> (f32, f32) {
     )
 }
 
-/// Where pixel (`x`, `y`) of the canvas reads an effect drawn over the whole canvas and shown
-/// squeezed into `area` (x, y, width, height in pixels): the index of that effect pixel; none
-/// outside the area.
+/// The index of the canvas pixel shown at (`x`, `y`) when the whole canvas is squeezed into `area`
+/// (x, y, width, height in pixels); none outside it.
 pub fn squeeze(area: [f32; 4], x: usize, y: usize) -> Option<usize> {
     let [ax, ay, aw, ah] = area;
     let (u, v) = ((x as f32 + 0.5 - ax) / aw, (y as f32 + 0.5 - ay) / ah);
@@ -151,18 +145,16 @@ pub fn squeeze(area: [f32; 4], x: usize, y: usize) -> Option<usize> {
 }
 
 // ─── Slices ───────────────────────────────────────────────────────
-/// A slice zone starts at this share of its slice's width and height, around the slice's centre
-/// of mass.
+/// Share of a slice's width and height its zone starts at, around the slice's centre of mass.
 const SLICE_START: f32 = 0.5;
 
-/// The part of a round component one LED reads when it samples by slice: its slice of the
-/// circle (from its centre to the LED's distance, halfway to the LEDs on each side), shrunk to
-/// `SLICE_START` around the slice's centre of mass, then grown by `grow` mm on every side. In
-/// the component's own frame: mm from its centre before scale and rotation, angles in radians
-/// clockwise from the top.
+/// The zone an LED of a round component reads: its slice of the circle (from the centre to the LED,
+/// halfway to its neighbours), shrunk to `SLICE_START` around its centre of mass, then grown by
+/// `grow` mm on every side. In mm from the component's centre before scale and rotation; angles in
+/// radians clockwise from the top.
 #[derive(Clone, Copy, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Wedge {
-    /// The slice's middle and half its width.
+    /// The slice's middle angle and half its width.
     pub mid: f32,
     pub half: f32,
     pub radius: f32,
@@ -170,13 +162,13 @@ pub struct Wedge {
 }
 
 impl Wedge {
-    /// One wedge for each LED at `leds` (mm from the centre), each growing by `grow` mm. An LED
-    /// at the centre has no direction: it takes no part in the split and reads the centre.
+    /// One wedge for each LED at `leds` (mm from the centre), each growing by `grow` mm. LEDs
+    /// within 1 mm of the centre do not split the circle.
     pub fn around(leds: &[(f32, f32)], grow: f32) -> Vec<Wedge> {
         let tau = std::f32::consts::TAU;
         let angle: Vec<f32> = leds.iter().map(|&(x, y)| x.atan2(-y)).collect();
         let on_ring = |j: usize| leds[j].0.hypot(leds[j].1) >= 1.0;
-        // the gap from each LED to the nearest LED going either way round
+        // the gap from LED `i` to the nearest LED one way round
         let gap = |i: usize, way: f32| {
             (0..leds.len())
                 .filter(|&j| j != i && on_ring(j))
@@ -207,7 +199,7 @@ impl Wedge {
         (d * self.mid.sin(), -d * self.mid.cos())
     }
 
-    /// How far `(x, y)` (mm) lies outside the zone before it grows; 0 inside.
+    /// Distance in mm from `(x, y)` to the zone before it grows; 0 inside.
     fn outside(&self, (x, y): (f32, f32)) -> f32 {
         let (cx, cy) = self.centre();
         let (x, y) = (cx + (x - cx) / SLICE_START, cy + (y - cy) / SLICE_START);
@@ -224,7 +216,7 @@ impl Wedge {
         d * SLICE_START
     }
 
-    /// Whether `(x, y)` (mm) is in the zone.
+    /// Whether `p` (mm) is in the zone.
     pub fn holds(&self, p: (f32, f32)) -> bool {
         self.outside(p) <= self.grow
     }
@@ -250,8 +242,8 @@ impl Wedge {
     }
 }
 
-/// A `Wedge` placed on the canvas: the component's centre in canvas pixels and the map from
-/// canvas pixels off that centre to mm in the component's frame (rows of a 2 x 2 matrix).
+/// A `Wedge` on the canvas: the component's centre in canvas pixels, and the 2 x 2 matrix (by rows)
+/// from pixels off that centre to mm in the component's frame.
 #[derive(Clone, Copy, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Slice {
     pub centre: [f32; 2],
@@ -260,14 +252,14 @@ pub struct Slice {
 }
 
 impl Slice {
-    /// The canvas pixels in the zone, by index.
+    /// Appends the canvas pixels in the zone, by index.
     fn pixels(&self, out: &mut Vec<u32>) {
         let [a, b, c, d] = self.to_local;
         let det = a * d - b * c;
         if det.abs() < 1e-9 {
             return;
         }
-        // the zone lies within the circle of its radius and growth; its box on the canvas
+        // the canvas box of the circle that holds the zone
         let reach = self.wedge.radius + self.wedge.grow;
         let (ex, ey) = (
             reach * d.hypot(b) / det.abs(),
@@ -293,7 +285,7 @@ impl Slice {
     }
 }
 
-/// The part of the canvas an LED averages when it is not a round patch.
+/// The canvas area an LED averages in place of a round patch.
 #[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub enum Zone {
     Slice(Slice),
@@ -302,11 +294,11 @@ pub enum Zone {
 }
 
 impl Zone {
-    /// The canvas pixels in the zone, by index.
+    /// Appends the canvas pixels in the zone, by index.
     fn pixels(&self, out: &mut Vec<u32>) {
         match self {
             Zone::Slice(s) => s.pixels(out),
-            // the pixels whose middle is in the box
+            // pixels whose middle is in the box
             Zone::Box([x, y, w, h]) => {
                 let span = |from: f32, long: f32, n: usize| {
                     let at = |v: f32| (v.round().max(0.0) as usize).min(n);
@@ -321,8 +313,7 @@ impl Zone {
 }
 
 // ─── Light ────────────────────────────────────────────────────────
-/// The light a screen gives for a colour value (0 to 1): values are stored on a curve, so half the
-/// value is about a fifth of the light.
+/// The linear light (0 to 1) of an sRGB value.
 pub fn to_light(v: u8) -> f32 {
     static LIGHT: std::sync::LazyLock<[f32; 256]> = std::sync::LazyLock::new(|| {
         std::array::from_fn(|v| match v as f32 / 255.0 {
@@ -333,7 +324,7 @@ pub fn to_light(v: u8) -> f32 {
     LIGHT[usize::from(v)]
 }
 
-/// The colour value a screen shows `light` (0 to 1) with.
+/// The sRGB value of `light` (linear, 0 to 1).
 pub fn from_light(light: f32) -> u8 {
     let v = match light {
         l if l <= 0.003_130_8 => l * 12.92,
@@ -343,13 +334,12 @@ pub fn from_light(light: f32) -> u8 {
 }
 
 // ─── Samples ──────────────────────────────────────────────────────
-/// The canvas pixels each LED reads: the nearest pixel, every pixel of the round patch its size
-/// covers, or its zone, averaged.
+/// The canvas pixels each LED averages: the nearest pixel, a round patch, or its zone.
 pub struct Samples {
     px: Box<[u32]>,
     /// LED `k` reads `px[ends[k - 1]..ends[k]]` (from 0 for the first).
     ends: Box<[u32]>,
-    /// The LEDs that average their pixels as light (`to_light`): those with a box of the picture.
+    /// The LEDs that average as linear light (`to_light`): those with a `Zone::Box`.
     light: Box<[bool]>,
 }
 
@@ -360,12 +350,12 @@ impl Samples {
     }
 
     /// Like `new`, each LED with the radius in pixels of the patch it averages (under 1: the
-    /// nearest pixel alone). A patch keeps the part on the canvas.
+    /// nearest pixel alone).
     pub fn sized(points: impl IntoIterator<Item = (f32, f32, f32)>) -> Self {
         Self::zoned(points, &[])
     }
 
-    /// Like `sized`, LED `k` reading its zone instead where `zones[k]` holds one.
+    /// Like `sized`, LED `k` reading `zones[k]` instead where it is set.
     pub fn zoned(
         points: impl IntoIterator<Item = (f32, f32, f32)>,
         zones: &[Option<Zone>],
@@ -395,7 +385,7 @@ impl Samples {
                 }
             }
             if px.len() == before {
-                px.push((at(y, HEIGHT) * WIDTH + at(x, WIDTH)) as u32); // small, or wholly off the canvas
+                px.push((at(y, HEIGHT) * WIDTH + at(x, WIDTH)) as u32); // no pixel covered
             }
             ends.push(px.len() as u32);
             light.push(matches!(zones.get(k), Some(Some(Zone::Box(_)))));
@@ -407,9 +397,8 @@ impl Samples {
         }
     }
 
-    /// Table for `per_header` LEDs on each of the three motherboard headers, in header order: the
-    /// point `layout` gives an LED (from the layout editor), else its place in the default row,
-    /// with the radius `sizes` gives it (none: one pixel).
+    /// Table for `per_header` LEDs on each of the three motherboard headers, in header order:
+    /// positions from `layout`, else `default_point`; radii from `sizes`, else one pixel.
     pub fn headers(layout: &[Vec<[f32; 2]>], sizes: &[Vec<f32>], per_header: usize) -> Self {
         Self::sized((0..3).flat_map(|h| {
             (0..per_header).map(move |i| {
@@ -434,7 +423,7 @@ impl Samples {
         self.ends.is_empty()
     }
 
-    /// The average of `patch`, the colours LED `k` reads; none when there are none.
+    /// The average of `patch`, the colours LED `k` reads; none when it is empty.
     fn average(&self, k: usize, patch: impl Iterator<Item = Rgb>) -> Option<Rgb> {
         if self.light[k] {
             let (sum, n) = patch.fold(([0.0f32; 3], 0u32), |(s, n), c| {
@@ -448,9 +437,8 @@ impl Samples {
         (n > 0).then(|| sum.map(|s| ((s + n / 2) / n) as u8))
     }
 
-    /// Like `sample`, for an effect drawn over the whole canvas and shown squeezed into `area`
-    /// (`squeeze`): calls `each` with an LED's number and its average over the patch pixels inside
-    /// the area; LEDs whose patch lies wholly outside it are skipped.
+    /// Calls `each` with each LED's number and its average while the whole canvas is squeezed into
+    /// `area` (`squeeze`); skips LEDs whose patch lies wholly outside it.
     pub fn sample_in(&self, canvas: &Canvas, area: [f32; 4], mut each: impl FnMut(usize, Rgb)) {
         let mut from = 0;
         for (k, &end) in self.ends.iter().enumerate() {
@@ -465,8 +453,7 @@ impl Samples {
         }
     }
 
-    /// Fills `out` with the canvas colour under each LED, averaged over its patch (as many as
-    /// both hold).
+    /// Fills `out` with each LED's averaged canvas colour, as many as both hold.
     pub fn sample(&self, canvas: &Canvas, out: &mut [Rgb]) {
         let mut from = 0;
         for (k, (o, &end)) in out.iter_mut().zip(self.ends.iter()).enumerate() {
@@ -483,7 +470,7 @@ impl Samples {
     }
 }
 
-/// The largest patch an LED averages: 20 pixels round (40 mm).
+/// The largest patch radius an LED averages, in pixels (40 mm).
 pub const MAX_RADIUS: f32 = 20.0;
 
 #[cfg(test)]
@@ -493,7 +480,6 @@ mod tests {
     #[test]
     fn a_box_of_the_picture_averages_as_light_and_other_patches_by_value() {
         assert!((0..=255).all(|v| from_light(to_light(v)) == v));
-        // half black, half white
         let mut c = Canvas::default();
         c.paint(|x, _| [if x < 10 { 0 } else { 255 }; 3]);
         let s = Samples::zoned(
@@ -536,18 +522,18 @@ mod tests {
         let eighth = std::f32::consts::TAU / 8.0;
         assert!((w[2].mid - 2.0 * eighth).abs() < 1e-4 && (w[2].half - eighth / 2.0).abs() < 1e-4);
         assert!((w[0].radius - 50.0).abs() < 1e-3);
-        // the zone holds its centre of mass and stays inside its slice; growing widens it
+        // the zone stays inside its slice; growing widens it
         let (cx, cy) = w[0].centre();
         assert!(w[0].holds((cx, cy)) && !w[0].holds((0.0, -50.0)) && !w[0].holds((cx + 12.0, cy)));
         let grown = Wedge { grow: 10.0, ..w[0] };
         assert!(grown.holds((cx + 12.0, cy)) && grown.holds((0.0, -50.0)));
-        // an LED at the centre leaves the ring's slices as they are
+        // an LED at the centre leaves the slices as they are
         let with_centre: Vec<(f32, f32)> = ring.iter().copied().chain([(0.0, 0.0)]).collect();
         assert_eq!(
             Wedge::around(&with_centre, 0.0)[4],
             Wedge::around(&ring, 0.0)[4]
         );
-        // one LED moved along the ring takes its slice with it
+        // a moved LED takes its slice with it
         let mut moved = ring.clone();
         moved[1] = Shape::Ring.local(3, 16);
         let w = Wedge::around(&moved, 0.0);
@@ -558,7 +544,7 @@ mod tests {
     fn a_slice_led_averages_its_zone() {
         let mut c = Canvas::default();
         c.paint(|x, _| if x < 100 { [200, 0, 0] } else { [0, 0, 200] });
-        // a fan of 4 at canvas (100, 100) at real size: the right slice reads blue, the left red
+        // 4 LEDs around (100, 100): the right slice reads blue, the left red
         let leds: Vec<(f32, f32)> = (0..4).map(|i| Shape::Ring.local(i, 4)).collect();
         let to_local = [MM_PER_PX, 0.0, 0.0, MM_PER_PX];
         let slices: Vec<Option<Zone>> = Wedge::around(&leds, 0.0)
@@ -608,7 +594,7 @@ mod tests {
     #[test]
     fn a_large_led_averages_the_patch_it_covers() {
         let mut c = Canvas::default();
-        c.paint(|x, _| if x < 100 { [200, 0, 0] } else { [0, 0, 200] }); // red left of x 100, blue right
+        c.paint(|x, _| if x < 100 { [200, 0, 0] } else { [0, 0, 200] });
         let s = Samples::sized([
             (100.0, 50.0, 0.0),
             (99.5, 50.0, 4.0),
@@ -625,7 +611,7 @@ mod tests {
         );
         assert_eq!(out[2], [0, 0, 200], "all blue under it");
         assert_eq!(out[3], [200, 0, 0], "off the canvas: its edge pixel");
-        // painting only what is sampled gives the same colours
+        // painting only the sampled pixels gives the same colours
         let mut only = Canvas::default();
         only.paint_only(Some(&s));
         only.paint(|x, _| if x < 100 { [200, 0, 0] } else { [0, 0, 200] });
@@ -646,14 +632,14 @@ mod tests {
         {
             assert!(near(*got, want), "{got:?} != {want:?}");
         }
-        // stretched to an oval twice as wide and mirrored: LED 1 now on the left
+        // twice as wide and mirrored: LED 1 on the left
         let oval: Vec<_> = place(Shape::Ring, 4, (100.0, 100.0), 0.0, (-2.0, 1.0)).collect();
         assert!(
             near(oval[1], (0.0, 50.0)) && near(oval[0], (50.0, 25.0)),
             "{oval:?}"
         );
         let line: Vec<_> = place(Shape::Line, 3, (0.0, 0.0), 90.0, (2.0, 2.0)).collect();
-        // three LEDs 1000/60 mm apart, doubled, standing upright after a quarter turn
+        // three LEDs 1000/60 mm apart, doubled, after a quarter turn
         let step = 2.0 * 1000.0 / 60.0 / MM_PER_PX;
         for (got, want) in line.iter().zip([(0.0, -step), (0.0, 0.0), (0.0, step)]) {
             assert!(near(*got, want), "{got:?} != {want:?}");

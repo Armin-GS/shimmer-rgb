@@ -1,4 +1,4 @@
-// Main window: navigation, a notice line for problems, and the pages.
+// Main window: navigation, notice line and pages.
 import { Theme } from "theme/steel.slint";
 import { NavItem, Performance, IconButton } from "components/basics.slint";
 import { DevicesPage, HeaderView, ComponentRow, FoundState, NetworkState, NetworkLight, FoundView, FoundGroup, ModelPicker, ModelView, ModelDot } from "screens/devices.slint";
@@ -23,15 +23,14 @@ import { Marks, Floating, Scrim, SectionTitle, ItemText, Emphasis, Caption } fro
 
 export { MatchState, ShuffleState, ShuffleChoice, SetupState, CheckLine, Theme, Units, ColourText, Tips, Performance, Shortcuts, PawnState, FoundState, NetworkState, NetworkLight, FoundView, FoundGroup, ModelPicker, ModelView, ModelDot, HeaderView, ComponentRow, EffectState, EffectList, LayoutState, LayoutItem, LayoutDot, ScheduleState, PeriodView, SceneState, SceneView, LayerView, HomeState, InputsState, AutomaticState, RuleView, DiagState, DiagRow, DiagSecond , UpdateState }
 
-// The soft light behind every page: three colours of what the lights show, set by the glue while
-// Home or Layout draws the effect, and kept on the other pages.
+// Colours of the lights behind the pages, set by the glue from the preview.
 export global Glow {
     in property <color> left: #3E78B2;
     in property <color> middle: #7DA9DA;
     in property <color> right: #4FD1B4;
 }
 
-// One soft round light, `size` across, centred where it is placed.
+// Soft round light.
 component Light inherits Rectangle {
     in property <color> colour;
     in property <float> strength: 0.3;
@@ -44,18 +43,18 @@ export component MainWindow inherits Window {
     preferred-width: 1280px;
     preferred-height: 800px;
     min-height: 640px;
-    // the navigation, its line and the widest page: the window never cuts a page off
+    // the navigation, its line and the widest page
     min-width: 200px + pages.min-width;
     background: Theme.window;
-    // the font with its letters centred in the line, once loaded
+    // set by the glue once the font is loaded
     in property <string> font: "Segoe UI Variable Text";
     default-font-family: root.font;
     icon: @image-url("icons/shimmer.png");
 
     in property <[HeaderView]> headers;
-    // how many devices each Devices list filter shows
+    // devices shown by each Devices list filter
     in property <[int]> device-counts: [0, 0, 0, 0, 0];
-    // an output is turned on: effects have something to run on
+    // an output is turned on
     in property <bool> devices-found;
     in property <int> network-count;
     in property <int> openrgb-state;
@@ -64,7 +63,7 @@ export component MainWindow inherits Window {
     in property <int> usb-count;
     in property <string> owner;
     in property <string> status: "Starting";
-    // the notice line: closed by its button or after 15 s, and opened again by the next notice
+    // notice line; closes after 15 s
     in-out property <string> problem;
     property <int> problem-age;
     changed problem => { self.problem-age = 0; }
@@ -78,17 +77,15 @@ export component MainWindow inherits Window {
     in property <string> memory;
     in property <bool> memory-rising;
     in-out property <int> page: 0;
-    // the page shown, or the Settings section, changed (the glue ends LED test lights when Devices
-    // is left, and counts frames only while Diagnostics is open)
+    // the page or the Settings section changed
     callback page-changed(int);
     changed page => { root.page-changed(self.page); }
     changed settings-section => { root.page-changed(self.page); }
-    // the first-run steps cover the window until done
     in-out property <bool> first-run;
     in-out property <int> first-run-step;
     in property <string> conflict;
     in property <bool> scanned;
-    // the one-time note that closing the window keeps the lights running
+    // one-time note about closing the window
     in-out property <bool> close-note;
     callback quit-app;
     callback check-conflicts;
@@ -140,7 +137,6 @@ export component MainWindow inherits Window {
     callback open-settings-folder <=> settings.open-settings-folder;
     in property <string> report-note;
     callback import-backup <=> settings.import-backup;
-    // the Settings section shown (also set by the page renders)
     in-out property <int> settings-section <=> settings.section;
     in-out property <bool> ram-sheet <=> settings.ram-sheet;
     in property <string> backup-note;
@@ -163,7 +159,7 @@ export component MainWindow inherits Window {
                     Text { text: "shimmer"; color: Theme.text-high; font-size: 19px; font-weight: 400; vertical-alignment: center; vertical-stretch: 0; }
                 }
                 Rectangle { height: 10px; }
-                // the list sets the order; each page keeps its number
+                // in display order; `page` is the page's index
                 for p in [
                     { name: "Home", page: 0, icon: "M 3 10 L 10 4 L 17 10 L 17 17 L 12 17 L 12 13 L 8 13 L 8 17 L 3 17 Z" },
                     { name: "Effects", page: 1, icon: "M 10 2 L 12 7 L 17 8 L 13 12 L 14 18 L 10 15 L 6 18 L 7 12 L 3 8 L 8 7 Z" },
@@ -188,8 +184,7 @@ export component MainWindow inherits Window {
                         padding: 12px;
                         spacing: 4px;
                         Caption { text: root.status; overflow: elide; }
-                        // the daemon's committed memory (docs/architecture.md, "Memory watchdog")
-                        // a memory chip, the megabytes, and an up arrow while it rises
+                        // the daemon's committed memory, with an arrow while it rises
                         if root.memory != "" && Performance.show-resources: mem := HorizontalLayout {
                             property <bool> rising: root.memory-rising && Performance.warn-growth;
                             property <color> tone: self.rising ? Theme.attention : Theme.text-low;
@@ -248,8 +243,7 @@ export component MainWindow inherits Window {
                     }
                 }
             }
-            // The window never gets narrower than the widest page. Each page scrolls by itself, so
-            // no scrolling region stands inside another.
+            // at least as wide as the widest page; each page scrolls by itself
             pages := Rectangle {
                 vertical-stretch: 1;
                 min-width: max(devices.min-width, effects.min-width, layout-page.min-width, led-editor.min-width, schedule.min-width, settings.min-width, scenes.min-width, home.min-width, inputs.min-width, automatic.min-width);
@@ -328,7 +322,7 @@ export component MainWindow inherits Window {
                     set-schedule-on(on) => { ScheduleState.set-on(on); }
                     set-rules-paused(p) => { AutomaticState.set-paused(p); }
                     set-off-with-display(on) => { settings.set-off-with-display(on); }
-                    // the Setup check is a section of Settings
+                    // page 9: the Setup check, section 8 of Settings
                     go(page) => {
                         if page == 9 { root.settings-section = 8; }
                         root.page = page == 9 ? 7 : page;
@@ -392,14 +386,13 @@ export component MainWindow inherits Window {
         }
     }
 
-    // the tooltip of the control under the mouse, over everything and inside the window; it
-    // takes no clicks
+    // tooltip of the hovered control; takes no clicks
     Floating {
         radius: 10px;
         property <bool> below: Tips.bottom + 6px + self.height <= root.height;
         x: Math.clamp(Tips.x - self.width / 2, 4px, root.width - self.width - 4px);
         y: self.below ? Tips.bottom + 6px : Tips.top - self.height - 6px;
-        // one line up to 360 px, then wrapped
+        // wraps past 360 px
         width: Math.min(tip-text.preferred-width, 342px) + 18px;
         height: tip-text.preferred-height + 10px;
         opacity: 0;

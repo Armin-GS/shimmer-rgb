@@ -1,9 +1,7 @@
-//! Looks at the chosen display, else the main one (Desktop Duplication), and hands the effects a
-//! small grid of its colours (`shimmer_effects::SCREEN`). The GPU shrinks each new frame through its
-//! mip chain, so the processor reads a few thousand pixels, not millions; a still screen costs
-//! nothing. With HDR the picture is read as light: ordinary white is full, and anything brighter
-//! keeps its hue at full. Nothing is kept beyond the grid, which lives in memory only. Duplication needs a
-//! per-monitor DPI aware process (`shimmer_platform::dpi_aware`).
+//! Captures the chosen display, else the main one (Desktop Duplication), averaged into the screen
+//! grid (`shimmer_effects::SCREEN`). The GPU shrinks each new frame through its mip chain before it
+//! is read. An HDR picture is read as light: SDR white is full, and brighter colours keep their hue
+//! at full. Needs a per-monitor DPI aware process (`shimmer_platform::dpi_aware`).
 
 use shimmer_effects::{SCREEN, from_light, set_screen, to_light};
 use std::sync::Mutex;
@@ -29,15 +27,15 @@ use windows::core::Interface;
 
 static LEASE: crate::Lease = crate::Lease::new(crate::SCREEN);
 
-/// The longest wait for a new frame, and so the slowest the lease is checked.
+/// The longest wait for a new frame, in ms; the lease is checked at least this often.
 const WAIT_MS: u32 = 100;
-/// The shortest time between two frames read (about 30 a second).
+/// The shortest time between two frames read.
 const GAP: Duration = Duration::from_millis(33);
-/// How often the brightness of ordinary white on an HDR display is read again.
+/// Time between readings of an HDR display's SDR white level.
 const WHITE: Duration = Duration::from_secs(5);
 pub(crate) const CELLS: usize = SCREEN.0 * SCREEN.1;
 
-/// Keeps the capture running for about the next second (starting it if needed).
+/// Keeps the capture running for about a second, starting it if needed.
 pub fn want() {
     LEASE.want("screen", || {
         crate::serve("The screen for the Screen effect", &LEASE, capture, || {
@@ -46,17 +44,15 @@ pub fn want() {
     });
 }
 
-/// The chosen display's device name; empty: the main one.
+/// The chosen display's device name; empty for the main one.
 static CHOSEN: Mutex<String> = Mutex::new(String::new());
 
-/// Follows the display with this device name from now on (empty, or one not connected: the main
-/// display).
+/// Chooses the display by device name; empty or not connected: the main display.
 pub fn choose(name: &str) {
     name.clone_into(&mut CHOSEN.lock().unwrap());
 }
 
-/// The displays on the desktop now, as (device name, "Display 2, 2560 x 1440", "(main)" added
-/// for the main one).
+/// The displays on the desktop, as (device name, label with number and size).
 pub fn displays() -> Vec<(String, String)> {
     #[cfg(feature = "sim")]
     return vec![("display".into(), "Simulated display (main)".into())];
@@ -81,7 +77,7 @@ pub fn displays() -> Vec<(String, String)> {
     all
 }
 
-/// Every output on the desktop with the adapter that drives it.
+/// Every output on the desktop with its adapter and description.
 fn outputs() -> windows::core::Result<Vec<(IDXGIAdapter1, IDXGIOutput, DXGI_OUTPUT_DESC)>> {
     // SAFETY: plain DXGI calls on objects made here
     unsafe {
@@ -104,7 +100,7 @@ fn outputs() -> windows::core::Result<Vec<(IDXGIAdapter1, IDXGIOutput, DXGI_OUTP
     }
 }
 
-/// An output's device name, such as `\\.\DISPLAY1`.
+/// An output's device name (`\\.\DISPLAY<n>`).
 fn name(d: &DXGI_OUTPUT_DESC) -> String {
     String::from_utf16_lossy(
         &d.DeviceName[..d
@@ -115,16 +111,16 @@ fn name(d: &DXGI_OUTPUT_DESC) -> String {
     )
 }
 
-/// Captures until nothing wants it. Fails when the duplication is lost (a full-screen mode
-/// change, the lock screen, a display change); the caller starts again.
+/// Captures until nothing asks for it or the choice changes. Fails when the duplication is lost
+/// (a mode or display change, the lock screen); the caller restarts it.
 fn capture() -> windows::core::Result<()> {
     #[cfg(feature = "sim")]
     return crate::sim::screen(&LEASE);
-    // SAFETY: plain D3D11 and DXGI calls on this thread's objects; the mapped pointer is read
-    // only between Map and Unmap, within RowPitch * height bytes
+    // SAFETY: plain D3D11 and DXGI calls on this thread's objects; the mapped pointer is read only
+    // between Map and Unmap, within RowPitch * height bytes
     unsafe {
         // the chosen display, else the main one (at the desktop's origin), else the first; the
-        // device is made on the adapter that drives it
+        // device must be made on the adapter that drives it
         let chosen = CHOSEN.lock().unwrap().clone();
         let all = outputs()?;
         let (adapter, output) = all
@@ -155,8 +151,8 @@ fn capture() -> windows::core::Result<()> {
             device.ok_or_else(windows::core::Error::empty)?,
             context.ok_or_else(windows::core::Error::empty)?,
         );
-        // an HDR picture as light, any other in 8-bit colour; without this call (before Windows 10
-        // 1703) always 8-bit, an HDR picture cut off at 80 nits
+        // DuplicateOutput1 gives an HDR picture as half floats; DuplicateOutput always gives 8-bit
+        // colour, cut off at 80 nits
         let dup = match output.cast::<IDXGIOutput5>() {
             Ok(o) => o.DuplicateOutput1(
                 &device,
@@ -165,11 +161,10 @@ fn capture() -> windows::core::Result<()> {
             )?,
             Err(_) => output.cast::<IDXGIOutput1>()?.DuplicateOutput(&device)?,
         };
-        // shortcut: the textures take the mode's size; a frame of another size (portrait) stops the
-        // capture with a message; size them from the first frame when a user needs it
+        // shortcut: textures take the mode's size; a frame of another size (portrait) is an error
         let mode = dup.GetDesc().ModeDesc;
         let (w, h) = (mode.Width, mode.Height);
-        // the smallest mip level that still has at least two pixels per cell each way
+        // the smallest mip level with at least two pixels per cell each way
         let level = (1..16)
             .take_while(|k| (w >> k) as usize >= SCREEN.0 * 2 && (h >> k) as usize >= SCREEN.1 * 2)
             .count() as u32;
@@ -202,7 +197,7 @@ fn capture() -> windows::core::Result<()> {
             device.CreateTexture2D(&desc, None, Some(&mut t))?;
             t.ok_or_else(windows::core::Error::empty)
         };
-        // the picture with its smaller copies, their view, and the small one the processor reads
+        // the mip chain, its view, and the small copy the processor reads
         type Shrink = (ID3D11Texture2D, ID3D11ShaderResourceView, ID3D11Texture2D);
         let shrink = |format| -> windows::core::Result<Shrink> {
             let mips = texture(
@@ -229,7 +224,7 @@ fn capture() -> windows::core::Result<()> {
             device.CreateShaderResourceView(&mips, None, Some(&mut view))?;
             Ok((mips, view.ok_or_else(windows::core::Error::empty)?, small))
         };
-        // made for the first frame, and again when the display changes to HDR or back
+        // remade when the frame format changes
         let mut made: Option<(DXGI_FORMAT, Shrink)> = None;
         let (mut white, mut white_read) = (shimmer_platform::sdr_white(&on), Instant::now());
         let (mut cells, mut shown) = ([[0u32; 4]; CELLS], [[0u8; 3]; CELLS]);
@@ -247,7 +242,7 @@ fn capture() -> windows::core::Result<()> {
             };
             match dup.AcquireNextFrame(wait, &mut info, &mut frame) {
                 Err(e) if e.code() == DXGI_ERROR_WAIT_TIMEOUT => {
-                    // nothing changed on screen: finish easing towards the last frame
+                    // no new frame: keep easing towards the last one
                     if !settled {
                         settled = !film.ease(&cells, &mut shown, Instant::now());
                         set_screen(&shown);
@@ -261,7 +256,7 @@ fn capture() -> windows::core::Result<()> {
                 continue;
             }
             let hdr = frame.ok_or_else(windows::core::Error::empty).and_then(|f| f.cast::<ID3D11Texture2D>()).and_then(|desktop| {
-                // a copy between textures of another format or size would silently do nothing
+                // a copy between textures of another format or size silently does nothing
                 let mut d = D3D11_TEXTURE2D_DESC::default();
                 desktop.GetDesc(&mut d);
                 let hdr = d.Format == DXGI_FORMAT_R16G16B16A16_FLOAT;
@@ -269,7 +264,7 @@ fn capture() -> windows::core::Result<()> {
                     return Err(windows::core::Error::new(E_NOTIMPL, "this display sends its picture in a form the Screen effect does not read (turned to portrait)"));
                 }
                 if made.as_ref().is_none_or(|(f, _)| *f != d.Format) {
-                    // 8-bit colour under its other name, so the GPU shrinks it as light too
+                    // the sRGB format makes the GPU average light, not values
                     let format = if hdr { d.Format } else { DXGI_FORMAT_B8G8R8A8_UNORM_SRGB };
                     made = Some((d.Format, shrink(format)?));
                 }
@@ -310,31 +305,30 @@ fn capture() -> windows::core::Result<()> {
     }
 }
 
-/// The light of a pixel in 8-bit colour (blue, green, red, unused).
+/// The light of an 8-bit pixel (blue, green, red, unused).
 fn light(px: &[u8; 4]) -> [f32; 3] {
     [px[2], px[1], px[0]].map(to_light)
 }
 
-/// The light of an HDR pixel (red, green, blue and alpha as half floats, 1 for 80 nits), 1 for
-/// ordinary white, which is `white` times 80 nits. A colour outside the usual range is negative
-/// in one of them, taken as none.
+/// The light of an HDR pixel (RGBA half floats, 1 is 80 nits), 1 for SDR white, which is `white`
+/// times 80 nits. Negative parts (colours outside BT.709) are 0.
 fn light_hdr(px: &[u8; 8], white: f32) -> [f32; 3] {
     std::array::from_fn(|k| (half(u16::from_le_bytes([px[2 * k], px[2 * k + 1]])) / white).max(0.0))
 }
 
-/// The value of a half float.
+/// The value of a half float; 0 for infinity and NaN.
 fn half(v: u16) -> f32 {
     let (exponent, part) = (i32::from(v >> 10 & 31), f32::from(v & 1023) / 1024.0);
     let size = match exponent {
         0 => part * 2f32.powi(-14),
-        31 => 0.0, // not a colour
+        31 => 0.0,
         e => (1.0 + part) * 2f32.powi(e - 15),
     };
     if v >> 15 == 0 { size } else { -size }
 }
 
-/// Averages an image (`pitch` bytes a row, `size` across and down, `N` bytes a pixel) into the
-/// screen grid by the light of its pixels: each cell gets its red, green and blue, and a count of 1.
+/// Averages an image (`pitch` bytes a row, `size` in pixels, `N` bytes a pixel) into the grid by
+/// the light of its pixels. Each cell is red, green, blue and a count of 1.
 fn average<const N: usize>(
     image: &[u8],
     pitch: usize,
@@ -347,8 +341,7 @@ fn average<const N: usize>(
     });
 }
 
-/// Averages an image of this size into the screen grid as `average` does, by the light `light`
-/// gives for the pixel at (x, y).
+/// Averages an image of size (w, h) into the grid by the light `light` gives for pixel (x, y).
 pub(crate) fn average_at(
     (w, h): (usize, usize),
     cells: &mut Cells,
@@ -366,7 +359,7 @@ pub(crate) fn average_at(
         }
     }
     for (cell, [r, g, b, n]) in cells.iter_mut().zip(sums) {
-        // brighter than white: as bright as it goes, in the same hue
+        // over white: scaled to full, keeping the hue
         let full = r.max(g).max(b).max(n).max(1.0);
         let [r, g, b] = [r, g, b].map(|v| from_light(v / full).into());
         *cell = [r, g, b, 1];
@@ -374,17 +367,17 @@ pub(crate) fn average_at(
 }
 
 // ─── Film bars ────────────────────────────────────────────────────
-/// The most any colour of a cell in a film's black bar reaches.
+/// The highest value of any colour in a black cell.
 const BLACK: u32 = 12;
-/// How long bars stand before they are left out (a dark scene is over sooner), how long a picture
-/// fills them before they are taken back in, and how long either takes to glide there.
+/// How long bars stand before they are cut off, how long a picture fills them before they are
+/// taken back in, and how long the area glides.
 const ENTER: Duration = Duration::from_millis(1000);
 const LEAVE: Duration = Duration::from_millis(200);
 const GLIDE: Duration = Duration::from_millis(500);
-/// Bars stay while this share of them is black: subtitles or a player's buttons lie on them.
+/// The share of the bars' cells that must stay black; subtitles and controls may cover the rest.
 const STAY: f32 = 0.6;
 
-/// The part of the grid the picture fills: left, right, top and bottom, in cells.
+/// The picture's part of the grid: left, right, top and bottom, in cells; ends exclusive.
 type Area = [usize; 4];
 const WHOLE: Area = [0, SCREEN.0, 0, SCREEN.1];
 
@@ -394,11 +387,11 @@ fn black(c: &[u32; 4]) -> bool {
     c[..3].iter().all(|v| v / c[3].max(1) <= BLACK)
 }
 
-/// The area inside the black bars on the screen: as wide on both sides, around a picture at least
-/// half the screen; the whole screen without any, none when it is all black.
+/// The area inside even black bars on both sides of an axis, at least half the axis; the whole
+/// grid without bars, None when all is black.
 fn inside_bars(cells: &Cells) -> Option<Area> {
     let at = |x: usize, y: usize| black(&cells[y * SCREEN.0 + x]);
-    // black from end to end, or but for subtitles in its middle half
+    // a bar is black in its outer quarters; subtitles may cover its middle half
     let bar = |n: usize, at: &dyn Fn(usize) -> bool| (0..n / 4).chain(n - n / 4..n).all(at);
     let span = |n: usize, bar: &dyn Fn(usize) -> bool| {
         let (a, b) = ((0..n).find(|&i| !bar(i))?, (0..n).rfind(|&i| !bar(i))? + 1);
@@ -410,14 +403,13 @@ fn inside_bars(cells: &Cells) -> Option<Area> {
     Some([left, right, top, bottom])
 }
 
-/// Follows a film's black bars, so the lights show the picture and not the bars: they glide to it
-/// once the bars have stood a while, and back when a picture fills the screen.
+/// Tracks black bars and the area inside them, gliding between areas.
 pub(crate) struct Film {
-    /// Where the picture was when the glide began, where it is going, and since when.
+    /// The area a glide started from, the one it goes to, and its start.
     from: [f32; 4],
     to: Area,
     began: Instant,
-    /// Another area seen, and since when.
+    /// A different area seen, and since when.
     seen: Option<(Area, Instant)>,
 }
 
@@ -431,7 +423,7 @@ impl Film {
         }
     }
 
-    /// The area shown now, easing in and out.
+    /// The area at `now`, eased in and out.
     fn area(&self, now: Instant) -> [f32; 4] {
         let p = now.saturating_duration_since(self.began).as_secs_f32() / GLIDE.as_secs_f32();
         let p = p.clamp(0.0, 1.0);
@@ -439,7 +431,7 @@ impl Film {
         std::array::from_fn(|i| self.from[i] + (self.to[i] as f32 - self.from[i]) * p)
     }
 
-    /// Whether the cells outside the area it follows are still mostly black.
+    /// Whether at least `STAY` of the cells outside the followed area are black.
     fn still_bars(&self, cells: &Cells) -> bool {
         let [left, right, top, bottom] = self.to;
         let out = (0..CELLS).filter(|i| {
@@ -450,16 +442,16 @@ impl Film {
         all > 0 && dark as f32 >= all as f32 * STAY
     }
 
-    /// Looks for the bars on the screen as it is now; whether something is still under way.
+    /// Updates the followed area from `cells`; whether a glide or a change is under way.
     fn look(&mut self, cells: &Cells, now: Instant) -> bool {
         let gliding = now.saturating_duration_since(self.began) < GLIDE;
-        // a black screen, as between two scenes, tells nothing
+        // an all black grid tells nothing
         let Some(area) = inside_bars(cells).filter(|a| *a != self.to) else {
             self.seen = None;
             return gliding;
         };
         let bars = self.still_bars(cells);
-        // bars stay under subtitles and buttons; narrower ones are a wider picture
+        // covered bars count as unchanged; an area inside the followed one is a real change
         let inner = area[0] >= self.to[0] && area[1] <= self.to[1];
         let inner = inner && area[2] >= self.to[2] && area[3] <= self.to[3];
         if bars && !inner {
@@ -468,7 +460,7 @@ impl Film {
         }
         let since = match self.seen {
             Some((a, since)) if a == area => since,
-            // a picture in the bars differs from one frame to the next: any counts
+            // a picture over the bars may give a different area each frame; any counts
             Some((_, since)) if !inner => since,
             _ => now,
         };
@@ -480,13 +472,12 @@ impl Film {
         true
     }
 
-    /// Moves the shown grid halfway to the picture on screen, stretched over the whole grid, so a
-    /// cut fades over a few frames instead of flashing the desk. Returns whether anything is still
-    /// moving (false once it arrived).
+    /// Moves the shown grid halfway to the picture, the followed area stretched over the whole
+    /// grid. Returns whether anything is still moving.
     pub fn ease(&mut self, cells: &Cells, shown: &mut [[u8; 3]; CELLS], now: Instant) -> bool {
         let mut moved = self.look(cells, now);
         let [left, right, top, bottom] = self.area(now);
-        // the cells beside a point of the shown grid and how far it is from the first to the second
+        // the two cells around a point of the shown grid, and its share of the way between them
         let spot = |i: usize, n: usize, from: f32, to: f32| {
             let at = from + (i as f32 + 0.5) * (to - from) / n as f32 - 0.5;
             let at = at.clamp(from.ceil(), (to.floor() - 1.0).max(from.ceil()));
@@ -523,7 +514,7 @@ mod tests {
 
     #[test]
     fn the_grid_averages_each_cell_and_eases_towards_it() {
-        // a 96 x 54 image: left half red, right half blue, padded rows as the GPU gives them
+        // 96 x 54, left half red, right half blue, padded rows
         let (w, h, pitch) = (96, 54, 96 * 4 + 16);
         let mut img = vec![0u8; pitch * h];
         for y in 0..h {
@@ -540,14 +531,14 @@ mod tests {
         average(&img, pitch, (w, h), &mut cells, light);
         assert_eq!(cells[0], [255, 0, 0, 1]);
         assert_eq!(cells[CELLS - 1], [0, 0, 255, 1]);
-        // one row white, the next black: half the light, not half the value
+        // white and black rows average to half the light
         let stripes: Vec<u8> = (0..w * h * 4)
             .map(|i| if i / (w * 4) % 2 == 0 { 255 } else { 0 })
             .collect();
         let mut half = [[0; 4]; CELLS];
         average(&stripes, w * 4, (w, h), &mut half, light);
         assert!(half.iter().all(|c| *c == [188, 188, 188, 1]));
-        // HDR with white at 200 nits: left half white, right half a red five times as bright
+        // white at 200 nits: left half white, right half a red five times as bright
         let one = |v: f32| -> [u8; 2] {
             let e = v.log2().floor();
             let part = ((v / e.exp2() - 1.0) * 1024.0) as u16;
@@ -583,7 +574,7 @@ mod tests {
         assert_eq!(shown[0], [255, 0, 0]);
     }
 
-    /// A picture, red above blue, between bars of `top` and `bottom` rows.
+    /// Red above blue, between black bars of `top` and `bottom` rows.
     fn film(top: usize, bottom: usize) -> Cells {
         std::array::from_fn(|i| match i / SCREEN.0 {
             y if y < top || y >= SCREEN.1 - bottom => [0, 0, 0, 1],
@@ -592,7 +583,7 @@ mod tests {
         })
     }
 
-    /// Shows `cells` for `ms` at 30 frames a second from `now` on; the largest step of the area.
+    /// Shows `cells` for `ms` at 30 frames a second from `now`; the area's largest step.
     fn run(f: &mut Film, cells: &Cells, now: &mut Instant, ms: u64) -> f32 {
         let (mut shown, mut most) = ([[0; 3]; CELLS], 0.0f32);
         for _ in 0..ms / 33 {
@@ -634,12 +625,12 @@ mod tests {
     fn subtitles_buttons_and_black_scenes_leave_the_bars_as_they_are() {
         let mut now = Instant::now();
         let mut f = Film::new(now);
-        // subtitles in the lower bar from the start
+        // subtitles in the lower bar
         let mut words = film(4, 4);
         (14..34).for_each(|x| words[24 * SCREEN.0 + x] = [90, 90, 90, 1]);
         run(&mut f, &words, &mut now, 1700);
         assert_eq!(f.area(now), FILM);
-        // a player's buttons over the whole lower bar
+        // controls over the whole lower bar
         run(&mut f, &film(4, 0), &mut now, 200);
         let mut buttons = film(4, 4);
         (0..SCREEN.0).for_each(|x| buttons[24 * SCREEN.0 + x] = [60, 60, 60, 1]);
@@ -648,14 +639,14 @@ mod tests {
         assert_eq!(f.area(now), FILM);
         run(&mut f, &[[0, 0, 0, 1]; CELLS], &mut now, 3000);
         assert_eq!(f.area(now), FILM, "black between two scenes");
-        // narrower bars: straight to them
+        // narrower bars
         run(&mut f, &film(2, 2), &mut now, 800);
         assert_eq!(f.area(now), [0.0, 48.0, 2.0, 25.0]);
-        // dark at the top alone (a night sky) is no bar
+        // black at the top only is no bar
         let mut f = Film::new(now);
         run(&mut f, &film(6, 0), &mut now, 3000);
         assert_eq!(f.area(now), FULL);
-        // an old film's bars at the sides
+        // bars at the sides
         let sides: Cells = std::array::from_fn(|i| match i % SCREEN.0 {
             6..42 => [200, 200, 0, 1],
             _ => [0, 0, 0, 1],

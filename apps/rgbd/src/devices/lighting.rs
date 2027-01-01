@@ -1,6 +1,5 @@
-//! The lighting worker, on its own thread: keeps the effect or scene set by hand, which every
-//! device follows, tells the UI what runs, and saves it (`shimmer_config::Running`) so it runs
-//! again at the next start.
+//! The lighting worker: keeps the effect or scene set by hand, tells the UI what runs, and saves it
+//! (`shimmer_config::Running`) for the next start.
 
 use shimmer_api::{Command, Event, Scene};
 use shimmer_config::Running;
@@ -8,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc::Receiver;
 use std::time::{Duration, Instant};
 
-/// Written this long after the last change, so a slider drag writes once.
+/// How long after the last change it is saved.
 const SAVE_AFTER: Duration = Duration::from_secs(2);
 
 pub fn run(rx: Receiver<super::Job>, on_event: impl Fn(Event), path: PathBuf) {
@@ -38,7 +37,6 @@ pub fn run(rx: Receiver<super::Job>, on_event: impl Fn(Event), path: PathBuf) {
             Command::Effect(e) => (effect, scene) = (e, None),
             Command::Scene(s) => (effect, scene) = (None, s),
             Command::SceneEdited(s) => (effect, scene) = (None, Some(s)),
-            // a deleted scene stops
             Command::SetScenes(all)
                 if scene
                     .as_ref()

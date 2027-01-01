@@ -1,7 +1,5 @@
-# Cooler Master A-RGB LED small controller: one channel of up to 48 LEDs, set up by the user. Output
-# reports of 65 bytes on interface 0. Start: 80 01 01 02 02. Each frame: the colours as one byte
-# buffer (three bytes per LED) cut into five reports (00 07 00 60 with 60 bytes, then 01, 02, 03 and
-# 84 with 63 each), then 10 ms.
+# Cooler Master A-RGB LED small controller: one channel of up to 48 LEDs, set by the user. The
+# colours are one byte buffer, three bytes per LED, cut into five reports.
 report = "output"
 length = 65
 per_packet = 48

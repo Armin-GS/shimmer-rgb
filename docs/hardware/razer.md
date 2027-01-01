@@ -34,14 +34,15 @@ Feature reports of 91 bytes:
 | `03 0A` | 5, 0 | Shows the custom frame (standard matrix and single row) | Volatile: storage byte 0 |
 | `00 04` | 3, 0 | Software mode, sent once at start, only to the charging pad, mug holder, mouse dock and Firefly Hyperflux | Volatile: back to the device's own mode when unplugged |
 
-A frame is one row command per row, then the show command; a mouse's frame is one row holding every LED, followed by the custom effect only where its file says so. Rows carry at most 25 columns (16 on a
-single-row device): devices with longer rows are not driven. Nothing else is sent: no effect,
-brightness, save or firmware command.
+A frame is one row command per row, then the show command; a mouse's frame is one row holding every
+LED, followed by the custom effect only on the mice in `razer-mouse-apply.toml`. Rows carry at most
+25 columns (16 on a single-row device); devices with longer rows are not driven. No other effect, no
+brightness, save or firmware command is sent.
 
 ## Cynosa Chroma Pro
 
 `razer-cynosa-pro.toml`: device mode `00 04 03` once at start, then per frame one row command
-per row of 25 places (`0F 03`, columns `00` to `16` as the keyboard takes them), 1 ms apart.
+per row of 25 places (`0F 03`, columns `00` to `16`), 1 ms apart. Volatile.
 
 ## Headsets
 
@@ -95,4 +96,7 @@ keyboard stores.
 
 ## Tier
 
-Normal (`../safety.md` rule 13), except Caution for the charging pad, mug holder, mouse dock and Firefly Hyperflux, which are put in software mode (`00 04`, volatile) once at start, and for the Hanbo cooler (direct lighting selected at start, volatile; risk 4 because it also runs a pump and fans).
+Normal (`../safety.md` rule 13), except Caution for the charging pad, mug holder, mouse dock and
+Firefly Hyperflux, which are put in software mode (`00 04`, volatile) once at start, and for the
+Hanbo cooler (direct lighting selected at start, volatile; risk 4 because it also runs a pump and
+fans).

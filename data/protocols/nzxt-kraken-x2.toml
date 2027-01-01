@@ -1,7 +1,5 @@
-# NZXT Kraken X42, X52, X62, X72 and M22 (lighting only). Each frame: two output reports of 64
-# bytes, 1 ms apart: 02 4C 02 00 04 and the ring's nine colours, then 02 4C 01 00 04 and the
-# logo's colour in green, red, blue order. Volatile: pump and fan speeds and the status read are
-# never sent.
+# NZXT Kraken X42, X52, X62, X72 and M22, lighting only: the ring's nine colours, then the logo's as
+# green, red, blue. Volatile: pump speed, fan speed and the status read are never sent.
 report = "output"
 length = 64
 per_packet = 10

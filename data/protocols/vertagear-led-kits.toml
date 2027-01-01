@@ -1,7 +1,6 @@
-# Vertagear RGB LED upgrade kits: two channels (top and bottom kit) of up to 40 LEDs each, set up
-# by the user. Output reports of 64 bytes. Each frame, per lit channel: reports of up to 20 LEDs
-# (22, 10 plus the report number, the channel bit, 00, colours as green, red, blue), then the
-# channel's apply report (22 A0, the channel bit, then fixed bytes).
+# Vertagear RGB LED upgrade kits: two channels (top and bottom kit) of up to 40 LEDs, set by the
+# user. Per lit channel: 22, 10 plus the report number, the channel bit, 00, up to 20 colours as
+# green, red, blue; then the apply report (22 A0, the channel bit).
 report = "output"
 length = 64
 per_packet = 20

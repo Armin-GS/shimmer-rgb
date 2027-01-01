@@ -1,8 +1,6 @@
-# ROCCAT Vulcan 100 Aimo, 120 Aimo and TKL. Start: feature report 15 00 01 (software control) on
-# HID interface 1 (usage page 000B). Each frame: seven output reports of 65 bytes on interface 3,
-# report ID 0: A1 01, the colour data length 01 B4 (436), then 432 bytes in 12 columns of 12 key
-# places, each column its 12 reds, 12 greens and 12 blues. Volatile: key assignments, profiles and
-# lighting modes are never sent.
+# ROCCAT Vulcan 100 Aimo, 120 Aimo and TKL: A1 01, the colour data length 01 B4 (436), then 12
+# columns of 12 key places, each column its 12 reds, 12 greens and 12 blues. Volatile: key
+# assignments, profiles and lighting modes are never sent.
 report = "output"
 length = 65
 per_packet = 144

@@ -1,9 +1,6 @@
-# QMK keyboards with an RGB matrix, on the lighting stream commands (the same as the other
-# qmk-*.toml files). Output reports of 33 bytes on the raw HID collection (usage page FF60, usage
-# 61). Start: 00 25 (stream mode on). Each frame: one report per nine LEDs (24, first LED, count,
-# colours). Each keyboard's LED count and places come from its RGB matrix layout. Experimental:
-# these keyboards answer only with firmware built with the lighting stream commands; other QMK
-# firmware ignores them. Volatile: nothing is saved to the keyboard.
+# QMK keyboards with an RGB matrix: 24, the first LED, the count, the colours. Each keyboard's LED
+# count and places come from its RGB matrix layout. Experimental: only firmware built with the
+# lighting stream commands answers; other QMK firmware ignores them. Volatile: nothing is saved.
 report = "output"
 length = 33
 per_packet = 9

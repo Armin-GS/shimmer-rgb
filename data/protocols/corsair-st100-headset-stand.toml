@@ -1,6 +1,5 @@
-# Corsair ST100 HeadSet Stand. Output reports of 65 bytes. Start: 0E 01; 0E 05; 00 07 04 02. Each
-# frame: 1 report carrying the colours. Volatile: DPI, profiles, hardware lighting and the save
-# command are never sent.
+# Corsair ST100 headset stand. Volatile: profiles, hardware lighting and the save command are never
+# sent.
 report = "output"
 length = 65
 per_packet = 9

@@ -1,8 +1,7 @@
-# ASUS Aura mice and mouse docks lit one zone at a time. Output reports of 65 bytes (a device with
-# 64-byte reports takes the first 64): the report ID (0, EC on the dock, 3 through a receiver),
-# command 51 28, the zone, 0, mode 0 (static), brightness, the colour, then direction, random and
-# speed 0.
-# Volatile: the mouse keeps its stored lighting until a save, which is never sent.
+# ASUS Aura mice and mouse docks lit one zone at a time: the report ID (00, EC on the dock, 03
+# through a receiver), 51 28, the zone, 00, mode 00 (static), brightness, the colour, then
+# direction, random and speed 00. A device with 64-byte reports takes the first 64 bytes. Volatile:
+# the save command is never sent.
 report = "output"
 length = 65
 per_packet = 1

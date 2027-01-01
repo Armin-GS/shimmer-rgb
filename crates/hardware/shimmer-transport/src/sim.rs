@@ -1,13 +1,14 @@
-//! HID devices that exist only in the world file (`shimmer_platform::sim`). Each collection in its
-//! `devices` list can be opened; every report it is sent goes to `sent/<collection>.log`, and
-//! it answers as its entry says:
+//! Simulated HID devices from the `devices` list of the world file (`shimmer_platform::sim`).
+//! Reports sent go to `sent/<collection>.log`. Keys of an entry:
 //!
-//! - `answers`: pairs of hex texts, the start of a report sent and the reply to it. Without a
-//!   pair that fits, an input reply repeats the report sent and a feature reply is zeros.
-//! - `reports`: its feature reports as [report ID, bytes with the ID].
-//! - `fault`: "crash" (a write ends the program), "refuse" (writes fail), "silent" (never answers), "short" and "garbage" (wrong
-//!   answers), "slow" (each write takes `slow_ms`), "locked" (cannot be opened). A collection
-//!   taken off the list is unplugged: its open handles fail.
+//! - `answers`: pairs of hex texts, the start of a report sent and its reply. Without a match an
+//!   input reply repeats the report sent and a feature reply is zeros.
+//! - `reports`: feature reports as [report ID, bytes with the ID].
+//! - `fault`: "crash" (a write aborts the program), "refuse" (writes fail), "silent" (no answers),
+//!   "short" and "garbage" (wrong answers), "slow" (a write takes `slow_ms`), "locked" (cannot be
+//!   opened).
+//!
+//! Open handles of a collection taken off the list fail.
 
 use crate::{Hid, HidInfo};
 use serde_json::Value;
@@ -18,9 +19,9 @@ use std::io::{self, ErrorKind, Write};
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
-/// Input reports Windows keeps for a program that does not read them.
+/// Input reports kept until read; the oldest drops first.
 const KEPT: usize = 32;
-/// A log past this size is started again, the last one kept beside it.
+/// Log size in bytes at which it is renamed to `.old` and started again.
 const MAX_LOG: u64 = 8 << 20;
 
 fn info(d: &Value) -> HidInfo {
@@ -37,7 +38,7 @@ fn info(d: &Value) -> HidInfo {
     }
 }
 
-/// The entries of the world's device list.
+/// The first result `f` gives for an entry of the device list.
 fn each<T>(mut f: impl FnMut(&Value, HidInfo) -> Option<T>) -> Option<T> {
     let w = sim::world();
     let all = w["devices"].as_array().map_or(&[][..], |d| d);
@@ -53,7 +54,7 @@ pub fn hid_list() -> io::Result<Vec<HidInfo>> {
     Ok(all)
 }
 
-/// Opens the first collection `fits` takes.
+/// Opens the first collection that `fits`.
 fn open(fits: impl Fn(&Value, &HidInfo) -> bool) -> io::Result<HidPort> {
     let (at, locked) = each(|d, i| fits(d, &i).then(|| (i, d["fault"] == "locked")))
         .ok_or_else(|| io::Error::new(ErrorKind::NotFound, "no matching HID interface"))?;
@@ -183,7 +184,7 @@ impl HidPort {
         self.with(reports)
     }
 
-    /// Reads from this collection's entry; fails once it is off the list.
+    /// Reads this collection's entry; fails once it is off the list.
     fn with<T>(&self, f: impl FnOnce(&Value) -> T) -> io::Result<T> {
         let mut f = Some(f);
         each(|d, i| (i == self.at).then(|| f.take().map(|f| f(d)))?)
@@ -194,7 +195,7 @@ impl HidPort {
         self.with(|d| d["fault"].as_str().unwrap_or_default().to_string())
     }
 
-    /// Adds a line to the log: milliseconds since the program's first line, `what` and the bytes.
+    /// Logs milliseconds since the program's first line, `what` and the bytes.
     fn note(&mut self, what: &str, report: &[u8]) {
         static START: OnceLock<Instant> = OnceLock::new();
         if sim::world()["record"] == false {
@@ -213,10 +214,10 @@ impl HidPort {
         }
     }
 
-    /// Takes a report as the device does, and keeps its input reply.
+    /// Receives a report and queues its input reply.
     fn take(&mut self, what: &str, report: &[u8]) -> io::Result<()> {
         match self.fault()?.as_str() {
-            "crash" => std::process::abort(), // as a driver that takes the program down
+            "crash" => std::process::abort(),
             "refuse" => return Err(io::Error::from_raw_os_error(31)), // ERROR_GEN_FAILURE
             "slow" => {
                 let ms = self.with(|d| d["slow_ms"].as_u64().unwrap_or(500))?;
@@ -236,7 +237,7 @@ impl HidPort {
         Ok(())
     }
 
-    /// The entry's answer to a report that starts as `sent` does.
+    /// The entry's reply to `sent`, if it has one.
     fn answer(&self, sent: &[u8]) -> io::Result<Option<Vec<u8>>> {
         self.with(|d| {
             let all = d["answers"].as_array().into_iter().flatten();
@@ -246,7 +247,7 @@ impl HidPort {
         })
     }
 
-    /// Puts `reply` in `report` as the entry's fault lets it; returns the length read.
+    /// Copies `reply` to `report`, altered by the entry's fault; returns the length read.
     fn give(&mut self, mut reply: Vec<u8>, report: &mut [u8]) -> io::Result<usize> {
         match self.fault()?.as_str() {
             "silent" => return Ok(0),
@@ -275,7 +276,7 @@ impl Hid for HidPort {
         if self.fault()? == "silent" {
             return Err(io::Error::from_raw_os_error(31));
         }
-        // the reply to the report sent before, else to the plain request, else zeros
+        // the reply to the last report sent, else to the plain request, else zeros
         let last = self.answer(&self.last)?.filter(|r| r.first() == Some(&id));
         let reply = match last {
             Some(r) => r,

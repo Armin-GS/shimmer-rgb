@@ -1,7 +1,5 @@
-# Mountain Macropad. Output reports of 65 bytes, report ID 0, on interface 2. Start: 00 11; 00 14 00
-# 00 00 01 06. A third setup report, written without the report ID byte (14 2C 0A 00 FF 64 and FF to
-# the end), is not sent. Each frame: one report, 14 2C 00 01 00 4B 00 and each key's colour. The
-# macro key reports it sends are not read. Volatile.
+# Mountain Macropad: one report with each key's colour. Volatile. The setup report 14 2C 0A 00 FF 64
+# is not sent, and the macro key reports are not read.
 report = "output"
 length = 65
 per_packet = 12

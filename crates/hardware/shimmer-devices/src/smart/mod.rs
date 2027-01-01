@@ -1,9 +1,7 @@
-//! Smart lights on the local network, each driven the way its maker's own app or published
-//! interface drives it (`docs/hardware/network-lights.md`). `find` looks for them; `open` gives a
-//! `Lamp`, which shows colours at its own pace and goes back to what it showed before.
+//! Smart lights on the local network (`docs/hardware/network-lights.md`).
 //!
-//! An address is the maker's prefix, the host (with a port where it differs from the maker's) and,
-//! after a slash, what else the driver has to know: "govee:192.168.1.20/one".
+//! An address is `<maker prefix><host>[:<port>][/<rest>]`: the port when it is not the maker's
+//! default, and `rest` as the driver defines it.
 
 mod elgato;
 pub mod find;
@@ -44,7 +42,7 @@ impl Maker {
         Maker::Kasa,
     ];
 
-    /// What its addresses start with.
+    /// The start of its addresses.
     pub fn prefix(self) -> &'static str {
         match self {
             Maker::Govee => "govee:",
@@ -69,12 +67,12 @@ impl Maker {
         }
     }
 
-    /// The maker of the light at `address`; none for a WLED light or another output.
+    /// The maker of the light at `address`; `None` for any other output.
     pub fn of(address: &str) -> Option<Maker> {
         (Maker::ALL.into_iter()).find(|m| address.starts_with(m.prefix()))
     }
 
-    /// Whether the light gives a key only after a button on it is pressed.
+    /// Whether the light gives a key only after its button is pressed.
     pub fn pairs(self) -> bool {
         matches!(self, Maker::Nanoleaf | Maker::Hue)
     }
@@ -105,32 +103,30 @@ pub fn at(address: &str) -> Option<At> {
     })
 }
 
-/// What a light's key is kept under: its address without what follows the slash.
+/// The name a light's key is stored under: its address up to the slash.
 pub fn key_name(address: &str) -> &str {
     address.split('/').next().unwrap_or_default()
 }
 
-/// A light that is connected and ready.
+/// A connected light.
 pub trait Lamp: Send {
-    /// Shows `colours`, one per LED; false while part of it is still to be sent, for the next call.
+    /// Shows `colours`, one per LED; false when the next call has to send the rest.
     fn show(&mut self, colours: &[Rgb]) -> io::Result<bool>;
 
     /// The least time between two calls of `show`.
     fn gap(&self) -> Duration;
 
-    /// Makes sure the light takes colours from here, called every `UPKEEP` whatever is shown: its
-    /// own app or schedule may have taken it over, or its power was cut. Whether it is on, so the
-    /// colours are sent again; one switched off elsewhere is left off until it is on again.
+    /// Takes the light back for streaming, called every `UPKEEP`. Returns whether it is on; a light
+    /// switched off elsewhere is left off.
     fn check(&mut self) -> io::Result<bool>;
 
-    /// Back to what it showed before; one that cannot tell is turned off.
+    /// Restores the light's earlier state, or turns it off when that is unknown.
     fn restore(&mut self);
 }
 
-/// How often `Lamp::check` is called.
 pub const UPKEEP: Duration = Duration::from_secs(5);
 
-/// Connects to the light at `address`, with its key where its maker asks for one. Turns it on.
+/// Connects to the light at `address` and turns it on. `key` is for makers that `pairs`.
 pub fn open(address: &str, key: &str) -> io::Result<Box<dyn Lamp>> {
     let at = at(address).ok_or(io::ErrorKind::InvalidInput)?;
     Ok(match at.maker {
@@ -144,10 +140,10 @@ pub fn open(address: &str, key: &str) -> io::Result<Box<dyn Lamp>> {
     })
 }
 
-/// How long a light may take to answer.
+/// Most time a light may take to answer.
 const WAIT: Duration = Duration::from_millis(1500);
 
-/// A socket that talks to one light only.
+/// A socket connected to one light.
 fn udp(host: &str, port: u16) -> io::Result<std::net::UdpSocket> {
     let from = if cfg!(feature = "sim") {
         "127.0.0.1"
@@ -160,7 +156,7 @@ fn udp(host: &str, port: u16) -> io::Result<std::net::UdpSocket> {
     Ok(s)
 }
 
-/// Sends `question` up to three times until `read` makes something of an answer.
+/// Sends `question` up to three times until `read` accepts an answer.
 fn asked<T>(
     s: &std::net::UdpSocket,
     question: &[u8],
@@ -177,7 +173,7 @@ fn asked<T>(
                         return Ok(t);
                     }
                 }
-                Err(_) => break, // nothing within the read timeout
+                Err(_) => break,
             }
         }
     }
@@ -188,7 +184,7 @@ fn json(body: &[u8]) -> io::Result<serde_json::Value> {
     serde_json::from_slice(body).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))
 }
 
-/// The one colour of a light that shows a single one: the mean of its LEDs.
+/// The mean of `colours`.
 fn one(colours: &[Rgb]) -> Rgb {
     let n = colours.len().max(1) as u32;
     let sum = |c: usize| colours.iter().map(|p| u32::from(p[c])).sum::<u32>();

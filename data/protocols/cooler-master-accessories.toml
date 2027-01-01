@@ -1,7 +1,6 @@
-# Cooler Master MM711 mouse and MP860 mat. Output reports of 65 bytes, report ID 0. Each frame:
-# 41 80, then 51 A8 with the report's number (00, then 02 and 04 on the MP860), 00 and the
-# colours of up to 12 places; then the commit 51 28 00 00 B0. Volatile: DPI, polling rate,
-# profiles and the save command are never sent.
+# Cooler Master MM711 mouse and MP860 mat: 51 A8, the report's number (00, then 02 and 04 on the
+# MP860), 00, up to 12 colours; then the commit. Volatile: DPI, polling rate, profiles and the save
+# command are never sent.
 report = "output"
 length = 65
 per_packet = 12

@@ -1,5 +1,5 @@
-//! Reads the Gigabyte Fusion 2 controller's own description. Sends only the read requests `60` and
-//! `61`; nothing else can pass the driver's allowlist from here.
+//! Prints the Gigabyte Fusion 2 controller's own description. Sends only the read requests `60`
+//! and `61`.
 
 use shimmer_devices::vendors::gigabyte_fusion2::{Fusion2, PIDS, USAGE, USAGE_PAGE, VID};
 

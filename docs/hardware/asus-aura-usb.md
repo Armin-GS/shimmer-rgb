@@ -1,14 +1,14 @@
 # ASUS Aura USB lighting controllers
 
-Driver: `crates/hardware/shimmer-devices/src/vendors/asus.rs` (section `board`). Every report is an output
-report of 65 bytes with report ID `0xEC`; the driver refuses any packet not listed here as
+Driver: `crates/hardware/shimmer-devices/src/vendors/asus.rs` (section `board`). Every report is an
+output report of 65 bytes with report ID `0xEC`; the driver refuses any packet not listed here as
 allowed.
 
 ## Devices
 
 | Product ID | What it is | Kind |
 |---|---|---|
-| `18F3`, `1939`, `19AF`, `1AA6`, `1BED` | Motherboard controller: the board's own LEDs, its 12 V RGB headers and its ARGB headers | board |
+| `18F3`, `1939`, `19AF`, `1AA6`, `1BED` | Motherboard: its own LEDs, 12 V RGB headers and ARGB headers | board |
 | `1B29` | ROG Strix LC III cooler | board |
 | `1867`, `1872`, `18A3`, `18A5` | Separate ARGB header controller on some boards | ARGB |
 | `1889` | ROG Aura Terminal | Terminal |
@@ -31,8 +31,8 @@ Windows.
 - Terminal: nothing is read; four headers, direct channels `00` to `03`, up to 90 LEDs each,
   and the logo LED on direct channel `04`.
 
-Each channel is an output: the board's own LEDs, the Polymo panel and the logo with their fixed
-count, and each header empty until the user adds what is plugged in.
+Each channel is an output: the board's own LEDs, the Polymo panel and the logo have a fixed count;
+each header starts empty.
 
 ## Commands
 
@@ -52,13 +52,14 @@ count, and each header empty until the user adds what is plugged in.
 Before the first frame, every effect channel is switched to direct mode: on a board `00` to the
 number of headers (one more with a Polymo panel), on an ARGB controller `00` to `02`, on the
 Terminal `00` to `04`. Each frame then sends the lit channels in the order above (the board's
-LEDs first, the Terminal's logo last). Channels never lit stay dark. Turning an output off sends
-it dark. Nothing is committed, so the controller shows its stored effect again after a restart.
+LEDs first, the Terminal's logo last). Channels never lit stay dark. An output turned off is sent
+dark. After a restart the controller shows its stored effect again.
 
 ## Not driven
 
-- ASUS boards with an ENE controller on SMBus are driven by the SMBus memory driver once its switch is on (`ene-ram.md`).
+ASUS boards with an ENE controller on SMBus: see `ene-ram.md`.
 
 ## Tier
 
-Caution (`../safety.md` rule 13): every effect channel is switched to direct mode, a volatile write, before the first frame.
+Caution (`../safety.md` rule 13): every effect channel is switched to direct mode (volatile) before
+the first frame.

@@ -1,6 +1,5 @@
-# Dependency updates as pull requests, each checked by CI (build, tests, page renders, Clippy and
-# the dependency policy) before it is merged. Minor and patch updates come as one pull request per
-# ecosystem; an update that changes an API comes on its own.
+# Weekly dependency updates: minor and patch cargo updates in one pull request, major ones each in
+# their own, and all action updates in one.
 version: 2
 updates:
   - package-ecosystem: cargo

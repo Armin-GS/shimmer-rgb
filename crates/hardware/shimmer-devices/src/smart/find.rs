@@ -1,7 +1,6 @@
-//! Finds lights on the local network, so nobody types an address. Asked only when the user looks for
-//! lights: one multicast question per service (DNS service discovery) for WLED, Nanoleaf, Hue and
-//! Elgato, one for Govee, and one broadcast each for LIFX, WiZ and Kasa, from each of the PC's
-//! addresses; then each light itself for its name and LEDs.
+//! Finds lights on the local network: one multicast question per DNS-SD service (WLED, Nanoleaf,
+//! Hue, Elgato), one for Govee, one broadcast each for LIFX, WiZ and Kasa, from each of the PC's
+//! addresses; then asks each light for its name and LEDs.
 
 use super::{Maker, asked, at, elgato, hue, json, kasa, lifx, nanoleaf, udp, wiz};
 use shimmer_platform::http::Http;
@@ -9,7 +8,7 @@ use std::io;
 use std::net::{IpAddr, SocketAddr, ToSocketAddrs, UdpSocket};
 use std::time::{Duration, Instant};
 
-/// How long lights may take to answer.
+/// Time lights have to answer.
 const LISTEN: Duration = Duration::from_millis(2000);
 /// Most lights listed.
 const MOST: usize = 64;
@@ -17,8 +16,8 @@ const SERVICES: [&str; 4] = ["_wled", "_nanoleafapi", "_hue", "_elg"];
 const GOVEE_ASK: &[u8] = br#"{"msg":{"cmd":"scan","data":{"account_topic":"reserve"}}}"#;
 /// Asks whether a Govee light takes a colour per segment.
 const GOVEE_SEGMENTS: &[u8] = br#"{"msg":{"cmd":"status","data":{}}}"#;
-/// Segments of the Govee models whose number is known. A light spreads fewer colours over all it has
-/// and ignores a frame with more, so the others start with `GOVEE_USUAL`.
+/// Segments by Govee model. A light spreads fewer colours over all its segments and ignores a
+/// frame with more; other models get `GOVEE_USUAL`.
 const GOVEE_MODELS: [(&str, u16); 9] = [
     ("H6022", 132),
     ("H6046", 20),
@@ -32,7 +31,7 @@ const GOVEE_MODELS: [(&str, u16); 9] = [
 ];
 const GOVEE_USUAL: u16 = 10;
 
-/// Something of a light that is placed on its own.
+/// A part of a light, placed on its own.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Part {
     pub name: String,
@@ -52,17 +51,17 @@ fn strip(leds: u16) -> Vec<Part> {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Found {
     pub name: String,
-    /// None for a WLED light.
+    /// `None` for a WLED light.
     pub maker: Option<Maker>,
-    /// What the setup keeps: its name on the network where that works, as its number can change.
+    /// Its network name where that resolves to it, else its IP address (`lasting`).
     pub address: String,
-    /// Empty until a light that `pairs` was paired (`parts`).
+    /// Empty for a light that `pairs`, until it is paired (`parts`).
     pub parts: Vec<Part>,
-    /// The LED count is a guess: the light does not tell it and its model is not known.
+    /// Whether the LED count is a guess.
     pub guessed: bool,
 }
 
-/// Asks who offers `service`: one question, answered to the port it came from.
+/// A DNS-SD question for `service`, answered to the port it came from.
 fn question(service: &str) -> Vec<u8> {
     let mut q = vec![0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0];
     for label in [service, "_tcp", "local"] {
@@ -73,10 +72,10 @@ fn question(service: &str) -> Vec<u8> {
     q
 }
 
-/// The name at `at` as sent, and where what follows it starts.
+/// The DNS name at `at`, and the offset after it.
 fn name(p: &[u8], mut at: usize) -> Option<(String, usize)> {
     let (mut out, mut after) = (String::new(), None);
-    // a name may point back into the packet; a loop of pointers ends here
+    // bounds a loop of pointers
     for _ in 0..64 {
         let n = usize::from(*p.get(at)?);
         match n {
@@ -99,7 +98,7 @@ fn name(p: &[u8], mut at: usize) -> Option<(String, usize)> {
     None
 }
 
-/// Who answers with `p`: the place in `SERVICES`, the light's own name, its host and port; none
+/// Parses a DNS-SD answer: the index in `SERVICES`, the light's name, its host and port; `None`
 /// for any other packet.
 fn answer(p: &[u8]) -> Option<(usize, String, String, Option<u16>)> {
     let word = |at: usize| Some(u16::from_be_bytes([*p.get(at)?, *p.get(at + 1)?]));
@@ -115,7 +114,7 @@ fn answer(p: &[u8]) -> Option<(usize, String, String, Option<u16>)> {
     };
     let (mut offers, mut own, mut place) = (None, String::new(), None);
     for _ in 0..u32::from(word(6)?) + u32::from(word(8)?) + u32::from(word(10)?) {
-        // the records after a damaged one are lost, those before it count
+        // keeps the records before a damaged one
         let Some((owner, a)) = name(p, at) else { break };
         let (Some(kind), Some(len)) = (word(a), word(a + 8)) else {
             break;
@@ -139,14 +138,14 @@ fn answer(p: &[u8]) -> Option<(usize, String, String, Option<u16>)> {
     Some((offers?, own, host, port))
 }
 
-/// The name a light gives itself, fit to show.
+/// `name` trimmed, without control characters, at most 40 characters; `or` when empty.
 fn shown(name: &str, or: &str) -> String {
     let name = name.trim().chars().filter(|c| !c.is_control());
     let name: String = name.take(40).collect();
     if name.is_empty() { or.into() } else { name }
 }
 
-/// `host` as an address keeps it: the light's name where that leads to `ip`, else the number.
+/// `host` when it resolves to `ip`, else `ip`.
 fn lasting(host: &str, ip: IpAddr) -> String {
     let known = (host, 0).to_socket_addrs().ok();
     match !host.is_empty() && known.is_some_and(|mut a| a.any(|a| a.ip() == ip)) {
@@ -155,7 +154,7 @@ fn lasting(host: &str, ip: IpAddr) -> String {
     }
 }
 
-/// An address of `maker`'s, with the port only where it is not the usual one.
+/// An address of `maker`'s, with the port only when it is not `usual`.
 fn address(maker: Maker, host: &str, port: u16, usual: u16, rest: &str) -> String {
     let port = if port == usual {
         String::new()
@@ -170,7 +169,7 @@ fn address(maker: Maker, host: &str, port: u16, usual: u16, rest: &str) -> Strin
     format!("{}{host}{port}{rest}", maker.prefix())
 }
 
-/// A light that answered, before it is asked for its details.
+/// A light that answered.
 #[derive(Clone, Debug, PartialEq)]
 enum Heard {
     Service {
@@ -303,7 +302,7 @@ fn details(heard: Heard) -> Option<Found> {
                 let v = json(p).ok()?;
                 v["result"]["moduleName"].as_str().map(str::to_string)
             };
-            // plugs and white bulbs answer too; a colour bulb's model says RGB
+            // only colour bulbs have RGB in their module name
             let colours = asked(&s, ask, model).map_or(true, |m| m.contains("RGB"));
             let end = mac.get(mac.len().saturating_sub(4)..).unwrap_or_default();
             let host = at.ip().to_string();
@@ -325,7 +324,7 @@ fn details(heard: Heard) -> Option<Found> {
     }
 }
 
-/// The address and parts of the light at `address` once it was paired: its panels or lamps.
+/// The address and parts of a paired light.
 pub fn parts(address: &str, key: &str) -> io::Result<(String, Vec<Part>)> {
     let to = at(address).ok_or(io::ErrorKind::InvalidInput)?;
     if to.maker == Maker::Hue {
@@ -345,7 +344,7 @@ pub fn parts(address: &str, key: &str) -> io::Result<(String, Vec<Part>)> {
     let http = Http::new(&to.host, to.port.unwrap_or(nanoleaf::PORT), false)?;
     let info = json(&http.ask("GET", &format!("/api/v1/{key}"), "")?.1)?;
     let mut spots: Vec<[f32; 2]> = nanoleaf::panels(&info).into_iter().map(|p| p.1).collect();
-    // from the middle of what they cover
+    // centre them
     let edge = |i: usize, f: fn(f32, f32) -> f32| spots.iter().map(|s| s[i]).reduce(f);
     let middle =
         [0, 1].map(|i| (edge(i, f32::min).unwrap_or(0.0) + edge(i, f32::max).unwrap_or(0.0)) / 2.0);
@@ -360,7 +359,7 @@ pub fn parts(address: &str, key: &str) -> io::Result<(String, Vec<Part>)> {
     Ok((address.into(), vec![part]))
 }
 
-/// One way of asking: the sockets it asks from, where to and what.
+/// One way of asking: the sockets, the destination and the packets.
 struct Asking {
     sockets: Vec<UdpSocket>,
     to: String,
@@ -371,7 +370,7 @@ fn askings() -> Vec<Asking> {
     let services: Vec<Vec<u8>> = SERVICES.iter().map(|s| question(s)).collect();
     let ways: [(&str, &str, u16, Vec<Vec<u8>>); 5] = [
         ("mdns", "224.0.0.251:5353", 0, services),
-        // every Govee light answers to this port of the PC, open while the search runs
+        // Govee lights answer to this port of the PC
         (
             "govee",
             "239.255.255.250:4001",
@@ -407,7 +406,7 @@ fn askings() -> Vec<Asking> {
     };
     ways.into_iter()
         .filter_map(|(_way, to, port, ask)| {
-            // a simulation asks only where its world says, on this PC
+            // the simulation asks only the local addresses its world names
             #[cfg(feature = "sim")]
             let (to, port) = {
                 let _ = (to, port);
@@ -429,7 +428,7 @@ fn askings() -> Vec<Asking> {
         .collect()
 }
 
-/// Takes in packet `p` from `from`.
+/// Parses packet `p` and adds its light to `heard`.
 fn hear(p: &[u8], from: SocketAddr, s: &UdpSocket, heard: &mut Vec<Heard>) {
     let new = if let Some((service, name, host, port)) = answer(p) {
         let usual = [80, nanoleaf::PORT, 443, elgato::PORT][service];
@@ -441,7 +440,7 @@ fn hear(p: &[u8], from: SocketAddr, s: &UdpSocket, heard: &mut Vec<Heard>) {
         }
     } else if let Some((kind, serial, rest)) = lifx::read(p) {
         let port = (rest.get(1..5)).map(|b| u32::from_le_bytes(b.try_into().unwrap()));
-        // the service on UDP
+        // service 1: UDP
         if kind != 3 || rest.first() != Some(&1) {
             return;
         }
@@ -464,7 +463,7 @@ fn hear(p: &[u8], from: SocketAddr, s: &UdpSocket, heard: &mut Vec<Heard>) {
             let text = |k: &str| data[k].as_str().unwrap_or_default().to_string();
             let id: String = text("device").replace(':', "");
             let end = id.get(id.len().saturating_sub(4)..).unwrap_or_default();
-            // answered as the scan is, where it takes commands
+            // asks for the segment status at the port that takes commands
             let port = data["port"].as_u64().and_then(|p| u16::try_from(p).ok());
             let at = SocketAddr::new(from.ip(), port.unwrap_or(super::govee::PORT));
             let _ = s.send_to(GOVEE_SEGMENTS, at);
@@ -501,14 +500,14 @@ fn hear(p: &[u8], from: SocketAddr, s: &UdpSocket, heard: &mut Vec<Heard>) {
     }
 }
 
-/// The lights that answer, by name; takes a few seconds, so call it on its own thread.
+/// The lights that answer, by name. Blocks for a few seconds.
 pub fn find() -> Vec<Found> {
     let ways = askings();
     let mut heard = Vec::new();
     let (start, mut asked) = (Instant::now(), 0);
     let mut p = vec![0; 9000];
     while start.elapsed() < LISTEN {
-        // asked twice, as a packet can get lost
+        // asked twice, against packet loss
         let again = start.elapsed() >= LISTEN / 3 * asked && asked < 2;
         asked += u32::from(again);
         for w in &ways {
@@ -541,13 +540,12 @@ pub fn find() -> Vec<Found> {
 mod tests {
     use super::*;
 
-    /// An answer as a light sends it: the question again, then PTR, SRV and A records whose names
-    /// point back into the packet.
+    /// An answer with the question, then PTR, SRV and A records whose names point back into it.
     fn reply() -> Vec<u8> {
         let mut p = question("_wled");
         p[2] = 0x84;
-        p[7] = 1; // one answer
-        p[11] = 2; // two additional records
+        p[7] = 1;
+        p[11] = 2;
         // PTR of the question's name (at 12): "Desk" + that name
         p.extend([0xC0, 12, 0, 12, 0, 1, 0, 0, 0, 10, 0, 7, 4]);
         let instance = p.len() as u8 - 1;
@@ -574,12 +572,10 @@ mod tests {
         for n in 0..whole.len() {
             let _ = answer(&whole[..n]);
         }
-        // a name pointing at itself
         let mut looped = whole.clone();
         let at = question("_wled").len();
         (looped[at], looped[at + 1]) = (0xC0, at as u8);
         assert_eq!(answer(&looped), None);
-        // every byte changed in turn
         for i in 0..whole.len() {
             for v in [0, 1, 63, 64, 192, 255] {
                 let mut p = whole.clone();

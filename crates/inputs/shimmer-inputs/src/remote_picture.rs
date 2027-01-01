@@ -1,10 +1,10 @@
-//! A picture sent to this PC over the local network (Hyperion's flatbuffer protocol), averaged into
-//! the grid the Screen effect reads (`set_remote`). The ports are open only while an effect asks for
-//! it, and only local addresses are answered.
+//! A picture received over the local network (Hyperion's flatbuffer protocol) and averaged into the
+//! screen grid (`set_remote`). The ports are open only while an effect asks, and only local
+//! addresses are accepted.
 //!
 //! A message is its length (u32, big endian) and a flatbuffer. A sender registers with a priority,
-//! sends pictures once an answer repeats it, and hangs up after a second without an answer. Whether
-//! the picture is HDR comes as a JSON post to `MODE_PORT`.
+//! sends pictures once an answer repeats it, and disconnects after a second without an answer.
+//! Whether the picture is HDR arrives as a JSON post to `MODE_PORT`.
 
 use crate::screen::{CELLS, Cells, Film, average_at};
 use shimmer_effects::{SCREEN, set_remote, to_light};
@@ -15,22 +15,22 @@ use std::sync::atomic::{AtomicBool, AtomicU8, Ordering::Relaxed};
 use std::time::{Duration, Instant};
 use windows::Win32::Foundation::E_FAIL;
 
-/// The port for pictures, and the one for whether they are HDR.
+/// The ports for pictures and for their HDR mode.
 pub const PORT: u16 = if cfg!(feature = "sim") { 39400 } else { 19400 };
 pub const MODE_PORT: u16 = if cfg!(feature = "sim") { 38090 } else { 8090 };
 
-/// The largest message read: a picture of 1920 x 1080.
+/// The largest message read, in bytes: a 1920 x 1080 picture.
 const MOST: usize = 1920 * 1080 * 3 + 1024;
 /// The longest wait for a picture.
 const GAP: Duration = Duration::from_millis(33);
-/// How long the last picture stands without another.
+/// How long the last picture is held without another.
 const HOLD: Duration = Duration::from_secs(3);
-/// An answer goes out at least this often.
+/// The longest time between answers.
 const ANSWER: Duration = Duration::from_millis(400);
 
 static LEASE: crate::Lease = crate::Lease::new(crate::REMOTE);
 
-/// Keeps the ports open for about the next second.
+/// Keeps the ports open for about a second.
 pub fn want() {
     LEASE.want("remote-picture", || {
         crate::serve("The picture sent to this PC", &LEASE, capture, || {
@@ -39,11 +39,11 @@ pub fn want() {
     });
 }
 
-/// What the sender last said of its picture, and the user's choice (`read_as_hdr`).
+/// The mode the sender last gave, and the choice set by `read_as_hdr`.
 static SAYS_HDR: AtomicBool = AtomicBool::new(false);
 static CHOICE: AtomicU8 = AtomicU8::new(0);
 
-/// Whether the picture is read as HDR: 0 as its sender says, 1 always, 2 never.
+/// Whether pictures are read as HDR: 0 as the sender says, 1 always, 2 never.
 pub fn read_as_hdr(choice: u8) {
     CHOICE.store(choice, Relaxed);
 }
@@ -55,11 +55,11 @@ fn hdr() -> bool {
     }
 }
 
-/// This PC's address on the local network, as a sender reaches it, and the port; empty without one.
+/// This PC's local network address (empty without one) and the picture port.
 pub fn address() -> (String, u16) {
     #[cfg(feature = "sim")]
     return ("192.168.1.20".into(), PORT);
-    // the address of the default route; connecting a UDP socket sends nothing
+    // the default route's address; connecting a UDP socket sends nothing
     let ip = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0))
         .and_then(|s| s.connect((Ipv4Addr::new(192, 0, 2, 1), 9)).map(|()| s))
         .and_then(|s| s.local_addr());
@@ -67,7 +67,7 @@ pub fn address() -> (String, u16) {
     (ip.map_or(String::new(), |a| a.ip().to_string()), PORT)
 }
 
-/// Receives pictures until no frame asked for a second.
+/// Receives pictures until nothing asked for a second.
 fn capture() -> windows::core::Result<()> {
     let open = |port| {
         let l = TcpListener::bind((Ipv4Addr::UNSPECIFIED, port))?;
@@ -85,7 +85,7 @@ fn capture() -> windows::core::Result<()> {
         if LEASE.asked() {
             asked = Instant::now();
         }
-        // the newest sender wins
+        // a new sender replaces the last
         if let Some(s) = caller(&pictures) {
             sender = Sender::new(s).ok();
         }
@@ -111,7 +111,7 @@ fn capture() -> windows::core::Result<()> {
     Ok(())
 }
 
-/// The next connection waiting, if it comes from the local network.
+/// The next waiting connection, if it comes from a local address.
 fn caller(l: &TcpListener) -> Option<TcpStream> {
     let (s, from) = l.accept().ok()?;
     let IpAddr::V4(ip) = from.ip() else {
@@ -120,7 +120,7 @@ fn caller(l: &TcpListener) -> Option<TcpStream> {
     (ip.is_private() || ip.is_link_local() || ip.is_loopback()).then_some(s)
 }
 
-/// A sender connected, and its message as far as it came.
+/// A connected sender and its message, `got` bytes received so far.
 struct Sender {
     stream: TcpStream,
     message: Vec<u8>,
@@ -142,8 +142,8 @@ impl Sender {
         })
     }
 
-    /// Reads on for about `GAP` or until a message is whole; whether it was a picture (now in
-    /// `cells`). Fails when the sender hung up or sent something else.
+    /// Reads for about `GAP` or until a message is complete; whether it was a picture, now in
+    /// `cells`. Fails when the sender disconnected or the message is invalid.
     fn listen(&mut self, cells: &mut Cells) -> io::Result<bool> {
         let start = Instant::now();
         while start.elapsed() < GAP {
@@ -184,21 +184,21 @@ impl Sender {
         Ok(false)
     }
 
-    /// Answers that all is well, with the priority it registered (-1: none).
+    /// Answers with the priority the sender registered (-1: none).
     fn answer(&mut self, priority: i32) -> io::Result<()> {
         self.answered = Instant::now();
         self.stream.write_all(&answer(priority))
     }
 }
 
-/// An answer's bytes: a table whose third field is `priority`, the first two (an error, the video
-/// mode) left out.
+/// An answer: a table whose third field is `priority`; the first two (error, video mode) are
+/// absent.
 fn answer(priority: i32) -> [u8; 28] {
     let mut a = [0; 28];
     a[3] = 24; // the length
-    a[4] = 16; // where the table is, from here on
-    a[8..18].copy_from_slice(&[10, 0, 8, 0, 0, 0, 0, 0, 4, 0]); // its fields
-    a[20] = 12; // how far before the table they are
+    a[4] = 16; // the table's offset from here
+    a[8..18].copy_from_slice(&[10, 0, 8, 0, 0, 0, 0, 0, 4, 0]); // the vtable: its size, the table's size, field offsets
+    a[20] = 12; // the vtable's distance before the table
     a[24..].copy_from_slice(&priority.to_le_bytes());
     a
 }
@@ -238,7 +238,7 @@ impl<'a> Said<'a> {
     }
 }
 
-/// A flatbuffer and where in it a table is.
+/// A flatbuffer and a table's position in it.
 struct Table<'a>(&'a [u8], usize);
 
 fn number(b: &[u8], at: usize) -> Option<u32> {
@@ -246,7 +246,7 @@ fn number(b: &[u8], at: usize) -> Option<u32> {
 }
 
 impl<'a> Table<'a> {
-    /// Where field `n` is; none when it was left out.
+    /// The position of field `n`; None when absent.
     fn field(&self, n: usize) -> Option<usize> {
         let back = number(self.0, self.1)? as i32;
         let list = usize::try_from(self.1 as i64 - i64::from(back)).ok()?;
@@ -280,8 +280,8 @@ impl<'a> Table<'a> {
     }
 }
 
-/// A picture: red, green and blue for each pixel, or (`second`, with the bytes a row of both)
-/// brightness, and colour for every two by two pixels (NV12).
+/// A picture: RGB in `first`, or NV12: brightness in `first`, colour in `second`, with the bytes
+/// per row of each.
 struct Picture<'a> {
     size: (usize, usize),
     first: &'a [u8],
@@ -289,7 +289,7 @@ struct Picture<'a> {
 }
 
 impl Picture<'_> {
-    /// Averages it into the grid; none when it is shorter than its size says.
+    /// Averages the picture into the grid; None when it is shorter than its size says.
     fn average(&self, hdr: bool, cells: &mut Cells) -> Option<()> {
         let (w, h) = self.size;
         let needs = |row: usize, rows: usize| row.checked_mul(rows);
@@ -304,7 +304,7 @@ impl Picture<'_> {
         if !fits {
             return None;
         }
-        // about eight pixels across a cell are enough of a large picture
+        // samples about eight pixels across each cell
         let step = (w / (SCREEN.0 * 8)).max(1);
         let light = |c: [u8; 3]| if hdr { light_hdr(c) } else { c.map(to_light) };
         average_at((w.div_ceil(step), h.div_ceil(step)), cells, |x, y| {
@@ -321,15 +321,14 @@ impl Picture<'_> {
     }
 }
 
-/// The colour of a brightness (16 to 235) and two colour differences (around 128), BT.601.
+/// BT.601 YUV (brightness 16 to 235, colour around 128) to RGB.
 fn colour([y, u, v]: [u8; 3]) -> [u8; 3] {
     let [y, u, v] = [(y, 16.0), (u, 128.0), (v, 128.0)].map(|(c, zero)| f32::from(c) - zero);
     let y = 1.164 * y;
     [y + 1.596 * v, y - 0.392 * u - 0.813 * v, y + 2.017 * u].map(|c| c.round() as u8)
 }
 
-/// The light of an HDR colour (PQ, BT.2020) in BT.709 red, green and blue, 1 at 203 nits; negative
-/// parts are 0.
+/// An HDR colour (PQ, BT.2020) as BT.709 light, 1 at 203 nits; negative parts are 0.
 fn light_hdr(c: [u8; 3]) -> [f32; 3] {
     static PQ: LazyLock<[f32; 256]> = LazyLock::new(|| {
         std::array::from_fn(|v| {
@@ -347,8 +346,8 @@ fn light_hdr(c: [u8; 3]) -> [f32; 3] {
     .map(|v| v.max(0.0))
 }
 
-/// Answers a JSON post: `sysinfo` with a server that takes HDR, `videomodehdr` with success. Gives
-/// whether the colour table the latter names is for HDR.
+/// Answers a JSON post: `sysinfo` with an HDR-capable server, `videomodehdr` with success. Returns
+/// whether the latter asks for HDR, by its colour table's name or its `HDR` value.
 fn mode(mut s: TcpStream) -> Option<bool> {
     let body = crate::game::read_post(&mut s).ok()??;
     let said: serde_json::Value = serde_json::from_slice(&body).ok()?;
@@ -377,7 +376,7 @@ fn mode(mut s: TcpStream) -> Option<bool> {
 mod tests {
     use super::*;
 
-    /// A field of a made-up table: a number, one byte, or the place of bytes or another table.
+    /// A field of a test table.
     enum Field<'a> {
         Byte(u8),
         Int(i32),
@@ -385,7 +384,7 @@ mod tests {
         Table(Vec<Field<'a>>),
     }
 
-    /// Appends a table with its list of fields after it; where it starts.
+    /// Appends a table and its vtable; returns the table's position.
     fn table(out: &mut Vec<u8>, fields: &[Field]) -> usize {
         let at = out.len();
         out.resize(at + 4 + 4 * fields.len(), 0);
@@ -428,7 +427,7 @@ mod tests {
         message(&[Field::Byte(2), Field::Table(image)])
     }
 
-    /// The grid of a message that must be a picture.
+    /// The grid of a picture message.
     fn grid(message: &[u8], hdr: bool) -> Option<Cells> {
         let mut cells = [[0; 4]; CELLS];
         match Said::read(message)? {
@@ -451,7 +450,7 @@ mod tests {
             (cells[0], cells[CELLS - 1]),
             ([255, 0, 0, 1], [0, 0, 255, 1])
         );
-        // the same as brightness and colour, rows padded
+        // the same in NV12, with padded rows
         let row = w + 16;
         let y: Vec<u8> = (0..row * h)
             .map(|i| [81, 41][(i % row / (w / 2)).min(1)])
@@ -483,7 +482,7 @@ mod tests {
             let m = picture(1, vec![Field::Bytes(&px), Field::Int(48), Field::Int(27)]);
             grid(&m, true).unwrap()[0]
         };
-        // 203 nits is step 0.58 of 1
+        // 148 is 203 nits
         assert_eq!(one([148; 3]), [255, 255, 255, 1]);
         assert_eq!(one([220; 3]), [255, 255, 255, 1], "brighter is still white");
         assert_eq!(one([0; 3]), [0, 0, 0, 1]);
@@ -520,7 +519,7 @@ mod tests {
             c.write_all(&(m.len() as u32).to_be_bytes()).unwrap();
             c.write_all(m).unwrap();
         };
-        // an answer as the sender reads it: the priority it registered is the third field
+        // the priority in the next answer
         let heard = |c: &mut TcpStream| {
             let mut b = [0; 28];
             c.read_exact(&mut b).unwrap();
@@ -541,7 +540,7 @@ mod tests {
         c.write_all(&m[1000..]).unwrap();
         assert!(sender.listen(&mut cells).unwrap());
         assert_eq!((heard(&mut c), cells[0]), (-1, [200, 200, 200, 1]));
-        // nothing more: it still hears from us, and the wait stays short
+        // answers continue without a message, and each wait stays short
         let start = Instant::now();
         while sender.answered.elapsed() <= ANSWER - GAP {
             let wait = Instant::now();
@@ -553,7 +552,7 @@ mod tests {
         }
         assert_eq!(heard(&mut c), -1);
         assert!(start.elapsed() < Duration::from_millis(900));
-        // too long to be a picture
+        // too long for a picture
         c.write_all(&[0x7F, 0, 0, 0]).unwrap();
         assert!(sender.listen(&mut cells).is_err());
         drop(c);

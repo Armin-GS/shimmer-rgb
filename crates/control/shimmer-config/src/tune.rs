@@ -1,12 +1,11 @@
-//! What a light behind a screen has to be sent to look like the screen beside it, worked out from
-//! colours matched by eye. A match is a colour of the screen and the LED values that looked the
-//! same on the wall. Only hue and paleness are compared, never brightness, which eyes judge badly;
-//! mixed colours still show how the light answers to dim values, as a wrong curve shifts their hue.
+//! Solves how to drive a light so its colours look like those of the screen in front of it, from
+//! colours matched by eye. Only hue and saturation are compared, not brightness; mixed colours
+//! also reveal the light's response curve.
 
 use serde::{Deserialize, Serialize};
 use shimmer_canvas::{from_light, to_light};
 
-/// A colour of the screen and the LED values (red, green, blue) that looked like it.
+/// A colour of the screen and the LED values (red, green, blue) that look like it.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Match {
     pub shown: [u8; 3],
@@ -28,7 +27,7 @@ pub const PICTURE: [[u8; 3]; 8] = [
 /// The most matches kept; the oldest go first.
 pub const MOST: usize = 24;
 
-/// The screen colours that tell the most about a light, the most telling first.
+/// The screen colours to match, the most informative first.
 pub const ROUND: [[u8; 3]; 4] = [
     [255, 255, 255],
     [80, 150, 255],
@@ -39,17 +38,15 @@ pub const ROUND: [[u8; 3]; 4] = [
 /// How a light is driven to look like the screen.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Light {
-    /// Its red, green and blue light (rows) from the screen's red, green and blue light.
+    /// The LEDs' red, green and blue light (rows) from the screen's red, green and blue light.
     pub mix: [[f32; 3]; 3],
-    /// The light it gives for a value is the value to this power.
+    /// The exponent from a value to the light it gives.
     pub curve: f32,
-    /// How many times brighter than `mix` it is driven (1 to 2). A true white holds some of the
-    /// LEDs back, and with them the colours they show alone; this makes up for it.
+    /// A gain on `mix` (1 to 2) that makes up for LEDs held back to reach a true white.
     pub lift: f32,
 }
 
-/// The light up to which a lifted light follows the screen in step; above, it eases to full, so
-/// bright tones stay apart.
+/// The light up to which a lifted light is proportional to the screen; above, it eases to full.
 const STEADY: f32 = 0.6;
 
 /// The matching of one component's LEDs, `first..first + count` of the header.
@@ -57,8 +54,8 @@ const STEADY: f32 = 0.6;
 pub struct Tuned {
     pub first: u16,
     pub count: u16,
-    /// How much each zone takes from the colour of each (rows of `count`), so the light of all
-    /// together comes closest to the picture; empty: each zone its own.
+    /// How much each zone takes from every zone's colour (rows of `count`,
+    /// `Backlight::neighbours`); empty: each zone its own.
     pub neighbours: Vec<f32>,
     pub light: Option<Light>,
 }
@@ -89,7 +86,7 @@ fn inverse(m: &Matrix) -> Matrix {
     .map(|r| r.map(|v| v / whole))
 }
 
-/// Hue and paleness of a colour (CIE 1976 u' and v'), apart from its brightness.
+/// A colour's chromaticity (CIE 1976 u' and v').
 fn hue([x, y, z]: Three) -> [f64; 2] {
     let d = (x + 15.0 * y + 3.0 * z).max(1e-12);
     [4.0 * x / d, 9.0 * y / d]
@@ -99,8 +96,8 @@ fn light_of(c: [u8; 3]) -> Three {
     c.map(|v| f64::from(to_light(v)))
 }
 
-/// The light of a screen colour moved by `by` in hue and paleness (`hue`), as bright as before;
-/// negative where no screen shows it.
+/// The light of a screen colour shifted by `by` in chromaticity (`hue`) at the same luminance;
+/// negative parts are outside the screen's range.
 pub fn moved(c: [u8; 3], by: [f32; 2]) -> [f32; 3] {
     let xyz = times(&SCREEN, light_of(c));
     let [u, v] = hue(xyz);
@@ -114,15 +111,15 @@ pub fn moved(c: [u8; 3], by: [f32; 2]) -> [f32; 3] {
 }
 
 // ─── What the matches say about the light ─────────────────────────
-/// What is unknown about a light: where its red, green and blue lie (CIE x and y of each), how
-/// strong red and blue are against green and its curve (logarithms); for each, what is usual for
-/// LED strips and how far lights and walls stray from it.
+/// The unknowns of a light: the CIE x and y of its red, green and blue, the strength of red and of
+/// blue against green, and its curve (the last three as logarithms). `USUAL` holds the values
+/// expected of LED strips, `STRAY` their standard deviations.
 const UNKNOWN: usize = 9;
 const USUAL: [f64; UNKNOWN] = [
     0.690, 0.308, 0.170, 0.700, 0.135, 0.075, -0.726, -1.729, 0.300,
 ];
 const STRAY: [f64; UNKNOWN] = [0.012, 0.012, 0.03, 0.03, 0.010, 0.018, 0.28, 0.35, 0.33];
-/// How closely an eye matches two hues.
+/// The standard deviation of a match by eye, in u' and v'.
 const EYE: f64 = 0.005;
 
 /// XYZ from the light of the LEDs' red, green and blue.
@@ -136,13 +133,13 @@ fn leds(p: &[f64; UNKNOWN]) -> Matrix {
     [0, 1, 2].map(|k| [r[k], g[k], b[k]])
 }
 
-/// The hue of the light with values `sent` (0 to 1).
+/// The chromaticity of the light with values `sent` (0 to 1).
 fn looks(p: &[f64; UNKNOWN], sent: Three) -> [f64; 2] {
     hue(times(&leds(p), sent.map(|v| v.powf(p[8].exp()))))
 }
 
-/// How the light with these matches is driven; without any, as LED strips usually are. Finds the
-/// likeliest light: the one closest to the usual that explains what was seen (damped Gauss-Newton).
+/// The likeliest light for these matches, weighed against `USUAL` (damped Gauss-Newton); without
+/// matches, the usual light.
 pub fn solve(matches: &[Match]) -> Light {
     let seen: Vec<(Three, [f64; 2])> = matches
         .iter()
@@ -209,7 +206,7 @@ pub fn solve(matches: &[Match]) -> Light {
     let from = inverse(&leds(&p));
     let mix: Matrix =
         from.map(|r| [0, 1, 2].map(|c| (0..3).map(|k| r[k] * SCREEN[k][c]).sum::<f64>()));
-    // white as bright as the weakest of the three allows
+    // white as bright as the weakest channel allows
     let most = mix.iter().map(|r| r.iter().sum()).fold(1e-6, f64::max);
     let mix = mix.map(|r| r.map(|v| v / most));
     // no colour of the test picture dimmer than the LEDs would show it unmatched
@@ -226,7 +223,7 @@ pub fn solve(matches: &[Match]) -> Light {
     }
 }
 
-/// Solves the equations in `rows` (each ends with its right side).
+/// Solves the equations in `rows`, each ending with its right side.
 fn eliminate<const W: usize>(rows: &mut [[f64; W]; UNKNOWN]) -> [f64; UNKNOWN] {
     for i in 0..UNKNOWN {
         let row = rows[i];
@@ -243,8 +240,8 @@ fn eliminate<const W: usize>(rows: &mut [[f64; W]; UNKNOWN]) -> [f64; UNKNOWN] {
 }
 
 impl Light {
-    /// The values (0 to 1) that look like this light of the screen, all three eased alike where it
-    /// is bright, so the hue stays.
+    /// The values (0 to 1) that look like this light of the screen; above `STEADY` all three are
+    /// scaled alike, which keeps the hue.
     pub fn values(&self, light: [f32; 3]) -> [f32; 3] {
         let v = self
             .mix
@@ -261,9 +258,9 @@ impl Light {
 }
 
 // ─── What an LED is sent ──────────────────────────────────────────
-/// Calibrates one LED in place: as `light` (its matching) says, else with its gamma (tenths, 10
-/// for none) and white balance, its channels in the order `channels` names; then `dim` (brightness
-/// times brightness, out of 10,000).
+/// Calibrates one LED in place: by `light` when given, else by its gamma (tenths, 10 for none) and
+/// white balance (percent). `channels` is the order of its channels, `dim` the brightness out of
+/// 10,000.
 pub fn calibrate(
     px: &mut [u8; 3],
     channels: [u8; 3],
@@ -281,14 +278,12 @@ pub fn calibrate(
         if light.is_none() && gamma != 10 {
             v = (v / 255.0).powf(f32::from(gamma) / 10.0) * 255.0;
         }
-        // rounded once, to the nearest: a dim colour cut down would lose its weaker channels and
-        // shift in hue
+        // rounded once, to the nearest: cutting a dim colour down would shift its hue
         *c = (v * (dim * u32::from(g.min(100))) as f32 / 1e6).round() as u8;
     }
 }
 
-/// Gives each zone of `colours` its share of the others by `neighbours` (`Tuned`); `before` holds
-/// the colours meanwhile and is as long.
+/// Applies `neighbours` (`Tuned`) to `colours`; `before` is working space at least as long.
 pub fn mix_zones(neighbours: &[f32], colours: &mut [[u8; 3]], before: &mut [[u8; 3]]) {
     let n = colours.len();
     if n == 0 || neighbours.len() != n * n || before.len() < n {
@@ -310,8 +305,8 @@ pub fn mix_zones(neighbours: &[f32], colours: &mut [[u8; 3]], before: &mut [[u8;
 mod tests {
     use super::*;
 
-    /// The values a user finds for `shown` on the light `p`: the spot of the pad around the
-    /// solver's own guess that looks closest.
+    /// A simulated match by eye: the values nearest to `shown` on the light `p`, searched around
+    /// the solver's own guess.
     fn by_eye(p: &[f64; UNKNOWN], now: &Light, shown: [u8; 3]) -> Match {
         let want = hue(times(&SCREEN, light_of(shown)));
         let sent = |at: [f32; 2]| {
@@ -339,7 +334,7 @@ mod tests {
         }
     }
 
-    /// How far colours on the light `p` are from the screen's in hue, on average.
+    /// The mean chromaticity error of colours on the light `p`.
     fn error(p: &[f64; UNKNOWN], l: &Light) -> f64 {
         let all = [
             [255, 255, 255],
@@ -361,7 +356,7 @@ mod tests {
 
     #[test]
     fn four_matches_find_the_colours_the_balance_and_the_curve() {
-        // a light as LEDs are, one that has its own gamma and a warm wall, an odd one
+        // changes to the red and blue strength and green's x, and the curve
         for (change, curve) in [
             ([0.0; 3], 1.0f64),
             ([0.3, -0.5, 0.01], 2.2),
@@ -452,11 +447,11 @@ mod tests {
             calibrate(&mut px, [0, 1, 2], None, gamma, gains, dim);
             px
         };
-        assert_eq!(sent([255, 120, 40], 10, [100; 3], 200), [5, 2, 1]); // 2%
+        assert_eq!(sent([255, 120, 40], 10, [100; 3], 200), [5, 2, 1]); // 2% brightness
         assert_eq!(sent([255; 3], 10, [100; 3], 10_000), [255; 3]);
         // gamma, white balance and brightness in one step: 40 on the curve is 4.33 of 255
         assert_eq!(sent([40; 3], 22, [100, 90, 80], 10_000), [4, 4, 3]);
-        // a matched light: its own values, in the order its channels are in
+        // a matched light: its own values, in its channel order
         let l = Light {
             mix: [[1.0, 0.0, 0.0], [0.0, 0.5, 0.0], [0.0, 0.0, 0.25]],
             curve: 1.0,

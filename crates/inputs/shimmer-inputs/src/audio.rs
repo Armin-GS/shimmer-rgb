@@ -1,7 +1,5 @@
-//! Listens to what Windows plays (the chosen output while it is plugged in, else the default one,
-//! through loopback capture) and hands the effects its loudness and three bands. Every frame that
-//! draws an audio effect calls `want`; about a second after the last call the capture stops, the
-//! device is closed and the thread sleeps.
+//! Loopback capture of a Windows audio output, metered into loudness, three bands and `BANDS`
+//! narrow bands. Stops about a second after the last `want`.
 
 use shimmer_effects::{Audio, BANDS, set_audio};
 use std::sync::Mutex;
@@ -22,17 +20,17 @@ use windows::core::HSTRING;
 
 static LEASE: crate::Lease = crate::Lease::new(crate::AUDIO);
 
-/// How often the capture is read and the effects updated.
+/// Time between reads of the capture.
 const TICK: Duration = Duration::from_millis(20);
-/// Ticks without a `want` before the capture stops, and between checks of the default device.
+/// Ticks without a `want` before the capture stops; also ticks between checks of the output.
 const RECHECK: u32 = 50;
 
-/// The chosen output's endpoint id; empty: the default output.
+/// The chosen output's endpoint id; empty for the default output.
 static CHOSEN: Mutex<String> = Mutex::new(String::new());
-/// How strongly the effects react, in percent.
+/// Strength of the values, in percent.
 static SENSITIVITY: AtomicU8 = AtomicU8::new(100);
 
-/// Keeps the capture running for about the next second (starting it if needed).
+/// Keeps the capture running for about a second, starting it if needed.
 pub fn want() {
     LEASE.want("audio", || {
         crate::serve("Sound for the audio effects", &LEASE, capture, || {
@@ -41,25 +39,24 @@ pub fn want() {
     });
 }
 
-/// Listens to the output with this endpoint id from now on (empty: the default output; one that
-/// is unplugged also falls back to the default until it is back).
+/// Chooses the output by endpoint id; empty or unplugged: the default output.
 pub fn choose(id: &str) {
     id.clone_into(&mut CHOSEN.lock().unwrap());
 }
 
-/// How strongly the audio effects react, in percent (50 to 200).
+/// Sets the strength of the values, in percent (50 to 200).
 pub fn set_sensitivity(percent: u8) {
     SENSITIVITY.store(percent.clamp(50, 200), Relaxed);
 }
 
-/// The outputs Windows plays to now, as (endpoint id, name).
+/// The active outputs, as (endpoint id, name).
 pub fn outputs() -> Vec<(String, String)> {
     #[cfg(feature = "sim")]
     return vec![("speakers".into(), "Simulated speakers".into())];
     // SAFETY: plain COM calls on this thread's interfaces; the property value is read while it
     // holds a string and cleared after
     unsafe {
-        let _ = CoInitializeEx(None, COINIT_MULTITHREADED); // harmless when this thread has COM
+        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
         let list = || -> windows::core::Result<Vec<(String, String)>> {
             let devices: IMMDeviceEnumerator =
                 CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?;
@@ -81,9 +78,8 @@ pub fn outputs() -> Vec<(String, String)> {
     }
 }
 
-/// The endpoint id of `device`.
 unsafe fn id(device: &IMMDevice) -> windows::core::Result<String> {
-    // SAFETY: GetId's string is ours to free once copied
+    // SAFETY: GetId's string is freed once copied
     unsafe {
         let p = device.GetId()?;
         let s = p.to_string();
@@ -92,7 +88,7 @@ unsafe fn id(device: &IMMDevice) -> windows::core::Result<String> {
     }
 }
 
-/// The output to listen to now: the chosen one while it is plugged in, else the default.
+/// The chosen output while it is active, else the default.
 unsafe fn pick(devices: &IMMDeviceEnumerator) -> windows::core::Result<IMMDevice> {
     // SAFETY: plain COM calls on the caller's enumerator
     unsafe {
@@ -108,8 +104,7 @@ unsafe fn pick(devices: &IMMDeviceEnumerator) -> windows::core::Result<IMMDevice
     }
 }
 
-/// Captures until nothing wants it or the output to listen to changes (a new choice, the default
-/// output changed, the chosen one unplugged or back).
+/// Captures until nothing asks for it or the output to capture changes.
 fn capture() -> windows::core::Result<()> {
     #[cfg(feature = "sim")]
     return crate::sim::audio(&LEASE);
@@ -122,7 +117,7 @@ fn capture() -> windows::core::Result<()> {
         let client: IAudioClient = device.Activate(CLSCTX_ALL, None)?;
         let format = client.GetMixFormat()?;
         let f = *format;
-        // the shared mix format is 32-bit float (plain or extensible); anything else is not read
+        // only a 32-bit float mix format is read (3: float, 0xFFFE: extensible)
         let float = f.wBitsPerSample == 32 && matches!(f.wFormatTag, 3 | 0xFFFE);
         let done = if float {
             client.Initialize(
@@ -173,10 +168,9 @@ fn capture() -> windows::core::Result<()> {
     }
 }
 
-/// Turns samples into `Audio`: loudness plus bass (under about 150 Hz), mid and treble (over
-/// about 4 kHz), each scaled by its own recent peak so quiet and loud music both fill the range;
-/// and `BANDS` narrow bands, half an octave apart from 50 Hz up, scaled by their shared recent
-/// peak so the shape of the sound shows.
+/// Turns samples into `Audio`: loudness, bass (under 150 Hz), mid and treble (over 4 kHz), each
+/// scaled by its own recent peak; `BANDS` narrow bands, half an octave apart from 50 Hz up, scaled
+/// by their shared recent peak.
 struct Meter {
     low: [f32; 2],
     lows: [f32; 2],
@@ -184,7 +178,7 @@ struct Meter {
     count: u32,
     peaks: [f32; 4],
     out: [f32; 4],
-    /// Each band's band-pass filter (`b0`, `a1`, `a2`; `b1` is 0 and `b2` is `-b0`) and its state.
+    /// Each band's band-pass coefficients (`b0`, `a1`, `a2`; `b1` is 0, `b2` is `-b0`) and state.
     filters: [[f32; 3]; BANDS],
     states: [[f32; 2]; BANDS],
     band_sums: [f32; BANDS],
@@ -195,7 +189,7 @@ struct Meter {
 impl Meter {
     fn new(rate: f32) -> Self {
         let pole = |hz: f32| 1.0 - (-std::f32::consts::TAU * hz / rate).exp();
-        // constant-gain band-pass filters a half octave wide, centres kept under the Nyquist limit
+        // constant-gain band-pass filters half an octave wide, centres under the Nyquist limit
         let filters = std::array::from_fn(|i| {
             let hz = (50.0 * 2f32.powf(i as f32 / 2.0)).min(0.45 * rate);
             let w = std::f32::consts::TAU * hz / rate;
@@ -243,16 +237,14 @@ impl Meter {
         self.count += 1;
     }
 
-    /// What was heard since the last tick, `sensitivity` percent strong. Rises fast and falls
-    /// slowly, so beats read clearly.
+    /// The values since the last tick, scaled by `sensitivity` percent.
     fn tick(&mut self, sensitivity: u8) -> Audio {
         let (n, gain) = (self.count.max(1) as f32, f32::from(sensitivity) / 100.0);
         // rises fast, falls slowly
         let ease = |out: &mut f32, v: f32| *out += (v - *out) * if v > *out { 0.6 } else { 0.15 };
         for i in 0..4 {
             let rms = (self.sums[i] / n).sqrt();
-            // the peak halves in about 3 s; the floor keeps silence and hiss from being blown up,
-            // and drops as the sensitivity rises so quiet sound shows too
+            // the peak halves in about 3 s; its floor keeps silence and hiss low
             self.peaks[i] = rms.max(self.peaks[i] * 0.995).max(0.005 / gain);
             ease(&mut self.out[i], (rms / self.peaks[i] * gain).min(1.0));
         }
@@ -305,7 +297,7 @@ mod tests {
 
     #[test]
     fn a_tone_lights_its_own_band_of_the_spectrum() {
-        // band i is centred on 50 Hz times 2 to the power i/2: 800 Hz is band 8
+        // band i is centred on 50 * 2^(i/2) Hz; band 8 is 800 Hz
         let a = listen(&mut Meter::new(48_000.0), 800.0, 50, 100);
         let top = (0..BANDS)
             .max_by(|&i, &j| a.bands[i].total_cmp(&a.bands[j]))

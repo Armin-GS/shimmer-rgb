@@ -1,8 +1,7 @@
 # Kingston Fury memory, DDR4 and DDR5 (SMBus)
 
-Driven by `crates/hardware/shimmer-devices/src/vendors/kingston.rs` (`ram`), from the daemon
-(`apps/rgbd/src/devices/smbus.rs`), under the same conditions as Corsair memory
-(`corsair-ram.md`).
+Driver: `crates/hardware/shimmer-devices/src/vendors/kingston.rs` (`ram`), run by the daemon
+(`apps/rgbd/src/devices/smbus.rs`) under the same conditions as Corsair memory (`corsair-ram.md`).
 
 ## Before anything is sent
 
@@ -10,10 +9,9 @@ Driven by `crates/hardware/shimmer-devices/src/vendors/kingston.rs` (`ram`), fro
   hub (50 to 53) is read at registers `00` and `80`, then the module is asked for its signature
   between begin and apply. It counts when the hub reads `51` and above 0 and the signature spells
   "FURY". The hub is never written.
-- DDR4 (only when the firmware lists a Kingston Fury DDR4 part, starting `KF`, since these share
-  the Corsair addresses): at 58 to 5F not taken by Corsair, a word read of register `01` comes
-  first; where nothing answers, nothing is written. Then the signature and a model code of `21`
-  or `23`, 10 ms after each step.
+- DDR4 (only when the firmware lists a Kingston Fury DDR4 part, starting `KF`): at 58 to 5F not
+  taken by Corsair, a word read of register `01` comes first; where nothing answers, nothing is
+  written. Then the signature and a model code of `21` or `23`, 10 ms after each step.
 - Modules are looked for once, when the daemon starts, holding the SMBus mutex.
 
 ## Commands

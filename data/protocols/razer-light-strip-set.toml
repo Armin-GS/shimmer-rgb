@@ -1,9 +1,7 @@
-# Razer Chroma light strip set: three channels of up to 120 LEDs each, set up by the user. Start,
-# on interface 0 (91-byte feature reports, XOR of bytes 3 to 88 at byte 89): software mode
-# (00 04 03 01). With writing to the device turned on: the two setup reports 00 37 01 and
-# 00 47 01 01, whose storage is not documented. Each frame, on interface 1: one 381-byte feature
-# report per lit channel (04, or 84 for the third: channel twice, 00, LED count less one,
-# colours), 10 ms apart.
+# Razer Chroma light strip set: three channels of up to 120 LEDs, set by the user. Start: software
+# mode (00 04 03 01). `save` is two setup reports (00 37, 00 47) whose storage is not documented.
+# Each frame: one report per lit channel (04, or 84 for the third: the channel twice, 00, the LED
+# count less one, the colours).
 report = "feature"
 length = 381
 per_packet = 120

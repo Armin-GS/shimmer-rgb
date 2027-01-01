@@ -1,12 +1,11 @@
 # ASUS laptops (built-in lighting)
 
-Driven by `crates/hardware/shimmer-devices/src/vendors/asus_laptop.rs`. Every write it may send is
-listed here; anything not listed is never sent.
+Driver: `crates/hardware/shimmer-devices/src/vendors/asus_laptop.rs`. Anything not listed here is
+never sent.
 
-## What a laptop has
+## Parts
 
-The firmware's model name (SMBIOS system product and board) decides which parts exist, the way
-the laptop families differ:
+The firmware's model name (SMBIOS system product and board) decides which parts exist:
 
 | Part | Device | Models |
 |---|---|---|
@@ -16,10 +15,9 @@ the laptop families differ:
 | AniMe Matrix | feature report `5E` of 640 bytes on `193B` | `GA401` (1245 LEDs), `GA402` (1450), `GU604` (1711), `G615`, `G635`, `G815`, `G835` (810) |
 | Rear light | output report `5D` on `18C6` | ROG Flow Z13 |
 | XG Mobile light | feature report `5E` of 300 bytes on `1970`, `1A9A`, `1C28`, `1C29`, `1BC1` | Any laptop with the dock plugged in |
-| TUF keyboard | ASUS's ACPI interface (`\\.\ATKACPI`, the ASUS System Control Interface driver already on the laptop) | `TUF`, `TX Gaming`, `TX Air` |
+| TUF keyboard | ASUS's ACPI interface (`\\.\ATKACPI`, the ASUS System Control Interface driver) | `TUF`, `TX Gaming`, `TX Air` |
 
-On Vivobook, Zenbook, ProArt and ExpertBook models the keyboard is white and set by the laptop
-itself; nothing is sent to it.
+Nothing is sent to Vivobook, Zenbook, ProArt and ExpertBook keyboards, which the laptop sets itself.
 
 ## Keyboard kind
 
@@ -66,11 +64,10 @@ All keyboard commands are feature reports `5D` padded to the collection's length
 
 The Slash bar, the matrix and white keyboards have white LEDs: each colour becomes one
 brightness (0.299 red, 0.587 green, 0.114 blue). The XG Mobile light is only turned on or off.
-The Devices page shows no colour calibration for these.
+None of these has colour calibration.
 
-The Slash controller's settings change only after "Allow changes" is turned on on its Devices
-page (off by default). It cannot be asked whether it lights on battery or with the lid closed,
-so the page shows each setting as last sent from Shimmer RGB (unticked when never sent from here).
+The Slash settings change only with "Allow changes" on (off by default). The controller does not
+report its battery and lid settings, so the Devices page shows the values last sent from it.
 
 Never sent: the backlight power settings (`5D BD`), the brightness level (`5A BA C5 C4`), the
 apply command `5D B4`, the Slash and matrix save and built-in animation commands, and any other
@@ -78,10 +75,8 @@ ACPI device (fans, power and performance modes are never touched).
 
 ## Windows Dynamic Lighting
 
-The keyboards above are taken from Windows Dynamic Lighting: Shimmer RGB writes the lamp array
-itself, so the keyboard lights whether or not Dynamic Lighting is on. With Dynamic Lighting on
-for the keyboard, Windows and Shimmer RGB both light it; turn it off for the keyboard in Windows
-Settings, Personalization, Dynamic Lighting.
+Shimmer RGB writes these keyboards' lamp arrays itself. With Dynamic Lighting on for the keyboard,
+Windows lights it too; turn it off in Windows Settings, Personalization, Dynamic Lighting.
 
 ## Tier
 

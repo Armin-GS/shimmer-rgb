@@ -1,7 +1,6 @@
-//! Shimmer RGB daemon: owns the devices and takes the UI's commands over named pipes
-//! (`shimmer-api`), one UI at a time. Each device controller has its own worker thread and command
-//! queue (`devices`). It keeps running when the UI closes. Quit in its tray icon, shutdown and
-//! logoff turn the lights off; sleep does the same and wake puts back what was showing.
+//! Shimmer RGB daemon: owns the devices and takes commands over named pipes (`shimmer-api`), one UI
+//! at a time. It keeps running when the UI closes; quit, shutdown, logoff and sleep turn the lights
+//! off.
 #![windows_subsystem = "windows"]
 
 #[cfg(all(feature = "sim", not(debug_assertions)))]
@@ -29,28 +28,27 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
-// Reasons for the lights to be dark: the PC sleeps, or the display is off and the user chose to
-// follow it. `DARK` is what the workers were last told.
+// Reasons for the lights to be dark; `DARK` is what the workers were last told.
 static ASLEEP: AtomicBool = AtomicBool::new(false);
 static DISPLAY_OFF: AtomicBool = AtomicBool::new(false);
 static OFF_WITH_DISPLAY: AtomicBool = AtomicBool::new(false);
 static DARK: AtomicBool = AtomicBool::new(false);
-/// Settings, Diagnostics is open: `Event::Rates` goes out every second.
+/// `Event::Rates` goes out every second.
 static DIAGNOSTICS: AtomicBool = AtomicBool::new(false);
-/// Whether this daemon opens devices itself (OpenRGB was not running at its start).
+/// Whether this daemon opens devices itself (OpenRGB does not run).
 static DIRECT: AtomicBool = AtomicBool::new(true);
 
-/// Shows a Windows notification (title, text), and whether the user wants them.
+/// Shows a Windows notification: title, text, whether it is a problem.
 static NOTIFIER: std::sync::OnceLock<Box<dyn Fn(&str, &str, bool) + Send + Sync>> =
     std::sync::OnceLock::new();
 static NOTIFY: AtomicBool = AtomicBool::new(false);
 
-/// When the lights go dark by `Command::OffIn`, and how long that was when it was set.
+/// When the lights go dark by `Command::OffIn`, and the full wait.
 static OFF_AT: Mutex<Option<(Instant, Duration)>> = Mutex::new(None);
-/// Dark since `OFF_AT` came.
+/// Dark since `OFF_AT` passed.
 static TIMED_OFF: AtomicBool = AtomicBool::new(false);
 
-/// Where the wait of `Command::OffIn` stands.
+/// The state of `Command::OffIn`, in seconds.
 fn off_in() -> Event {
     let secs = |d: Duration| d.as_secs_f32().round() as u32;
     let (left, of) = OFF_AT.lock().unwrap().map_or((0, 0), |(at, of)| {
@@ -66,7 +64,7 @@ fn off_in() -> Event {
     }
 }
 
-/// What comes in one turn of the shuffle.
+/// One turn of the shuffle.
 #[derive(Clone, Debug, PartialEq)]
 enum Turn {
     Effect(Kind),
@@ -81,7 +79,7 @@ impl Turn {
         }
     }
 
-    /// What a change by hand shows; `None` for one that leaves the effect or scene as it is.
+    /// What a command by hand shows; `None` when it leaves the effect or scene as it is.
     fn of(command: &Command) -> Option<Option<Self>> {
         match command {
             Command::Effect(e) => Some(e.map(|e| Turn::Effect(e.kind))),
@@ -91,15 +89,14 @@ impl Turn {
         }
     }
 
-    /// What was last set by hand or by a turn.
     fn showing<W>(o: &Outbox<W>) -> Option<Self> {
         let scene = o.scene.clone().flatten().map(Turn::Scene);
         scene.or_else(|| Some(Turn::Effect(o.effect.flatten()?.kind)))
     }
 }
 
-/// The shuffle: what it is set to, the turns still to come before all begin again, the last one
-/// it showed, and whether it was just started.
+/// The shuffle: its settings, the turns left in this round, the last turn shown, and whether it was
+/// just started.
 #[derive(Default)]
 struct ShuffleRun {
     set: Shuffle,
@@ -111,7 +108,7 @@ struct ShuffleRun {
 static SHUFFLE: std::sync::LazyLock<Mutex<ShuffleRun>> = std::sync::LazyLock::new(Mutex::default);
 
 impl ShuffleRun {
-    /// The turn after `now`, among what is chosen and exists; `None` with fewer than two.
+    /// The turn after `now` among the chosen ones that exist; `None` with fewer than two.
     fn next(&mut self, now: Option<&Turn>, scenes: &[Scene]) -> Option<&Turn> {
         let there = |n: &&String| scenes.iter().any(|s| s.name == **n);
         let own = |k: &&Kind| {
@@ -146,9 +143,9 @@ impl ShuffleRun {
     }
 }
 
-/// Shows the shuffle's next turn when its time came (called every second) and tells the UI what
-/// comes next. A turn waits while the lights are dark and while the schedule's period or a rule
-/// shows; the first one after a start waits for neither.
+/// Shows the shuffle's next turn when it is due (called every second) and tells the UI the one
+/// after. Turns wait while the lights are dark or the schedule shows, except the first after a
+/// start.
 fn turn_shuffle(
     outbox: &Mutex<Outbox<&File>>,
     queues: &Mutex<Option<Queues>>,
@@ -220,7 +217,7 @@ fn turn_shuffle(
     }
 }
 
-/// Sends Pause or Resume when the reasons to be dark changed (with `done`, dropped once done).
+/// Sends Pause or Resume when the reasons to be dark changed; `done` is dropped once carried out.
 fn follow_power(queues: &Mutex<Option<Queues>>, done: Option<&Sender<()>>) {
     let dark = ASLEEP.load(Relaxed)
         || TIMED_OFF.load(Relaxed)
@@ -259,10 +256,9 @@ fn follow_power(queues: &Mutex<Option<Queues>>, done: Option<&Sender<()>>) {
     }
 }
 
-/// The lighting log in the settings folder: each pause, resume and change of schedule period.
 use shimmer_platform::LOG;
 
-/// Changes the preferences file, keeping what the change does not touch.
+/// Changes the preferences file.
 fn change_prefs(path: &Path, outbox: &Mutex<Outbox<&File>>, change: impl FnOnce(&mut Preferences)) {
     let mut p: Preferences = shimmer_config::load_or_default(path, "the preferences", |p| {
         outbox.lock().unwrap().send(Event::Problem(p))
@@ -275,9 +271,9 @@ fn change_prefs(path: &Path, outbox: &Mutex<Outbox<&File>>, change: impl FnOnce(
     }
 }
 
-/// The workers' queues; dropped on Quit, which tells each worker to finish.
+/// The workers' queues; dropping them tells each worker to finish.
 struct Queues {
-    /// The worker that keeps the effect or scene set by hand.
+    /// Keeps the effect or scene set by hand.
     lighting: Sender<Job>,
     /// The network workers, in the order of `NETWORKS`.
     networks: Vec<Sender<Job>>,
@@ -293,10 +289,8 @@ const NETWORKS: [Through; 5] = [
 ];
 
 impl Queues {
-    /// Sends a command to every network worker, and a change to the effect or scene, the
-    /// schedule's lighting or the scene list to the lighting worker too; a command naming an output
-    /// goes only to the network workers. Each worker drops its copy of `done` once the command is
-    /// carried out.
+    /// Sends a command to every network worker, and to the lighting worker unless it names an
+    /// output. Each worker drops its copy of `done` once the command is carried out.
     fn send(&self, command: Command, done: Option<&Sender<()>>) {
         let to = |queue: &Sender<Job>, command| drop(queue.send((command, done.cloned())));
         let networks = |command: Command| self.networks.iter().for_each(|q| to(q, command.clone()));
@@ -318,16 +312,16 @@ fn main() {
 
 fn run() -> std::io::Result<()> {
     if shimmer_platform::running(&shimmer_platform::BLOCKING_APPS)?.is_some() {
-        return Ok(()); // the UI checks the same list before starting the daemon and names the app
+        return Ok(());
     }
-    // beside OpenRGB no device is opened here: everything is lit through its SDK server
+    // beside OpenRGB everything is lit through its SDK server
     let owner = shimmer_platform::running(&[shimmer_platform::OPENRGB])?;
     let direct = owner.is_none();
     DIRECT.store(direct, Relaxed);
     // event pipe first: a client that finds the command pipe also finds this one
     let events: &'static File = Box::leak(Box::new(pipe_server(EVENT_PIPE, Way::Out)?));
     let commands = pipe_server(COMMAND_PIPE, Way::In)?; // fails when another daemon is serving
-    let control = pipe_server(CONTROL_PIPE, Way::Both); // without it the daemon runs on, without shimmerctl
+    let control = pipe_server(CONTROL_PIPE, Way::Both); // optional: only shimmerctl needs it
     let tray = Tray::new("Shimmer RGB", "Open Shimmer RGB", "Quit")?;
 
     let outbox = Arc::new(Mutex::new(Outbox::new(events)));
@@ -336,13 +330,11 @@ fn run() -> std::io::Result<()> {
         NETWORKS.iter().map(|_| mpsc::channel()).unzip();
     let queues = Arc::new(Mutex::new(Some(Queues { lighting, networks })));
     let o1 = outbox.clone();
-    // the effect or scene set by hand, run again at the next start
     let dir = shimmer_platform::config_dir()?;
     if let Err(e) = shimmer_config::copy_for_update(&dir, env!("CARGO_PKG_VERSION")) {
         shimmer_platform::note(LOG, &format!("settings not copied for this version: {e}"));
     }
     devices::starting::read(dir.join("devices-starting.txt"));
-    // the user's own effects, one folder each; the folder is made so it is easy to find
     let effects = dir.join("effects");
     let _ = shimmer_platform::as_user(|| std::fs::create_dir_all(&effects));
     let problems = shimmer_platform::as_user(|| Ok(shimmer_api::load_user_effects(&effects)));
@@ -351,7 +343,6 @@ fn run() -> std::io::Result<()> {
     }
     let running = dir.join("lighting.toml");
     if !running.exists() {
-        // its other keys are ignored
         let _ = shimmer_platform::as_user(|| {
             std::fs::rename(dir.join("board-lighting.toml"), &running)
         });
@@ -415,8 +406,7 @@ fn run() -> std::io::Result<()> {
     let mut workers = Some(workers);
     if let Some(q) = &*queues.lock().unwrap() {
         q.send(Command::Owner(owner.clone()), None);
-        // the setup last saved, so every device resumes before a window opens; none before the
-        // first-run steps are done
+        // the saved setup; nothing before the first-run steps are done
         let welcomed =
             shimmer_config::load::<shimmer_config::WindowState>(&dir.join("window.toml"))
                 .is_ok_and(|w| w.welcomed);
@@ -502,9 +492,8 @@ fn run() -> std::io::Result<()> {
                 } else if outbox.lock().unwrap().connected {
                     shimmer_platform::bring_to_front("shimmer-ui.exe");
                 } else {
-                    // through Explorer, so the window runs with the user's own rights even when this
-                    // program has administrator rights
-                    let _ = std::process::Command::new("explorer.exe").arg(&ui).spawn(); // shortcut: a failed start shows nothing; report it when the tray gets notifications
+                    // through Explorer: the window runs without this process's administrator rights
+                    let _ = std::process::Command::new("explorer.exe").arg(&ui).spawn(); // shortcut: a failed start shows nothing
                 }
                 return true;
             }
@@ -512,7 +501,7 @@ fn run() -> std::io::Result<()> {
                 let sleep = action == TrayAction::Sleep;
                 ASLEEP.store(sleep, Relaxed);
                 if !sleep {
-                    // a new day: neither a wait nor its dark outlasts sleep
+                    // waking clears the off timer
                     OFF_AT.lock().unwrap().take();
                     TIMED_OFF.store(false, Relaxed);
                     outbox.lock().unwrap().send(off_in());
@@ -521,12 +510,12 @@ fn run() -> std::io::Result<()> {
                 follow_power(&queues, Some(&done));
                 drop(done);
                 if sleep {
-                    // the PC sleeps when this returns: wait until every device is dark (at most 3 s)
+                    // the PC sleeps when this returns: wait for the dark, at most 3 s
                     let _ = all_done.recv_timeout(Duration::from_secs(3));
                 } else {
                     devices::smbus::woke();
                     devices::usb::woke();
-                    let _ = to_schedule.send(ScheduleMsg::Check); // a period may have begun during sleep
+                    let _ = to_schedule.send(ScheduleMsg::Check);
                 }
                 return true;
             }
@@ -537,9 +526,9 @@ fn run() -> std::io::Result<()> {
             }
             TrayAction::Quit | TrayAction::EndSession => {}
         }
-        // done here, not after the loop: on shutdown or logoff the process ends when this returns
-        outbox.lock().unwrap().send(Event::Quit); // the UI closes too
-        queues.lock().unwrap().take(); // each worker finishes its queue, then lights off
+        // on shutdown or logoff the process ends when this closure returns
+        outbox.lock().unwrap().send(Event::Quit);
+        queues.lock().unwrap().take(); // each worker finishes its queue, then turns its lights off
         for w in workers.take().into_iter().flatten() {
             let _ = w.join();
         }
@@ -548,9 +537,8 @@ fn run() -> std::io::Result<()> {
     Ok(())
 }
 
-/// Serves one UI at a time for as long as the daemon runs: each command goes to its device's
-/// worker, and the workers' events go back through the outbox.
-/// Serves one UI at a time; `quit` does what Quit in the tray does.
+/// Serves one UI at a time: its commands go to `handle`, events go back through the outbox. `quit`
+/// does what Quit in the tray does.
 fn serve(
     commands: &File,
     events: &File,
@@ -574,7 +562,7 @@ fn serve(
             .lock()
             .unwrap()
             .send(Event::EffectTime(shimmer_api::effect_time()));
-        outbox.lock().unwrap().send(input_choices(prefs)); // outputs and displays as they are now
+        outbox.lock().unwrap().send(input_choices(prefs));
         for command in shimmer_api::read::<Command>(commands) {
             let Ok(command) = command else { break };
             if command == Command::Quit {
@@ -584,15 +572,14 @@ fn serve(
             handle(command, outbox, queues, schedule, prefs);
         }
         outbox.lock().unwrap().connected = false;
-        handle(Command::EndTest, outbox, queues, schedule, prefs); // test lights end with the window
-        DIAGNOSTICS.store(false, Relaxed); // counting ends with the window too
+        handle(Command::EndTest, outbox, queues, schedule, prefs); // test lights end with the UI
+        DIAGNOSTICS.store(false, Relaxed);
         let _ = disconnect_client(commands);
         let _ = disconnect_client(events);
     }
 }
 
-/// Serves `shimmerctl`, one client at a time: each line it sends becomes the commands
-/// `control_commands` gives, handled as the tray's are (at most 4 KiB a client); `status` is
+/// Serves `shimmerctl`, one client at a time, at most 4 KiB each: one command per line; `status` is
 /// answered with one line of JSON.
 fn serve_control(
     pipe: &File,
@@ -620,8 +607,7 @@ fn serve_control(
     }
 }
 
-/// What `shimmerctl status` tells: the effect or scene running, the brightness, what holds the
-/// lighting (a rule, a period or a change by hand) and the off timer.
+/// The answer to `shimmerctl status`; `off_in` is in minutes.
 fn status<W>(o: &Outbox<W>) -> serde_json::Value {
     let (period, held, rule) = o.schedule_state.unwrap_or_default();
     let period = period.and_then(|i| Some(o.schedule.as_ref()?.period.get(i)?.name.clone()));
@@ -643,8 +629,7 @@ fn status<W>(o: &Outbox<W>) -> serde_json::Value {
     })
 }
 
-/// The commands for one line of `shimmerctl` words, from the state the UI would see; names match
-/// whatever their case; a line it does not know gives none.
+/// The commands for one `shimmerctl` line; names ignore case, an unknown line gives none.
 fn control_commands<W>(line: &str, o: &Outbox<W>) -> Vec<Command> {
     let (word, name) = line
         .trim()
@@ -687,15 +672,15 @@ fn control_commands<W>(line: &str, o: &Outbox<W>) -> Vec<Command> {
     }
 }
 
-/// 32 random hex digits, from the randomly keyed hasher the standard library seeds per process.
+/// 32 random hex digits.
 fn new_token() -> String {
     use std::hash::{BuildHasher, RandomState};
     let half = || RandomState::new().hash_one(std::time::SystemTime::now());
     format!("{:016x}{:016x}", half(), half())
 }
 
-/// An effect picked by kind as the settings it last ran with by hand (its defaults the first
-/// time), and each effect run by hand kept as its kind's settings in `path`.
+/// Turns `Pick` into the effect with its kept settings (or defaults), and keeps each effect run by
+/// hand in `path`.
 fn remember<W: Write>(command: Command, path: &Path, outbox: &Mutex<Outbox<W>>) -> Command {
     let mut kept: EffectSettings =
         shimmer_config::load_or_default(path, "the effects' settings", |p| {
@@ -723,7 +708,7 @@ fn remember<W: Write>(command: Command, path: &Path, outbox: &Mutex<Outbox<W>>) 
     Command::Effect(Some(effect))
 }
 
-/// Carries out one command, from the UI or the tray's quick menu.
+/// Carries out one command.
 fn handle(
     command: Command,
     outbox: &Mutex<Outbox<&File>>,
@@ -731,7 +716,7 @@ fn handle(
     schedule: &Sender<ScheduleMsg>,
     prefs: &Path,
 ) {
-    // an effect just added is loaded now, not at the folder's next look
+    // load an effect file added since the folder was last read
     if let Command::Effect(Some(e)) = &command
         && e.kind == Kind::User
         && !shimmer_api::user_effect_loaded(e)
@@ -746,7 +731,6 @@ fn handle(
         &prefs.with_file_name("effect-settings.toml"),
         outbox,
     );
-    // lighting picked by hand ends the off timer's dark
     if (devices::by_hand(&command)
         || matches!(command, Command::Brightness(_) | Command::BackToSchedule))
         && TIMED_OFF.swap(false, Relaxed)
@@ -800,7 +784,7 @@ fn handle(
             change_prefs(prefs, outbox, |p| p.hotkeys = keys.clone());
             outbox.lock().unwrap().send(Event::Hotkeys(keys));
         }
-        // nothing to write for the simulator: Set up says whether it can be read
+        // Flight Simulator needs no config file
         Command::SetUpGame(shimmer_api::Kind::FlightSim) => {
             let event = match shimmer_inputs::flight::ready() {
                 Ok(_) => Event::Status("Flight Simulator found: start a flight".into()),
@@ -865,7 +849,7 @@ fn handle(
         }
         Command::SetSchedule(s) => drop(schedule.send(ScheduleMsg::Set(s))),
         Command::SetScenes(s) => {
-            // the workers first, so they drop a deleted scene before the schedule looks again
+            // the workers first: they drop a deleted scene before the schedule looks again
             if let Some(q) = &*queues.lock().unwrap() {
                 q.send(Command::SetScenes(s.clone()), None);
             }
@@ -879,7 +863,7 @@ fn handle(
             if let Some(q) = &*queues.lock().unwrap() {
                 q.send(Command::Brightness(v), None);
             }
-            // shortcut: saved on every slider step; a debounce if the file writes ever show up in a profile
+            // shortcut: saved on every slider step
             change_prefs(prefs, outbox, |p| p.brightness = v);
             outbox.lock().unwrap().send(Event::Brightness(v));
         }
@@ -939,7 +923,7 @@ fn handle(
             change_prefs(prefs, outbox, |p| p.remote_hdr = v);
             outbox.lock().unwrap().send(input_choices(prefs));
         }
-        Command::Scheduled(_) | Command::Owner(_) => {} // only the daemon sends these
+        Command::Scheduled(_) | Command::Owner(_) => {} // sent only by the daemon
         command => {
             let by_hand = devices::by_hand(&command);
             if let Some(q) = &*queues.lock().unwrap() {
@@ -962,12 +946,10 @@ const EFFECT: u32 = 4000; // plus the index in `Kind::ALL`
 const STOP_EFFECT: u32 = 3002;
 const OFF_IN: u32 = 5000; // plus the minutes; 0 ends it
 
-/// The quick menu as things stand: scenes (the running one ticked), brightness, lights off, and
-/// "Back to schedule" while a change by hand holds the schedule.
-/// Sets the tray's hotkeys (`HOTKEYS`) from their text; a place left empty or not a hotkey is off.
+/// Sets the tray's hotkeys from their text; an empty or invalid one is off.
 static HOTKEYS: std::sync::OnceLock<Box<dyn Fn(Vec<Option<(u32, u32)>>) + Send + Sync>> =
     std::sync::OnceLock::new();
-/// The brightness before "Lights off and on" turned it to 0.
+/// The brightness before the lights were toggled off.
 static LIT: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(100);
 
 fn set_hotkeys(keys: &[String]) {
@@ -976,7 +958,7 @@ fn set_hotkeys(keys: &[String]) {
     }
 }
 
-/// The commands for hotkey `id` (`shimmer_api::HOTKEY_ACTIONS`), from the state the UI would see.
+/// The commands for hotkey `id` (`shimmer_api::HOTKEY_ACTIONS`).
 fn hotkey_commands<W>(id: u32, o: &Outbox<W>) -> Vec<Command> {
     let now = o.brightness.unwrap_or(100);
     match id {
@@ -1004,6 +986,7 @@ fn hotkey_commands<W>(id: u32, o: &Outbox<W>) -> Vec<Command> {
     }
 }
 
+/// The quick menu for the current state.
 fn tray_menu<W>(o: &Outbox<W>) -> Vec<TrayItem> {
     let action = |label: &str, id, checked| TrayItem::Action {
         label: label.into(),
@@ -1025,7 +1008,6 @@ fn tray_menu<W>(o: &Outbox<W>) -> Vec<TrayItem> {
         ]);
     }
     let shown = o.effect.flatten().map(|e| e.kind);
-    // grouped as the Effects page chips, a separator between groups
     let mut effects = Vec::new();
     for group in 0..4 {
         if group > 0 {
@@ -1110,36 +1092,37 @@ fn tray_commands(id: u32, scenes: &[Scene]) -> Vec<Command> {
     }
 }
 
-/// Messages for the schedule runner.
 enum ScheduleMsg {
     Set(Schedule),
-    /// The user's scenes changed.
     Scenes(Vec<Scene>),
     /// A change by hand.
     Hold,
     Back,
-    /// "Preview now" on the period with this index.
+    /// The period's index.
     Preview(usize),
     EndPreview,
-    /// Look at the clock now (after a wake).
+    /// Look at the clock now.
     Check,
 }
 
-/// Where the schedule stands: the period on, the rule that holds and since when, since when a
-/// change by hand holds them, the lighting last sent to the board, and the period "Preview now"
-/// shows until when.
+/// The schedule's state.
 #[derive(Default)]
 struct ScheduleRun {
+    /// The period that is on.
     period: Option<usize>,
+    /// The rule that holds, and since when.
     rule: Option<(usize, Instant)>,
+    /// The minute a change by hand took over.
     held_at: Option<u16>,
+    /// The lighting and brightness last sent.
     sent: Option<(Lighting, u8)>,
+    /// The period previewed, and until when.
     preview: Option<(usize, Instant)>,
 }
 
 impl ScheduleRun {
-    /// Works out the rule that holds now (the first one on whose condition `a` meets) and since
-    /// when; another rule, or none, ends a hold unless holds last until going back.
+    /// Finds the first rule whose condition `a` meets. A change of rule ends a hold, unless holds
+    /// last until going back.
     fn follow_rules(&mut self, s: &Schedule, a: &shimmer_platform::Activity, now: Instant) {
         let on = s
             .rule
@@ -1153,9 +1136,8 @@ impl ScheduleRun {
         }
     }
 
-    /// Follows an edit of the schedule (`old` to `new`) without changing the lighting by itself:
-    /// the rule that holds is found again by its condition and keeps its start (no new fade), and
-    /// the period on now is found in the new list (indexes may have moved), so no hold ends.
+    /// Carries the rule and period over to an edited schedule, whose indexes may differ; the rule
+    /// keeps its start and a hold stays.
     fn edited(&mut self, old: &Schedule, new: &Schedule, day: u8, minute: u16) {
         self.rule = self.rule.and_then(|(i, at)| {
             old.rule
@@ -1174,9 +1156,8 @@ impl ScheduleRun {
         };
     }
 
-    /// Works out the period from the clock, so a start missed while asleep is never lost, and its
-    /// brightness, faded in from the period's start; returns the lighting for the board when it
-    /// must change. A preview shows over everything, then a hold by hand, then the rule that holds.
+    /// Works out the period and its faded brightness from the clock; returns the lighting when it
+    /// must change. Priority: preview, hold by hand, rule, period.
     fn step(
         &mut self,
         s: &Schedule,
@@ -1189,7 +1170,7 @@ impl ScheduleRun {
         if on != self.period {
             self.period = on;
             if !s.hold_until_back {
-                self.held_at = None; // the hold lasts until the period ends
+                self.held_at = None;
             }
         }
         if !s.on && self.rule.is_none() {
@@ -1227,8 +1208,8 @@ impl ScheduleRun {
         })
     }
 
-    /// How long until the schedule must look again: a second while a fade rises or a rule is on,
-    /// until the end of a preview, else 20 s.
+    /// The time until the next look: 1 s during a fade or with rules on, until a preview ends, else
+    /// 20 s.
     fn wait(&self, s: &Schedule, now: Instant) -> Duration {
         let target = self
             .rule
@@ -1250,8 +1231,8 @@ impl ScheduleRun {
         })
     }
 
-    /// A change by hand while the schedule's lighting shows: the board has already dropped it. It
-    /// ends a preview, and holds the period or rule on.
+    /// A change by hand: ends a preview and holds the period or rule. The workers have already
+    /// dropped the schedule's lighting.
     fn hold(&mut self, minute: u16) {
         self.preview = None;
         if self.sent.take().is_some() && (self.period.is_some() || self.rule.is_some()) {
@@ -1260,8 +1241,7 @@ impl ScheduleRun {
     }
 }
 
-/// The lighting a period names, made ready for the board: a scene by its layers (a scene that no
-/// longer exists shows the user's own lighting).
+/// The lighting resolved for the workers; a missing scene gives the user's own lighting.
 fn shown(lighting: &Lighting, scenes: &Scenes) -> Shown {
     match lighting {
         Lighting::Off => Shown::Off,
@@ -1277,9 +1257,7 @@ fn shown(lighting: &Lighting, scenes: &Scenes) -> Shown {
     }
 }
 
-/// Runs the week schedule (`schedule.toml` in `dir`) with the user's scenes (`scenes.toml`): looks
-/// at the clock every 20 s (each second during a fade, and on wake) and sends the board the lighting
-/// of the period that is on.
+/// Runs the week schedule (`schedule.toml` in `dir`) with the scenes of `scenes.toml`.
 fn run_schedule(
     rx: Receiver<ScheduleMsg>,
     dir: &Path,
@@ -1351,8 +1329,7 @@ fn run_schedule(
                 rule,
             });
         }
-        // messages sent together (a renamed scene and the periods naming it) apply as one change,
-        // so the lighting never steps through the state between them
+        // messages sent together apply as one change
         let mut next = rx.recv_timeout(run.wait(&s, now));
         while let Ok(msg) = next {
             match msg {
@@ -1369,7 +1346,7 @@ fn run_schedule(
                 ScheduleMsg::Scenes(new) => {
                     scenes.scene = new;
                     if run.held_at.is_none() {
-                        run.sent = None; // the period's scene may have changed: send it again
+                        run.sent = None; // the period's scene may have changed
                     }
                     if let Err(e) = shimmer_config::save(&scenes_path, &scenes) {
                         send(Event::Problem(format!("Could not save the scenes.\n{e}")));
@@ -1393,9 +1370,8 @@ fn run_schedule(
     }
 }
 
-/// Looks every `WATCH` for the other lighting apps and tells the workers and the UI when the one
-/// owning the devices changes: an app on the block list makes Shimmer RGB let go of them until it
-/// quits; OpenRGB makes it light them through OpenRGB instead.
+/// Watches for other lighting apps and tells the workers and the UI who owns the devices: beside a
+/// blocking app they are released, beside OpenRGB they are lit through it.
 fn watch_apps(
     outbox: &Mutex<Outbox<&File>>,
     queues: &Mutex<Option<Queues>>,
@@ -1427,15 +1403,14 @@ fn watch_apps(
         if let Some(app) = owner.as_deref().filter(|&a| a != "openrgb") {
             o.send(Event::Problem(format!("{} is running, so Shimmer RGB has let go of your lights; it takes them back when {0} quits.", shimmer_platform::app_name(app))));
         } else if was.is_some_and(|a| a != "openrgb") {
-            // the notice that it let go no longer holds
+            // clears the problem shown
             o.send(Event::Problem(String::new()));
         }
     }
 }
 
-/// Looks for a newer version a few minutes after the start and once a day, while no window is open
-/// (an open one looks by itself) and unless the user turned the look or notifications off, and
-/// tells each version once.
+/// Looks for a newer version after the start and once a day, unless a window is open or the check
+/// or notifications are off. Each version is told once.
 fn watch_releases(outbox: &Mutex<Outbox<&File>>, prefs: &Path) {
     const SECOND: Duration = Duration::from_secs(1);
     let (first, again) = match cfg!(feature = "sim") {
@@ -1451,7 +1426,7 @@ fn watch_releases(outbox: &Mutex<Outbox<&File>>, prefs: &Path) {
             && NOTIFY.load(Relaxed)
             && !outbox.lock().unwrap().connected
         {
-            // a failed look says nothing; the window's own look shows why
+            // a failed look is ignored
             let found = shimmer_platform::releases::check(env!("CARGO_PKG_VERSION"), chosen.betas);
             let told = shimmer_config::load::<Preferences>(prefs).unwrap_or_default();
             if let Ok(Some(r)) = found {
@@ -1470,17 +1445,16 @@ fn watch_releases(outbox: &Mutex<Outbox<&File>>, prefs: &Path) {
     }
 }
 
-/// Keeps Rocket League's Stats API on while the user has it set up: a game update writes its ini
-/// again with the data off, so every 5 s it is checked and turned on again before the next start.
+/// Keeps Rocket League's Stats API on while it is set up: a game update resets its ini.
 fn keep_rocket_league(outbox: &Mutex<Outbox<&File>>, prefs: &Path) {
     use shimmer_api::Kind::RocketLeague;
     let set_up = |p: &Path| shimmer_config::load::<Preferences>(p).is_ok_and(|p| p.rocket_league);
     let steam = shimmer_platform::steam_folder();
-    // set up before the choice was kept
+    // installed without the preference set
     if !set_up(prefs) && shimmer_inputs::game::installed(steam.as_deref(), RocketLeague) {
         change_prefs(prefs, outbox, |p| p.rocket_league = true);
     }
-    // one try for each time it is found off, so a failure is told once
+    // one try each time it is found off
     let mut tried = false;
     loop {
         thread::sleep(Duration::from_secs(5));
@@ -1508,12 +1482,9 @@ fn keep_rocket_league(outbox: &Mutex<Outbox<&File>>, prefs: &Path) {
     }
 }
 
-/// Tells the UI which games' data arrives (checked once a second, sent on change), each device's
-/// frame counts every second while Settings, Diagnostics is open (`Event::Rates`) and, about ten
-/// times a second while effects follow inputs, what the inputs give them (`Event::Inputs`).
-/// It turns the lights dark when `Command::OffIn` says so, and shows the shuffle's turns.
-/// Every two seconds it also reads the user's effects folder again when it changed, and sends
-/// what failed in loading or in drawing as problems.
+/// The 100 ms loop. Every tick: input values while effects follow them. Every second: the off
+/// timer, the shuffle, the games received and the frame counts. Every 2 s: the user's effects
+/// folder and its problems.
 fn watch_inputs(
     outbox: &Mutex<Outbox<&File>>,
     queues: &Mutex<Option<Queues>>,
@@ -1539,7 +1510,7 @@ fn watch_inputs(
                 outbox.lock().unwrap().send(Event::Receiving(now.clone()));
                 told = now;
             }
-            let rates = devices::take_meters(); // taken every second, so a newly opened page starts clean
+            let rates = devices::take_meters(); // taken even when not shown: each count covers 1 s
             if DIAGNOSTICS.load(Relaxed) {
                 let mut o = outbox.lock().unwrap();
                 if o.connected {
@@ -1571,7 +1542,7 @@ fn watch_inputs(
     }
 }
 
-/// The games whose config file `SetUpGame` wrote, and Flight Simulator when it can be read.
+/// The games set up: config file written, or Flight Simulator readable.
 fn games_set_up() -> Event {
     let games = [
         shimmer_api::Kind::CounterStrike,
@@ -1592,7 +1563,7 @@ fn games_set_up() -> Event {
     )
 }
 
-/// The audio outputs and displays to choose from, with the choices saved in the preferences.
+/// The audio outputs and displays, with the saved choices.
 fn input_choices(prefs: &Path) -> Event {
     let p = shimmer_config::load::<Preferences>(prefs).unwrap_or_default();
     let (outputs, displays) = (
@@ -1610,16 +1581,15 @@ fn input_choices(prefs: &Path) -> Event {
     }
 }
 
-/// Memory watchdog (docs/architecture.md): tells the UI the daemon's committed memory, CPU use
-/// and frame rate every 10 s; the history and its slope (`rising` past the soak rule of 1 MB/h)
-/// keep one sample a minute over the last hour.
+/// Memory watchdog: sends memory, CPU use and frame rate every 10 s, with one sample a minute over
+/// the last hour and its slope in MB/h.
 fn watch_memory(outbox: &Mutex<Outbox<&File>>) {
     const HOUR: usize = 60;
     let (start, mut samples) = (Instant::now(), VecDeque::with_capacity(HOUR + 1));
     let cores = thread::available_parallelism().map_or(1, |n| n.get()) as f64;
     let mut last_cpu = (Instant::now(), shimmer_diag::cpu_time().unwrap_or_default());
     for tick in 0u64.. {
-        // CPU use since the last sample, as Task Manager shows it (share of every core)
+        // share of all cores since the last sample
         let now = (Instant::now(), shimmer_diag::cpu_time().unwrap_or_default());
         let wall = now.0.duration_since(last_cpu.0).as_secs_f64();
         let cpu = if wall < 1.0 {
@@ -1635,7 +1605,7 @@ fn watch_memory(outbox: &Mutex<Outbox<&File>>) {
         };
         last_cpu = now;
         if let Some(bytes) = shimmer_diag::private_bytes() {
-            let mb = bytes as f64 / (1024.0 * 1024.0); // as Task Manager counts
+            let mb = bytes as f64 / (1024.0 * 1024.0); // MiB
             if tick % 6 == 0 {
                 samples.push_back((start.elapsed().as_secs_f64() / 3600.0, mb));
                 if samples.len() > HOUR {
@@ -1664,7 +1634,7 @@ fn watch_memory(outbox: &Mutex<Outbox<&File>>) {
 /// Tells the UI whether the logon task exists.
 fn report_start_at_login(outbox: &Mutex<Outbox<&File>>) {
     use shimmer_api::{FORMER_LOGON_TASK, LOGON_TASK};
-    // the task of the app's former name becomes this one (elevated, Windows does not ask)
+    // renames the task; an elevated process is not asked by Windows
     if shimmer_platform::is_elevated()
         && shimmer_platform::starts_at_login(FORMER_LOGON_TASK).unwrap_or(false)
         && let Ok(exe) = std::env::current_exe()
@@ -1673,9 +1643,8 @@ fn report_start_at_login(outbox: &Mutex<Outbox<&File>>) {
         let _ = shimmer_platform::set_start_at_login(FORMER_LOGON_TASK, &exe, false);
     }
     let on = shimmer_platform::starts_at_login(LOGON_TASK);
-    // the task starts the copy that ran last, so an older copy never comes back at the next login
+    // the task starts the copy that ran last
     static FOLLOWED: std::sync::Once = std::sync::Once::new();
-    // elevated, Windows does not ask again
     if matches!(on, Ok(true)) && shimmer_platform::is_elevated() {
         FOLLOWED.call_once(|| {
             drop(std::env::current_exe().and_then(|exe| {
@@ -1690,12 +1659,12 @@ fn report_start_at_login(outbox: &Mutex<Outbox<&File>>) {
     outbox.lock().unwrap().send(event);
 }
 
-/// Events for the UI, sent while one is connected. A UI that connects gets the hello and, once
-/// the workers have looked for their devices, what they found and the Identify blinks running.
+/// Events for the UI, sent while one is connected. Keeps the current state for the next UI that
+/// connects.
 struct Outbox<W> {
     pipe: W,
     connected: bool,
-    /// Whether the lighting worker has said it is ready.
+    /// The lighting worker is ready.
     ready: bool,
     identifying: Vec<[u16; 3]>,
     effect: Option<Option<Effect>>,
@@ -1707,7 +1676,7 @@ struct Outbox<W> {
     off_with_display: Option<bool>,
     ram_lighting: Option<bool>,
     ene_memory: Option<bool>,
-    /// `Event::SpdProtection` once RAM lighting opened the bus.
+    /// `Event::SpdProtection`, once the bus is open.
     spd: Option<Option<bool>>,
     frame_rate: Option<u8>,
     hotkeys: Option<Vec<String>>,
@@ -1717,17 +1686,18 @@ struct Outbox<W> {
     lamps: Option<Event>,
     usb: Option<Event>,
     receiving: Vec<shimmer_api::Kind>,
-    /// The outputs failing now, by address (`Event::Trouble`).
+    /// The failing outputs by address (`Event::Trouble`).
     trouble: Vec<(String, String)>,
-    /// The first problem met before any window, for the first one to show.
+    /// The first problem before any window, shown by the first one.
     early: Option<String>,
     greeted: bool,
-    /// A newer version is out, and whether its notification was the last one, then whether that
-    /// was clicked.
+    /// A newer version is out.
     update_out: bool,
+    /// The last notification was about it.
     update_noticed: bool,
+    /// That notification was clicked.
     update_clicked: bool,
-    /// The problems told in a notification since a window was open.
+    /// The problems notified since a window was last open.
     notified: Vec<String>,
     owner: Option<Option<String>>,
 }
@@ -1774,7 +1744,7 @@ impl<W: Write> Outbox<W> {
             if !self.greeted {
                 self.early.get_or_insert_with(|| p.clone());
             }
-            // each problem once while no window shows it
+            // each problem is notified once
             let line = p.lines().next().unwrap_or_default();
             if !self.connected && !line.is_empty() && !self.notified.iter().any(|n| n == line) {
                 self.notified.push(line.into());
@@ -1834,7 +1804,7 @@ impl<W: Write> Outbox<W> {
 
     fn connect(&mut self) {
         self.connected = true;
-        self.notified.clear(); // the window shows what is wrong; told again if it happens after
+        self.notified.clear();
         self.send(Event::Hello {
             api: API_VERSION,
             build: shimmer_api::build_id(),
@@ -1995,7 +1965,7 @@ mod tests {
                 })
                 .collect()
         }
-        // in order it goes on from what shows, without the scene that is gone
+        // in order, without the missing scene
         let mut now = Some(Turn::Effect(Kind::Fire));
         let got = turns(&mut run, &scenes, &mut now, 5);
         assert_eq!(got, ["Plasma", "Gaming", "Fire", "Plasma", "Gaming"]);
@@ -2010,7 +1980,7 @@ mod tests {
         }
         run.set.effects.pop();
         run.set.scenes.clear();
-        assert!(run.next(None, &scenes).is_none()); // one alone takes no turns
+        assert!(run.next(None, &scenes).is_none());
     }
 
     #[test]
@@ -2032,7 +2002,7 @@ mod tests {
         assert_eq!(sent(), []); // already dark
         ASLEEP.store(false, Relaxed);
         follow_power(&queues, None);
-        assert_eq!(sent(), []); // woke with the display still off
+        assert_eq!(sent(), []); // the display is still off
         DISPLAY_OFF.store(false, Relaxed);
         follow_power(&queues, None);
         assert_eq!(sent(), [Command::Resume]);
@@ -2083,12 +2053,11 @@ mod tests {
             Some(Some((Lighting::Own, 50))),
             "the next period starts on time"
         );
-        // hold until back: periods change under the hold
         s.hold_until_back = true;
         run.hold(710);
         assert_eq!(run.step(&s, 0, 801, 0, t), None);
         assert_eq!(run.held_at, Some(710));
-        run.held_at = None; // Back to schedule
+        run.held_at = None;
         assert_eq!(
             run.step(&s, 0, 802, 0, t),
             None,
@@ -2147,7 +2116,6 @@ mod tests {
             Duration::from_secs(20),
             "risen: back to every 20 s"
         );
-        // a preview of the same period outside its hours, then back to nothing scheduled
         assert_eq!(
             run.step(&s, 0, 800, 0, t),
             Some(None),
@@ -2245,7 +2213,6 @@ mod tests {
             Some(Some((Lighting::Own, 50))),
             "the rule ended: hold over, the period back"
         );
-        // the second rule fades in over 10 s from when it began to hold; the first rule wins over it
         assert_eq!(
             step(&mut run, at("Code.exe", 600), 10),
             Some(Some((Lighting::Own, 0)))
@@ -2312,7 +2279,6 @@ mod tests {
             period: vec![day],
             rule: vec![idle],
         };
-        // the scene both name is renamed, as the window sends it
         let mut renamed = s.clone();
         renamed.period[0].lighting = Lighting::Scene("Quiet".into());
         renamed.rule[0].lighting = Lighting::Scene("Quiet".into());

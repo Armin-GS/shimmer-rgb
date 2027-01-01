@@ -1,7 +1,6 @@
-# HyperX Pulsefire Surge: a ring of 31 LEDs and the logo. One feature report 07 14 00 0A per
-# frame; its 32 places are planar (every red from byte 8, every green from byte 40, every blue
-# from byte 72; place 0 has no LED), and the logo's colour is at byte 108. Volatile: profiles,
-# effects and the save command are never sent.
+# HyperX Pulsefire Surge: a ring of 31 LEDs and the logo. The 32 places are planar (every red from
+# byte 8, every green from byte 40, every blue from byte 72; place 0 has no LED); the logo's colour
+# is at byte 108. Volatile: profiles, effects and the save command are never sent.
 report = "feature"
 length = 264
 per_packet = 33

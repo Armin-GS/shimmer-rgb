@@ -1,7 +1,5 @@
-# ROCCAT Burst Pro Air. Feature reports 06 of 30 bytes, with the device index (00 on the cable, 01
-# through the receiver). Start: the lighting setup reports, each followed by a rest. Each frame: 4D
-# 06, the colour count and the colours. Volatile: DPI, polling rate, profiles and the save command
-# are never sent.
+# ROCCAT Burst Pro Air (receiver, device index 01): 4D 06, a length byte, the colours. Volatile:
+# DPI, polling rate, profiles and the save command are never sent.
 report = "feature"
 length = 30
 per_packet = 4

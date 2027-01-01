@@ -1,8 +1,7 @@
-# NZXT Kraken Z3 (lighting only): one addressable header of up to 40 LEDs, set up by the user.
-# Output reports of 64 bytes, report ID 22. Each frame: 22 10 01 00 with LEDs 1 to 20 and 22 11
-# 01 00 with LEDs 21 to 40, green, red, blue, then the submit 22 A0 01 00 01 00 00 28 00 00 80 00
-# 32 00 00 01. Volatile. Pump speed (72 01), fan speed (72 02) and the status read (74 01) are
-# never sent; the cooler keeps running its pump and fans by itself.
+# NZXT Kraken Z3, lighting only: one addressable header of up to 40 LEDs, set by the user. Each
+# frame, as green, red, blue: LEDs 1 to 20 (22 10), LEDs 21 to 40 (22 11), the submit (22 A0).
+# Volatile: pump speed (72 01), fan speed (72 02) and the status read (74 01) are never sent; the
+# cooler runs its pump and fans by itself.
 report = "output"
 length = 64
 per_packet = 40

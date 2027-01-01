@@ -1,6 +1,4 @@
-// Effects page: the built-in effects as tiles and
-// the settings of the one chosen. Choosing a tile runs it at once.
-// Search, the category chips and installing effects come with inputs (P4) and user effects (P5).
+// Effects page: the effects as tiles, and the settings of the one chosen.
 import { Slider, Button, ScrollView, ScrollList, LineEdit, ComboBox, CheckBox } from "../components/glass.slint";
 import { Theme } from "../theme/steel.slint";
 import { Space } from "../theme/space.slint";
@@ -9,25 +7,23 @@ import { StatusDot, Chip, IconButton, Playing, TimedButton } from "../components
 import { ColourChoice } from "../components/colours.slint";
 import { PageTitle, SectionTitle, BodyText, Emphasis, Caption, Hint } from "../components/classes.slint";
 
-// A tile of the Effects page. The order is the engine's (`shimmer_effects::Kind::ALL`); the settings
-// come from the engine (`ParamView`).
+// Tile of the Effects page, in `shimmer_effects::Kind::ALL` order.
 export struct EffectTile {
     name: string,
     preview: brush,
-    // a button under the settings that prepares the effect's input once (a game's config file)
+    // button that prepares the effect's input
     setup: string,
-    // follows a game: the panel shows whether its data arrives
+    // follows a game; the panel shows whether its data arrives
     game: bool,
-    // the user's own effects: pictures can be added and their folder opened
+    // the user's own effects
     own: bool,
-    // a line under the settings, for effects that need one
+    // line under the settings (empty: none)
     hint: string,
 }
 
-// One setting of an effect (`shimmer_effects::Param`) as the glue lists it: a slider (0), a colour
-// (1), a choice among `options` (2), a part of the effect turned on or off (3) or the game
-// events to play (4). `index` is its place in the effect's settings; the settings of a part
-// that is off are left out, the others of a part are `in-part`.
+// Setting of an effect (`shimmer_effects::Param`). `kind`: 0 slider, 1 colour, 2 choice among
+// `options`, 3 switch of a part, 4 game events. `index`: its place in the effect's settings;
+// `in-part`: it belongs to a part. The settings of a part that is off are left out.
 export struct ParamView {
     index: int,
     kind: int,
@@ -39,50 +35,49 @@ export struct ParamView {
     colour: color,
     options: [string],
     in-part: bool,
-    // an event row: each event's length in seconds, as `options` names them
+    // length of each event of `options`, in seconds
     lengths: [float],
 }
 
-// The page state the glue reads and writes (`apps/shimmer-ui`).
+// Page state shared with the glue.
 export global EffectState {
-    // index of the effect running now, -1 for none
+    // index of the running effect (-1: none)
     in property <int> running: -1;
     in-out property <int> selected: 0;
-    // the selected effect's settings
+    // settings of the selected effect
     in property <[ParamView]> params;
-    // a tile was clicked: run that effect with the settings it last ran with
+    // run the effect with the settings it last ran with
     callback choose(int);
-    // the running tile was clicked: run it again as it is (ends a test colour)
+    // run the effect again unchanged; ends a test colour
     callback again();
-    // Reset to defaults: run the selected effect with its default settings
+    // run the selected effect with its default settings
     callback reset();
-    // setting `index` changed to a value or a colour: run the selected effect with it
+    // setting index, value, colour: run the selected effect with it
     callback param(int, float, color);
     callback stop();
-    // play game event `event` of the effect `kind` (tile order), or end it (-1)
+    // effect (tile order), game event (-1: end it)
     callback demo(int, int);
-    // the search text and chip (0 All, 1 Favourites, 2 Ambient, 3 Audio, 4 Screen, 5 Games), the
-    // tiles they leave (indexes into `EffectList.tiles`), and which tiles are favourites
+    // search text, and chip: 0 All, 1 Favourites, 2 Ambient, 3 Audio, 4 Screen, 5 Games
     in-out property <string> search;
     in-out property <int> category;
+    // tiles that match, as indexes into `EffectList.tiles`
     in property <[int]> shown: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24];
     in property <[bool]> favourites;
-    // by tile: whether that game's data arrives now
+    // by tile: its game's data arrives
     in property <[bool]> receiving;
     callback filter();
     callback favourite(int);
     // the selected effect's `setup` button
     callback set-up();
-    // make a picture or GIF one of the user's effects (busy while it is read); open their folder
+    // a picture or GIF is being read
     in property <bool> adding-picture;
     callback add-picture();
     callback open-folder();
-    // the tile under the mouse, and the tile whose effect `live` shows playing (-1: none)
+    // hovered tile, and the tile whose effect `live` shows (-1: none)
     in-out property <int> hovered: -1;
     in property <int> live-for: -1;
     in property <image> live;
-    // by tile: the first frame of its effect, as the tile shows it still (none for those that
-    // follow an input)
+    // by tile: first frame of its effect (empty: it follows an input)
     in property <[image]> thumbs;
 }
 
@@ -94,7 +89,7 @@ component Tile inherits Rectangle {
     in property <bool> playing;
     callback clicked;
     callback hover(bool);
-    // the same width whatever the name: a long name is cut short with an ellipsis
+    // equal widths whatever the name
     min-width: 120px;
     preferred-width: 120px;
     height: 130px;
@@ -127,7 +122,7 @@ component Tile inherits Rectangle {
                 source: root.thumb;
                 image-fit: fill;
             }
-            // the effect itself while the mouse is over the tile, from that first frame
+            // the effect playing, while hovered
             if root.playing: Image {
                 width: 100%;
                 height: 100%;
@@ -147,10 +142,10 @@ component Tile inherits Rectangle {
     }
 }
 
-// A setting on one line: its name, then its control in a column of its own, at the right.
+// Setting on one line: its name, then its control in a fixed column.
 export component Line inherits HorizontalLayout {
     in property <string> label;
-    // the controls' column: at least as wide as the row of colours
+    // width of the control column
     in property <length> column: 158px;
     horizontal-stretch: 1;
     spacing: Space.gap;
@@ -165,11 +160,10 @@ export component Line inherits HorizontalLayout {
     }
 }
 
-// A game effect's events (`ParamView` kind 4: their names in `options`, lengths in seconds in
-// `lengths`): one chosen in the list plays once on Play, the button filling down as it runs.
+// Plays one of a game effect's events (`ParamView` kind 4) for its length.
 export component EventDemo inherits VerticalLayout {
     in property <ParamView> list;
-    // the event started (its number) or stopped (-1)
+    // number of the event started, or -1 for stopped
     callback demo(int);
     property <int> chosen: 0;
     property <bool> playing;
@@ -214,12 +208,11 @@ export component EventDemo inherits VerticalLayout {
     }
 }
 
-// The settings of an effect, one row each; a part of the effect is a switch with its own
-// settings under it while it is on. A game effect ends with a row that plays its events.
+// Settings of an effect, one row each.
 export component EffectSettings inherits VerticalLayout {
     in property <[ParamView]> params;
     callback changed(int, float, color);
-    // a game event's demo started (its number) or stopped (-1)
+    // number of the event started, or -1 for stopped
     callback demo(int);
     in property <length> column: 158px;
     spacing: 6px;
@@ -237,7 +230,6 @@ export component EffectSettings inherits VerticalLayout {
             }
             BodyText { text: Math.round(p.value) + p.unit; min-width: 38px; horizontal-alignment: right; }
         }
-        // a colour: the presets and the colour now
         if p.kind == 1: Line {
             label: p.label;
             column: root.column;
@@ -254,7 +246,7 @@ export component EffectSettings inherits VerticalLayout {
                 selected => { root.changed(p.index, self.current-index, p.colour); }
             }
         }
-        // a part of the effect: its settings follow, set in under its name
+        // switch of a part; its settings follow, indented
         if p.kind == 3: CheckBox {
             horizontal-stretch: 1;
             low: true;
@@ -271,8 +263,7 @@ export component EffectSettings inherits VerticalLayout {
 }
 
 
-// The Effects page tiles in `Kind::ALL` order: each effect's name and look, a setup button and a
-// hint where it needs one. The Scenes page reads the names.
+// Tiles of the Effects page, in `Kind::ALL` order.
 export global EffectList {
     out property <[EffectTile]> tiles: [
         { name: "Rainbow wave", preview: @linear-gradient(90deg, #FF3B3B 0%, #FFB020 20%, #2BD96B 40%, #22D3EE 60%, #3B6BFF 80%, #A855F7 100%) },
@@ -329,7 +320,6 @@ export component EffectsPage inherits Rectangle {
                 spacing: 12px;
                 alignment: start;
                 PageTitle { text: "Effects"; }
-                // search and chips (the approved sketch's top bar; My effects and Install from file come with user effects)
                 HorizontalLayout {
                     spacing: 6px;
                     alignment: start;
@@ -352,8 +342,7 @@ export component EffectsPage inherits Rectangle {
                 for row in Math.ceil(EffectState.shown.length / 5): HorizontalLayout {
                     spacing: 12px;
                     for i in 5: Tile {
-                        // the tile in this place (`shown` is never longer than the tiles); the last
-                        // row is short: its empty places keep the tiles the same width
+                        // index of the tile; empty places in the last row keep their width
                         property <int> t: EffectState.shown[row * 5 + i];
                         visible: row * 5 + i < EffectState.shown.length;
                         tile: EffectList.tiles[self.t];
@@ -361,7 +350,6 @@ export component EffectsPage inherits Rectangle {
                         active: EffectState.selected == self.t;
                         running: EffectState.running == self.t;
                         playing: EffectState.live-for == self.t;
-                        // the running one runs again with its settings (Reset to defaults is on its panel)
                         clicked => { if EffectState.running == self.t { EffectState.again(); } else { EffectState.choose(self.t); } }
                         hover(on) => {
                             if on {
@@ -397,7 +385,6 @@ export component EffectsPage inherits Rectangle {
                     HorizontalLayout {
                         spacing: 8px;
                         SectionTitle { text: root.shown.name; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
-                        // amber while a favourite
                         IconButton {
                             label: EffectState.favourites[EffectState.selected] ? "Remove from favourites" : "Add to favourites";
                             commands: "M 8 1.5 L 9.9 5.8 L 14.5 6.2 L 11 9.3 L 12.1 13.8 L 8 11.4 L 3.9 13.8 L 5 9.3 L 1.5 6.2 L 6.1 5.8 Z";
@@ -413,8 +400,8 @@ export component EffectsPage inherits Rectangle {
  horizontal-stretch: 1;
  wrap: word-wrap;
  }
-                        // a game effect: green while the game's data arrives, a pulse while it
-                        // runs without data (no match yet, or the game is not set up)
+                        // green while the game's data arrives, pulsing while the effect runs
+                        // without it
                         if root.shown.game: StatusDot {
                             property <bool> on: EffectState.receiving[EffectState.selected];
                             lit: self.on || self.waiting;

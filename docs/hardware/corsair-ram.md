@@ -1,11 +1,11 @@
 # Corsair memory, DDR4 and DDR5 (SMBus)
 
-Driven by `crates/hardware/shimmer-devices/src/vendors/corsair.rs` (`ram`), from the daemon
-(`apps/rgbd/src/devices/smbus.rs`). Only when Settings > General > RAM lighting is on, the
-daemon runs with administrator rights (Start at login) and PawnIO (pawnio.eu) is installed, it
-loads one of the two signed SMBus modules shipped with Shimmer RGB into PawnIO: `SmbusI801.bin`
-(Intel chipsets), else `SmbusPIIX4.bin` (AMD chipsets, first port only). No other PawnIO module
-is loaded. Every transfer passes the daemon's SMBus guard (`../safety.md` rule 5).
+Driver: `crates/hardware/shimmer-devices/src/vendors/corsair.rs` (`ram`), run by the daemon
+(`apps/rgbd/src/devices/smbus.rs`). It needs Settings > General > RAM lighting on, administrator
+rights (Start at login) and PawnIO (pawnio.eu). One of the two signed SMBus modules shipped with
+Shimmer RGB is loaded into PawnIO, and no other: `SmbusI801.bin` (Intel chipsets), else
+`SmbusPIIX4.bin` (AMD chipsets, first port only). Every transfer passes the daemon's SMBus guard
+(`../safety.md` rule 5).
 
 ## Before anything is sent
 
@@ -13,7 +13,7 @@ is loaded. Every transfer passes the daemon's SMBus guard (`../safety.md` rule 5
   the vendor (`43`) and model (`44`) bytes are read. Vengeance RGB Pro counts only at 58 to 5F.
 - Each transfer sequence holds the shared SMBus mutex `Global\Access_SMBUS.HTP.Method`. The scan
   waits up to 2 s for it; a frame waits up to 200 ms and is skipped if it cannot get it.
-- Modules are looked for once, when the daemon starts, never after sleep or later.
+- Modules are looked for once, when the daemon starts, never after sleep.
 
 ## Commands
 

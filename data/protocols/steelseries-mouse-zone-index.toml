@@ -1,6 +1,5 @@
-# SteelSeries wireless-generation mice: zones by index. Output reports: report ID 0, the
-# command (21 on the cable, 61 through the 2.4 GHz dongle), 01, the zone index, then the
-# colour. Volatile: the mouse keeps a change only after its save command, which is never sent.
+# SteelSeries wireless mice, zones by index: the command (21 on the cable, 61 through the 2.4 GHz
+# dongle), 01, the zone index, the colour. Volatile: the save command is never sent.
 report = "output"
 length = 7
 per_packet = 1

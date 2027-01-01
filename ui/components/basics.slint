@@ -1,15 +1,14 @@
-// Small building blocks shared by the screens.
+// Building blocks shared by the screens.
 import { LineEdit } from "glass.slint";
 import { Theme } from "../theme/steel.slint";
 import { Space } from "../theme/space.slint";
 import { Raised, Sunken } from "surfaces.slint";
 import { Floating, ItemText, BodyText, Emphasis, Caption, Hint } from "classes.slint";
 
-// The tooltip of the control under the mouse: the main window draws it over everything, below
-// the control (above it near the bottom edge), after a short pause.
+// Tooltip of the hovered control, drawn by the main window.
 export global Tips {
     in-out property <string> text;
-    // the control's centre and its top and bottom edges, in window coordinates
+    // the control's centre, top and bottom in window coordinates
     in-out property <length> x;
     in-out property <length> top;
     in-out property <length> bottom;
@@ -29,11 +28,11 @@ export component NavItem inherits Rectangle {
     in property <string> text;
     in property <bool> active;
     callback clicked;
-    // the page's icon, path commands on a 20 x 20 grid
+    // path commands on a 20 x 20 grid
     in property <string> icon;
-    // a count beside the name (0: none)
+    // count beside the name (0: none)
     in property <int> badge;
-    // something waiting there (an update ready), shown as a blinking icon with this tooltip
+    // tooltip of the blinking update icon (empty: none)
     in property <string> alert;
     height: 34px;
     border-radius: 17px;
@@ -59,9 +58,8 @@ export component NavItem inherits Rectangle {
         stroke-width: 1.4px;
         fill: transparent;
     }
-    // an update ready: a slowly blinking arrow, named in its tooltip
     if root.alert != "": Rectangle {
-        // left of a count when both show
+        // left of the count
         x: parent.width - self.width - 10px - (root.badge > 0 ? 28px : 0);
         width: 22px;
         height: 22px;
@@ -107,11 +105,10 @@ export component NavItem inherits Rectangle {
     }
 }
 
-// A small light that tells a state. It stands at the right edge of its row, card or heading, always
-// at the same distance, so the lights of a page make one line.
+// State light at the right edge of a row, card or heading.
 export component StatusDot inherits VerticalLayout {
     in property <color> colour: Theme.verified;
-    // on, waiting (it pulses) or off (a ring)
+    // lit, waiting (pulses) or neither (a ring)
     in property <bool> lit: true;
     in property <bool> waiting;
     in property <string> label;
@@ -124,7 +121,7 @@ export component StatusDot inherits VerticalLayout {
         background: root.lit ? root.colour : transparent;
         border-width: root.lit ? 0px : 1.5px;
         border-color: Theme.text-low;
-        // the clock is read only while waiting, so a steady light never asks for redraws
+        // the clock is read only while waiting: reading it asks for redraws
         opacity: root.waiting ? 0.5 + 0.5 * Math.sin(animation-tick() / 1ms * 0.2deg) : 1;
         accessible-role: text;
         accessible-label: root.label;
@@ -134,8 +131,7 @@ export component StatusDot inherits VerticalLayout {
     }
 }
 
-// What a row holds, on one middle line whatever the parts' heights, with room to the row's edge;
-// a row with a state (`has-light`) shows its light at the right end.
+// Row with its parts centred on one line; `has-light` adds a state light at the right end.
 export component Row inherits HorizontalLayout {
     in property <bool> has-light;
     in property <bool> lit;
@@ -150,7 +146,7 @@ export component Row inherits HorizontalLayout {
     if root.has-light: StatusDot { lit: root.lit; waiting: root.waiting; colour: root.light; label: root.light-label; }
 }
 
-// The controls along the top of an editor, on one middle line.
+// Controls along the top of an editor.
 export component Toolbar inherits HorizontalLayout {
     height: 48px;
     padding-left: Space.card + 4px;
@@ -160,7 +156,7 @@ export component Toolbar inherits HorizontalLayout {
     @children
 }
 
-// The name of a group in a list, with its state at the right edge.
+// Name of a group in a list; children sit at the right edge.
 export component GroupLabel inherits HorizontalLayout {
     in property <string> text;
     padding-left: Space.edge;
@@ -176,21 +172,19 @@ export component ListItem inherits Rectangle {
     in property <string> text;
     in property <string> detail;
     in property <bool> active;
-    // an icon at the right edge (path commands in a 16 x 16 box), and what it means
+    // icon at the right edge (path commands in a 16 x 16 box), and its meaning
     in property <string> mark;
     in property <string> mark-label;
-    // the risk level as a colour dot at the right edge, the mark left of it (0: none), and what it
-    // means
+    // risk level dot at the right edge (0: none), and its meaning
     in property <int> level;
     in property <string> level-label;
-    // something waiting there (an update ready), shown as a blinking icon with this tooltip
+    // tooltip of the blinking update icon (empty: none)
     in property <string> alert;
-    // a colour over the row, kept under hover and choice (Theme.source-tints)
+    // colour over the row (Theme.source-tints)
     in property <color> tint: transparent;
     callback clicked;
     height: max(Space.row-tall, lines.preferred-height);
     border-radius: 13px;
-    // at rest a gentle fill, so the row stands apart from the page
     background: root.active || touch.has-hover ? transparent : Theme.glass;
     if root.active || touch.has-hover: Raised {
         width: 100%;
@@ -219,7 +213,6 @@ export component ListItem inherits Rectangle {
         stroke: Theme.attention;
         stroke-width: 1.5px;
     }
-    // an update ready: a slowly blinking arrow, named in its tooltip
     if root.alert != "": Rectangle {
         x: parent.width - self.width - 12px;
         y: (parent.height - self.height) / 2;
@@ -264,13 +257,12 @@ export component ListItem inherits Rectangle {
         padding-bottom: 4px;
         alignment: center;
         spacing: 1px;
-        // a long name is cut short with an ellipsis, so every row keeps its size
         ItemText { text: root.text; overflow: elide; }
         Caption { text: root.detail; overflow: elide; }
     }
 }
 
-// A group on the page.
+// Raised group on the page.
 export component Card inherits Rectangle {
     border-radius: Theme.card-radius;
     Raised {
@@ -282,7 +274,7 @@ export component Card inherits Rectangle {
     @children
 }
 
-// A preset colour to click: a thin upright bar, named in its tooltip.
+// Preset colour, named in its tooltip.
 export component Swatch inherits Rectangle {
     in property <color> colour;
     in property <string> name;
@@ -301,7 +293,7 @@ export component Swatch inherits Rectangle {
     }
 }
 
-// Three bars that rise and fall while something runs; the same size when off, so nothing moves.
+// Three bars that move while `on`; the size never changes.
 export component Playing inherits Rectangle {
     in property <bool> on;
     width: 14px;
@@ -312,36 +304,33 @@ export component Playing inherits Rectangle {
         x: i * 5px;
         y: parent.height - self.height;
         width: 3px;
-        // the clock is read only while on, so an idle icon never asks for redraws
+        // the clock is read only while on: reading it asks for redraws
         height: root.on ? 3px + 9px * (0.5 + 0.5 * Math.sin(animation-tick() / 1ms * (0.3deg + i * 0.07deg) + phase)) : 0px;
         border-radius: 1px;
         background: Theme.verified;
     }
 }
 
-// Lengths are kept in millimetres and shown in the unit chosen in Settings, General.
+// Unit lengths are shown in; values are in millimetres.
 export global Units {
     in-out property <bool> inches;
     callback set(bool);
 }
 
-// Settings, Performance. The frame rate is the daemon's; the rest belong to the window and are
-// saved by `save`.
+// Settings, Performance. The daemon keeps the frame rate; `save` stores the rest.
 export global Performance {
     in property <int> frame-rate: 30;
     callback set-frame-rate(int);
     in-out property <bool> show-resources: true;
     in-out property <bool> warn-growth: true;
-    // GPU drawing (femtovg) instead of the software renderer, from the next window start
+    // GPU drawing, from the next window start
     in-out property <bool> gpu;
-    // the drawing the window started with
+    // GPU drawing is in use
     in property <bool> gpu-now;
     in property <string> handles;
     callback save();
 }
 
-// A labelled number field; `accepted` gets the typed value. With `mm`, `value` is a length in
-// millimetres, shown and typed in `Units`.
 // One choice of a segmented control.
 export component Segment inherits Rectangle {
     in property <string> text;
@@ -355,6 +344,8 @@ export component Segment inherits Rectangle {
     label := BodyText { text: root.text; color: root.active ? Theme.chosen : Theme.text-mid; }
 }
 
+// Labelled number field; `accepted` gets the typed value. With `mm`, `value` is in millimetres and
+// shown in `Units`.
 export component Field inherits VerticalLayout {
     in property <string> label;
     in property <float> value;
@@ -363,7 +354,7 @@ export component Field inherits VerticalLayout {
     callback accepted(float);
     changed value => { edit.text = Math.round(self.value / self.k * 100) / 100; }
     changed k => { edit.text = Math.round(self.value / self.k * 100) / 100; }
-    // fields side by side are as wide
+    // equal widths side by side
     preferred-width: 0px;
     spacing: 4px;
     horizontal-stretch: 1;
@@ -378,15 +369,14 @@ export component Field inherits VerticalLayout {
 }
 
 
-// A square button showing a drawn icon (`commands` on a 16 x 16 grid), named in its tooltip and
-// for screen readers.
+// Round icon button (`commands` on a 16 x 16 grid), named in its tooltip.
 export component IconButton inherits Rectangle {
     in property <string> commands;
     in property <string> label;
     in property <bool> enabled: true;
-    // the icon's colour while enabled
+    // icon colour while enabled
     in property <color> tint: Theme.text-high;
-    // for rows lower than a full control
+    // for rows lower than a control
     in property <bool> small;
     callback clicked;
     width: root.small ? 24px : Space.control;
@@ -422,11 +412,10 @@ export component IconButton inherits Rectangle {
     }
 }
 
-// A chip to click: a scene (a play mark, or moving bars while it runs) or a filter (playable: false).
+// Clickable chip; `playable` adds a play mark, or moving bars while `active`.
 export component Chip inherits Rectangle {
     in property <string> text;
     in property <bool> active;
-    // false: no play mark (an action rather than a scene)
     in property <bool> playable: true;
     callback clicked;
     height: Space.control;
@@ -468,16 +457,11 @@ export component Chip inherits Rectangle {
     }
 }
 
-// A button that acts only once held down for `hold` (a delete, for one): a fill grows across it
-// while held and empties when let go early. With `commands` it shows that icon (16 x 16 grid)
-// instead of the text, at the icon buttons' size.
-// The part of a pill (or a circle) left of `reach` from its left edge, so a button's fill keeps
-// to its round ends at every width. Sized to its parent.
+// Part of a pill or circle left of `reach`. Sized to its parent.
 export component PillFill inherits Rectangle {
     in property <length> reach;
     in property <brush> colour;
-    // the whole pill or circle, cut off at the fill's right edge: plain shapes, so the fill moves
-    // as smoothly on a wide button as on a small one
+    // the whole shape, clipped at `reach`
     visible: self.reach > 0.5px;
     cut := Rectangle {
         x: 0;
@@ -494,18 +478,20 @@ export component PillFill inherits Rectangle {
     }
 }
 
+// Button that acts once held for `hold`, with a fill as progress. `commands` shows an icon (16 x 16
+// grid) instead of the text.
 export component HoldButton inherits Rectangle {
     in property <string> text;
     in property <string> commands;
     in property <bool> enabled: true;
     in property <duration> hold: 900ms;
-    // shown above the button for a moment when it is only clicked
+    // shown briefly after a short click
     in property <string> hint: "Hold to delete";
     callback confirmed();
     property <bool> done;
     min-width: root.commands != "" ? Space.control : label.preferred-width + 28px;
     preferred-width: self.min-width;
-    // an icon alone stays round in a column that would stretch it
+    // an icon button stays round
     max-width: root.commands != "" ? Space.control : 100000px;
     horizontal-stretch: 0;
     height: Space.control;
@@ -547,14 +533,13 @@ export component HoldButton inherits Rectangle {
     }
     touch := TouchArea {
         enabled: root.enabled;
-        // an icon alone is named in a tooltip
         changed has-hover => {
             if root.commands != "" { Tips.hover(self.has-hover, root.text, root.absolute-position, root.width, root.height); }
         }
         changed pressed => {
             if self.pressed { Tips.text = ""; }
             if !self.pressed {
-                // let go before the fill was full: a click, so say it needs a hold
+                // released before `hold`
                 if !root.done && root.enabled {
                     root.tip-on = true;
                 }
@@ -562,13 +547,12 @@ export component HoldButton inherits Rectangle {
             }
         }
     }
-    // a hint beside the button that fades in and out; it takes no clicks, so nothing else waits
+    // fading hint beside the button
     tip := Floating {
         x: -self.width - 6px;
         y: (root.height - self.height) / 2;
         width: tip-text.preferred-width + 20px;
         height: 28px;
-        // a status: the hold deletes
         border-color: Theme.danger;
         radius: Theme.radius;
         opacity: root.tip-on ? 1 : 0;
@@ -599,9 +583,8 @@ export component HoldButton inherits Rectangle {
  }
 }
 
-// A button for an action that runs for a while (a preview, an Identify, test lights): while
-// `running` it shows a stop mark and a fill that shrinks from full to empty over `length`, started
-// again whenever `round` changes; a click then stops it. Both states keep one width.
+// Button for a timed action: while `running`, a fill empties over `length` and a click stops it. A
+// change of `round` restarts the fill.
 export component TimedButton inherits Rectangle {
     in property <string> text;
     in property <bool> running;
@@ -609,19 +592,17 @@ export component TimedButton inherits Rectangle {
     in property <int> round;
     in property <bool> enabled: true;
     in property <bool> primary;
-    // what it says while running instead of Stop (then it takes no clicks until the time is up)
+    // text while running instead of Stop; the button then takes no clicks
     in property <string> note;
-    // the share of the time left (0 to 1) when the owner keeps it, for waits of minutes; -1: it
-    // runs by itself over `length`
+    // share of the time left (0 to 1), kept by the owner; -1: timed by `length`
     in property <float> part: -1;
-    // what it says beside the stop mark
     in property <string> stop-text: "Stop";
     callback start();
     callback stop();
     property <duration> started;
     changed running => { self.started = animation-tick(); }
     changed round => { self.started = animation-tick(); }
-    // the clock is read only while running, so an idle button never asks for redraws
+    // the clock is read only while running: reading it asks for redraws
     property <float> left: root.running && root.part >= 0 ? root.part : root.running ? Math.max(0, 1 - (animation-tick() - root.started) / root.length) : 0;
     min-width: max(label.preferred-width, stop-label.preferred-width + 18px, note-label.preferred-width) + 28px;
     height: Space.control;

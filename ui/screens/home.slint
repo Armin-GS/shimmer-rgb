@@ -1,7 +1,4 @@
-// Home page: what is showing now with the brightness and the lights switch, a live preview under
-// the scenes to switch to, the shuffle, what
-// lights the devices and holds it there, and a tile for each device with its state. Problems show in
-// the window's notice line.
+// Home page: current lighting, scenes, live preview, shuffle, quick switches and devices.
 import { Slider, ScrollView, Switch } from "../components/glass.slint";
 import { Theme } from "../theme/steel.slint";
 import { Space } from "../theme/space.slint";
@@ -15,12 +12,12 @@ import { SetupState } from "setup.slint";
 import { ShuffleCard, ShuffleState } from "shuffle.slint";
 import { Marks, PageTitle, SectionTitle, ItemText, BodyText, Emphasis, Caption, Hint } from "../components/classes.slint";
 
-// The page state the glue reads and writes (`apps/shimmer-ui`).
+// Page state shared with the glue.
 export global HomeState {
     // what shows now, and where it comes from
     in property <string> now: "Your colours";
     in property <string> now-detail;
-    // the next period of the schedule followed, and when it starts (empty: none)
+    // next period of the schedule and its start (empty: none)
     in property <string> next;
     in-out property <float> brightness: 100;
     in property <string> memory;
@@ -30,12 +27,12 @@ export global HomeState {
     in property <string> fps;
     callback set-brightness(float);
     callback toggle-lights();
-    // the off timer: seconds left (0: none), and whether the lights went dark at its end
+    // off timer: seconds left (0: none), and whether it turned the lights off
     in property <int> off-left;
     in property <bool> off-dark;
 }
 
-// A sun as bright as the lights: its disc and rays grow and fade with `level` (0 to 1).
+// Sun whose disc and rays follow `level` (0 to 1).
 component Sun inherits Rectangle {
     in property <float> level;
     width: 22px;
@@ -58,13 +55,13 @@ component Sun inherits Rectangle {
     }
 }
 
-// Every light on or off: a bulb that is lit or dark, and the state in words.
+// Switches every light on or off.
 component LightsButton inherits Rectangle {
     in property <bool> on;
     callback clicked;
     property <string> tip: root.on ? "Turn the lights off" : "Turn the lights on";
     height: Space.control;
-    // as wide in both states
+    // equal width in both states
     width: 114px;
     Raised { width: 100%; height: 100%; hover: touch.has-hover; down: touch.pressed; on: root.on; }
     accessible-role: switch;
@@ -132,9 +129,7 @@ export component Stat inherits VerticalLayout {
     Text { text: root.value; color: root.warn ? Theme.attention : Theme.text-high; font-size: 20px; font-family: "Cascadia Mono"; }
 }
 
-// A device: a light for its state (lit, held back until a risk is accepted, off) and its name;
-// the problem mark when it fails or waits to be accepted (in its risk level's colour then), a
-// flask while it needs testing, explained in a tooltip.
+// Device tile: state light, name, and a warning mark with a tooltip.
 component DeviceTile inherits Rectangle {
     in property <HeaderView> h;
     callback clicked;
@@ -155,7 +150,6 @@ component DeviceTile inherits Rectangle {
     }
     accessible-role: button;
     accessible-label: root.h.name + (root.lit ? ", on" : root.h.on ? ", held back" : ", off") + (root.warning == "" ? "" : ", " + root.warning);
-    // where its lighting goes through
     Rectangle {
         border-radius: parent.border-radius;
         background: Theme.source-tints[root.h.through];
@@ -165,7 +159,7 @@ component DeviceTile inherits Rectangle {
         has-light: true;
         lit: root.h.on;
         light: root.lit ? Theme.verified : Theme.attention;
-        // the output's short title, then the device it is part of, cut first
+        // title, then the device it is part of, which is cut first
         HorizontalLayout {
             spacing: 6px;
             horizontal-stretch: 1;
@@ -203,7 +197,7 @@ component DeviceTile inherits Rectangle {
     }
 }
 
-// A switch in the Quick switches card: its name and what it does, the switch at the right.
+// Switch with a name and a description.
 component Quick inherits HorizontalLayout {
     in property <string> text;
     in property <string> detail;
@@ -225,27 +219,27 @@ component Quick inherits HorizontalLayout {
 export component HomePage inherits Rectangle {
     // an output is turned on
     in property <bool> devices-found;
-    // every device, in the Devices list's order
+    // every device, in the order of the Devices list
     in property <[HeaderView]> headers;
-    // the quick switches: the schedule's and the Automation page's own, and Settings' display one
     in property <bool> schedule-on;
     in property <bool> rules-paused;
     in property <bool> off-with-display;
     callback set-schedule-on(bool);
     callback set-rules-paused(bool);
     callback set-off-with-display(bool);
-    // go to another page (indexes as in the navigation), or to a device on the Devices page
+    // page index (9: the Setup check)
     callback go(int);
+    // index in `headers`
     callback open-device(int);
     property <bool> lights-on: HomeState.brightness > 0 && !HomeState.off-dark;
     property <float> brightness: HomeState.brightness;
     changed brightness => { bright.value = self.brightness; }
-    // device tiles: three to a row
+    // device tiles, three to a row
     property <length> tile-gap: Space.rows + 2px;
     property <int> tile-rows: Math.ceil(root.headers.length / 3);
 
     min-width: content.min-width;
-    // a low window scrolls the page instead of cutting it off
+    // scrolls when the window is low
     scroll := ScrollView {
     content-height: content.height;
     content := HorizontalLayout {
@@ -259,7 +253,6 @@ export component HomePage inherits Rectangle {
             spacing: Space.cards;
             horizontal-stretch: 1;
             min-width: 560px;
-            // the title, and the brightness over every device
             HorizontalLayout {
                 spacing: Space.gap;
                 cross-axis-alignment: center;
@@ -276,12 +269,11 @@ export component HomePage inherits Rectangle {
                     accessible-label: "Brightness";
                     value: HomeState.brightness;
                     changed(v) => { HomeState.set-brightness(v); }
-                    // follows the level while dragged
+                    // updates the tooltip while dragged
                     changed tip => { if self.has-hover { Tips.text = self.tip; } }
                     changed has-hover => { Tips.hover(self.has-hover, self.tip, self.absolute-position, self.width, self.height); }
                 }
             }
-            // the lights, then the scenes to switch to; a long list scrolls sideways
             HorizontalLayout {
             spacing: 8px;
             VerticalLayout {
@@ -291,7 +283,7 @@ export component HomePage inherits Rectangle {
             Rectangle {
             horizontal-stretch: 1;
             height: 40px;
-            // wider than its place, so the chips' shadows are not cut off
+            // wider than its place, so shadows are not clipped
             scenes := ScrollView {
                 x: -Space.shade;
                 y: -Space.shade;
@@ -319,7 +311,6 @@ export component HomePage inherits Rectangle {
             }
             }
             }
-            // the canvas, playing what the lights show
             Card {
                 vertical-stretch: 1;
                 min-height: 260px;
@@ -344,7 +335,7 @@ export component HomePage inherits Rectangle {
                         background: Theme.well;
                         clip: true;
                         if LayoutState.previewing: Image {
-                            // the main canvas, at its own shape
+                            // the main canvas at its aspect ratio
                             property <float> aspect: LayoutState.canvases[0].w / LayoutState.canvases[0].h;
                             width: Math.min(parent.width, parent.height * self.aspect);
                             height: self.width / self.aspect;
@@ -413,7 +404,6 @@ export component HomePage inherits Rectangle {
                     }
                 }
             }
-            // what the Setup check page found, when it found something
             if SetupState.count > 0: Card {
                 vertical-stretch: 0;
                 HorizontalLayout {
@@ -440,8 +430,7 @@ export component HomePage inherits Rectangle {
                     }
                 }
             }
-            // what lights the devices now, what holds it there, the inputs in use (a dot each,
-            // lit while it runs) and the schedule's next period
+            // current lighting, inputs in use, next period of the schedule
             Card {
                 vertical-stretch: 0;
                 VerticalLayout {

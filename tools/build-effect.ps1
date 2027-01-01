@@ -1,7 +1,5 @@
-# Builds an effect (a Rust project with its effect.toml, such as effects\waves) for WebAssembly
-# and copies it into Shimmer RGB's effects folder, %APPDATA%\Shimmer RGB\effects\<folder name>. It
-# shows under Effects, "Your effects", within a few seconds. Needs Rust with the
-# wasm32-unknown-unknown target (rustup target add wasm32-unknown-unknown).
+# Builds an effect (a Rust project with its effect.toml) for WebAssembly and copies it into
+# %APPDATA%\Shimmer RGB\effects\<folder name>. Needs the Rust target wasm32-unknown-unknown.
 param([Parameter(Mandatory)][string]$Folder)
 $ErrorActionPreference = "Stop"
 

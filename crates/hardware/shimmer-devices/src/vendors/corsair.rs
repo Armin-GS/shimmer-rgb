@@ -1,25 +1,23 @@
-//! Corsair lighting hubs of the Lighting Node family (Lighting Node Core and Pro, Commander Pro,
-//! LS100, LT100, the Obsidian 1000D and Spec-Omega RGB cases) and the Zalman Z-Sync, which uses
-//! the same commands: ARGB channels, driven LED by
-//! LED, and Corsair DDR4 memory (`ram`). Only lighting commands are sent; the Commander Pro's
-//! fan and sensor side is never touched. Commands: docs/hardware/corsair-lighting-node.md.
+//! Corsair Lighting Node hubs, cases and kits and the Zalman Z-Sync (ARGB channels,
+//! docs/hardware/corsair-lighting-node.md), and Corsair memory (`ram`). Sends lighting commands
+//! only, never the Commander Pro's fan and sensor commands.
 
 use shimmer_transport::Hid;
 use std::io;
 
 pub const VID: u16 = 0x1B1C;
-/// Bytes in every output report, report ID 0 included, and in each reply.
+/// Bytes in every output report, report ID 0 included.
 pub const LEN: usize = 65;
 const REPLY: usize = 17;
-/// Most LEDs a channel takes (fewer on the LT100 and LS100, `max_leds`).
+/// Most LEDs of a channel; some products take fewer (`max_leds`).
 pub const MAX_CHANNEL_LEDS: usize = 204;
 const PER_REPORT: usize = 50;
-/// The mutex every app sharing these hubs takes before each command and its reply.
+/// Held during each command and its reply; shared with other apps that drive these hubs.
 pub const MUTEX: &str = "Global\\CorsairLinkReadWriteGuardMutex";
 /// LEDs of the Spec-Omega's case, on channel 0.
 pub const CASE_LEDS: u16 = 30;
 
-/// Each hub: vendor ID, product ID, name and number of channels.
+/// Vendor ID, product ID, name and number of channels.
 pub const PRODUCTS: [(u16, u16, &str, u8); 8] = [
     (VID, 0x0C0B, "Corsair Lighting Node Pro", 2),
     (VID, 0x0C10, "Corsair Commander Pro", 2),
@@ -39,8 +37,7 @@ pub fn product(vid: u16, pid: u16) -> Option<(&'static str, u8)> {
         .map(|p| (p.2, p.3))
 }
 
-/// Each channel's fixed LEDs on a hub of product `pid` with `channels` channels: the
-/// Spec-Omega's case on channel 0; 0 for a channel the user sets up.
+/// Each channel's fixed LEDs; 0 for a channel with a user-set count.
 pub fn fixed(pid: u16, channels: u8) -> Vec<u16> {
     let mut f = vec![0; usize::from(channels)];
     if pid == 0x1D04 {
@@ -49,13 +46,12 @@ pub fn fixed(pid: u16, channels: u8) -> Vec<u16> {
     f
 }
 
-/// Most LEDs a channel of product `pid` takes.
+/// Most LEDs of a channel of product `pid`.
 pub fn max_leds(pid: u16) -> usize {
     match pid {
         0x0C23 => 108,
         0x0C1E => 138,
-        // shortcut: 24 per channel keeps all eight inside the hub's 192 LEDs in total; a
-        // total per hub would let one channel take up to 40
+        // shortcut: 24 per channel keeps all eight within the hub's total of 192 LEDs
         0x7ED0 => 24,
         _ => MAX_CHANNEL_LEDS,
     }
@@ -67,14 +63,13 @@ fn report(bytes: &[u8]) -> [u8; LEN] {
     p
 }
 
-/// The request sent once when a hub of product `pid` is opened: the Lighting Node Pro's
-/// firmware request (`02`); none for the others.
+/// The firmware request (`02`) sent once when a Lighting Node Pro is opened.
 pub fn hello(pid: u16) -> Option<[u8; LEN]> {
     (pid == 0x0C0B).then(|| report(&[0x02]))
 }
 
-/// Appends one frame of a hub of product `pid` to `out`: each lit channel's reports as `channel`
-/// builds them, then `33 FF`, which shows the colours. No lit channel, no reports.
+/// Appends one frame to `out`: each lit channel's reports, then `33 FF`, which shows the colours.
+/// Nothing when no channel is lit.
 pub fn frame(pid: u16, colours: &[Vec<[u8; 3]>], out: &mut Vec<[u8; LEN]>) {
     for (ch, c) in colours.iter().enumerate() {
         channel(pid, ch as u8, c, out);
@@ -84,11 +79,10 @@ pub fn frame(pid: u16, colours: &[Vec<[u8; 3]>], out: &mut Vec<[u8; LEN]>) {
     }
 }
 
-/// Appends one channel's reports to `out`: software control of the port (`38`, channel, `02`),
-/// on the LT100 and LS100 the start of a colour stream (`34`, channel), then per 50 LEDs one
-/// report for each of red, green and blue (`32`, channel, first LED, count, 0 to 2, the
-/// values; at half brightness on the LT100). Colours past `max_leds` are left out; no colours,
-/// no reports.
+/// Appends one channel's reports to `out`: software control of the port (`38`, channel, `02`), on
+/// the LT100 and LS100 the start of a colour stream (`34`, channel), then per 50 LEDs one report
+/// each for red, green and blue (`32`, channel, first LED, count, 0 to 2, the values; halved on
+/// the LT100). Drops colours past `max_leds`; nothing for no colours.
 pub fn channel(pid: u16, channel: u8, colours: &[[u8; 3]], out: &mut Vec<[u8; LEN]>) {
     let colours = &colours[..colours.len().min(max_leds(pid))];
     if colours.is_empty() {
@@ -110,7 +104,7 @@ pub fn channel(pid: u16, channel: u8, colours: &[[u8; 3]], out: &mut Vec<[u8; LE
     }
 }
 
-/// Sends one report and reads its reply, as the hubs expect.
+/// Sends one report and reads its reply.
 pub fn send<H: Hid>(dev: &mut H, p: &[u8; LEN]) -> io::Result<()> {
     if !allowed(p) {
         return Err(io::Error::other(
@@ -121,9 +115,9 @@ pub fn send<H: Hid>(dev: &mut H, p: &[u8; LEN]) -> io::Result<()> {
     dev.read(&mut [0u8; REPLY], 15).map(|_| ())
 }
 
-/// Whether a report may be sent: the firmware request, port control set to software, the
-/// stream start, colours and `33 FF`, as this module builds them. Anything else (effects, LED
-/// counts, the hardware port state, fan and sensor commands) is refused here.
+/// Whether a report may be sent: the firmware request, software port control, the stream start,
+/// colours and `33 FF`. Anything else (effects, LED counts, hardware port control, fan and sensor
+/// commands) is refused.
 pub fn allowed(p: &[u8]) -> bool {
     let zeros = |from: usize| p[from..].iter().all(|&b| b == 0);
     p.len() == LEN
@@ -145,40 +139,38 @@ pub fn allowed(p: &[u8]) -> bool {
         }
 }
 
-/// Corsair memory with lighting on the system SMBus, reached through PawnIO by the daemon:
-/// Vengeance RGB Pro and the Dominator family (Dominator Platinum RGB, Vengeance RGB Pro SL, RT
-/// and RS on DDR4; Dominator Platinum RGB and Vengeance RGB on DDR5). Each module answers at one
-/// address, 58 to 5F on DDR4 and 18 to 1B on DDR5; the daemon reads its vendor and model bytes,
-/// then sends only the direct colour block writes below. Commands: docs/hardware/corsair-ram.md.
+/// Corsair Vengeance and Dominator RGB memory on the system SMBus
+/// (docs/hardware/corsair-ram.md). Only the vendor and model bytes are read, and only direct
+/// colour blocks are written.
 pub mod ram {
     use std::ops::RangeInclusive;
 
-    /// The only addresses probed and written, by memory type; SPD, the DDR5 hub and PMIC (48 to
-    /// 57) are never among them.
+    /// The only addresses probed and written, by memory type. Never SPD, the DDR5 hub or PMIC (48
+    /// to 57).
     pub const DDR4: RangeInclusive<u8> = 0x58..=0x5F;
     pub const DDR5: RangeInclusive<u8> = 0x18..=0x1B;
 
-    /// Whether `address` is one of the modules' addresses.
+    /// Whether `address` is a module address.
     pub fn ours(address: u8) -> bool {
         DDR4.contains(&address) || DDR5.contains(&address)
     }
 
     pub const VENDOR: u8 = 0x43;
     pub const MODEL: u8 = 0x44;
-    /// Direct colour buffer, first 32 bytes and the rest.
+    /// Direct colour buffer: its first 32 bytes and the rest.
     pub const BLOCK_1: u8 = 0x31;
     pub const BLOCK_2: u8 = 0x32;
 
     #[derive(Clone, Copy, Debug, PartialEq)]
     pub enum Kind {
-        /// Vendor byte 1C, model 4: 10 LEDs, one 32-byte block.
+        /// 10 LEDs, one 32-byte block.
         VengeancePro,
-        /// Vendor byte 1B, model 3 or 4: 12 LED slots in 38 bytes over two blocks.
+        /// 12 LED slots, 38 bytes over two blocks.
         Dominator,
     }
 
-    /// The kind a module's vendor and model bytes name; none for anything else (including
-    /// Vengeance RGB Pro firmware before model 4, which has no direct colours).
+    /// The kind for a module's vendor and model bytes. Vengeance RGB Pro firmware before model 4
+    /// has no direct colours.
     pub fn kind(vendor: u8, model: u8) -> Option<Kind> {
         match (vendor, model) {
             (0x1C, 4) => Some(Kind::VengeancePro),
@@ -187,8 +179,8 @@ pub mod ram {
         }
     }
 
-    /// Name and LED count; the Dominator family is told apart by the part number's first three
-    /// letters, which the firmware lists for every module (`X5` after the size marks DDR5).
+    /// Name and LED count. The first three letters of the part number tell the Dominator family
+    /// apart; `X5` marks DDR5.
     pub fn model(kind: Kind, part: &str) -> (&'static str, u16) {
         match (kind, part.get(..3)) {
             (Kind::VengeancePro, _) => ("Corsair Vengeance RGB Pro", 10),
@@ -200,7 +192,7 @@ pub mod ram {
         }
     }
 
-    /// CRC-8 (polynomial 07, start 0) the modules check each colour buffer against.
+    /// CRC-8 of a colour buffer (polynomial 07, start 0).
     fn crc8(data: &[u8]) -> u8 {
         data.iter().fold(0, |crc, &b| {
             (0..8).fold(
@@ -212,8 +204,8 @@ pub mod ram {
         })
     }
 
-    /// The block writes (register, bytes) that show `colours`, R G B each, missing ones dark:
-    /// LED-count byte (`0A` or `0C`), the colours, then the CRC of everything before it.
+    /// The block writes (register, bytes) that show `colours` (R G B, missing ones dark): LED
+    /// count (`0A` or `0C`), colours, CRC of everything before it.
     pub fn writes(kind: Kind, colours: &[[u8; 3]]) -> Vec<(u8, Vec<u8>)> {
         let slots = if kind == Kind::VengeancePro { 10 } else { 12 };
         let mut data = vec![slots as u8];
@@ -229,7 +221,8 @@ pub mod ram {
         out
     }
 
-    /// Whether a block write is one `writes` builds, with a matching CRC.
+    /// Whether a block write has the register, length and LED count `writes` uses. The CRC is
+    /// checked only for a buffer of one block.
     pub fn allowed(address: u8, register: u8, data: &[u8]) -> bool {
         ours(address)
             && match (register, data.len(), data.first()) {
@@ -245,7 +238,7 @@ pub mod ram {
 
         #[test]
         fn crc_matches_the_modules_table() {
-            // the CRC-8 table for polynomial 07 starts 00 07 0E 09 and ends F3
+            // values of the CRC-8 table for polynomial 07
             assert_eq!(
                 [0u8, 1, 2, 3, 255].map(|b| crc8(&[b])),
                 [0, 7, 0x0E, 0x09, 0xF3]

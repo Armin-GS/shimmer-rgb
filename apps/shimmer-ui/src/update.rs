@@ -1,8 +1,6 @@
 // ── Updates ─────────────────────────────────────────────────────────
 //
-// Installs a release `shimmer_platform::releases` found: a small PowerShell script does it once
-// this window and the background program have closed, then starts the new version and deletes the
-// download.
+// Installs a release found by `shimmer_platform::releases` with a PowerShell script.
 
 use shimmer_platform::releases::{Release, app_dir, fetch};
 use std::os::windows::process::CommandExt;
@@ -10,8 +8,8 @@ use std::process::Command;
 
 const NO_WINDOW: u32 = 0x0800_0000;
 
-/// Downloads `r` and starts the script that installs it once this window and the background
-/// program have quit; the caller then quits both.
+/// Downloads `r` and starts the script, which waits until the window and the daemon have quit; the
+/// caller quits both.
 pub fn start_install(r: &Release) -> Result<(), String> {
     if cfg!(feature = "sim") {
         return Err("not in a simulation".into());

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Package identity for rgbd.exe, registered with its files left where they are (an external
-     location), so Windows Dynamic Lighting can let it light devices in the background. Built and
-     registered by tools\identity.ps1; the Identity values match packaging\rgbd.manifest. -->
+<!-- Package identity for rgbd.exe at an external location, needed to light Windows Dynamic Lighting
+     devices in the background. Registered by tools\identity.ps1; the Identity values match
+     packaging\rgbd.manifest. -->
 <Package
   xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
   xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"

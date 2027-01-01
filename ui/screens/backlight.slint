@@ -1,8 +1,5 @@
-// A light behind a screen on the Layout page: a strip around its canvas, one piece for each zone in
-// the colour it shows, and, while it is chosen, the part of the picture each zone copies. Round
-// handles pull the start and end of a side, bars the borders between its zones, and the chain by
-// the handle touched last opens or joins that border. Dragged by its strip or its name, it goes to
-// the canvas it is dropped on.
+// A backlight on the Layout page: its strip around the canvas, the part of the picture each zone
+// copies, and handles for its sides and borders.
 import { Button, CheckBox, ComboBox, ScrollList, SpinBox, Slider } from "../components/glass.slint";
 import { Field, TimedButton, Tips } from "../components/basics.slint";
 import { Tag, SectionTitle, Caption, Hint, Tiny, Emphasis, OnPicture } from "../components/classes.slint";
@@ -11,7 +8,7 @@ import { Space } from "../theme/space.slint";
 import { LayoutState, LayoutItem, SpaceView } from "layout-state.slint";
 import { GlowSlider, MatchState } from "match.slint";
 
-// The strip along the edge inside a picture, where there is no room around it (the Scenes canvas).
+// Strip inside the edge of a picture, for the Scenes canvas.
 export component BacklightEdge inherits Rectangle {
     in property <LayoutItem> item;
     property <length> thick: 6px;
@@ -30,11 +27,12 @@ export component BacklightEdge inherits Rectangle {
     }
 }
 
-// Picks the backlight on a click and carries it to another canvas on a drag.
+// Picks the backlight on a click; a drag carries it to another canvas.
 component Carry inherits TouchArea {
     in property <LayoutItem> item;
-    // the canvas it is on: its top left on screen and in mm, and one millimetre on screen
+    // top left of its canvas on screen
     in property <Point> corner;
+    // one millimetre on screen
     in property <length> mm;
     property <bool> carrying;
     property <SpaceView> on: LayoutState.canvases[root.item.space];
@@ -64,11 +62,11 @@ export component BacklightFrame inherits Rectangle {
     // one millimetre on screen
     in property <length> mm;
     callback pick();
-    // the strip outside the canvas: its thickness and its distance
+    // thickness of the strip, and its distance from the canvas
     property <length> thick: 16px;
     property <length> off: 7px;
     property <length> depth: root.item.back.depth * root.height;
-    // the handle held: side, zone and edge (-1 none)
+    // held handle: 2 * index in `zones` + end (-1: none)
     property <int> held: -1;
     property <bool> walking: LayoutState.back-walk >= 0;
     property <bool> testing: root.walking || LayoutState.back-picking;
@@ -108,7 +106,7 @@ export component BacklightFrame inherits Rectangle {
         width: self.upright ? root.thick : self.long - 1px;
         height: self.upright ? self.long - 1px : root.thick;
         border-radius: min(4px, self.long / 3);
-        // while a zone is lit for a test the others are dark, as they are behind the screen
+        // while one zone is lit for a test, the others are dark
         background: self.lit ? white : root.testing || !LayoutState.previewing ? #3A424B : root.item.dots[z.led].colour;
         border-width: self.lit ? 2px : 1px;
         border-color: self.lit ? Theme.lamp : root.chosen ? Theme.on-picture.with-alpha(0.55) : Theme.plate-edge;
@@ -137,7 +135,7 @@ export component BacklightFrame inherits Rectangle {
             vertical-alignment: center;
         }
     }
-    // where two zones copy the same part
+    // where two zones overlap
     if root.chosen: Rectangle {
         for c in root.item.back.chains: Rectangle {
             property <bool> upright: c.side == 0 || c.side == 2;
@@ -156,8 +154,7 @@ export component BacklightFrame inherits Rectangle {
             for end in 2: handle := Rectangle {
                 property <bool> upright: z.side == 0 || z.side == 2;
                 property <int> count: root.item.back.counts[z.side];
-                // the start or end of the side: round and always there; a border: a bar, while
-                // the zones are long enough to hold it
+                // start or end of the side: round; otherwise a border between zones: a bar
                 property <bool> outer: z.zone == (end == 0 ? 0 : self.count - 1);
                 property <length> side: self.upright ? root.height : root.width;
                 property <length> at: (end == 0 ? z.from : z.to) * self.side;
@@ -191,7 +188,7 @@ export component BacklightFrame inherits Rectangle {
                             LayoutState.back-let-go();
                         }
                     }
-                    // the handle moves with the pointer, held where it was pressed
+                    // keeps its offset to the pointer
                     moved => {
                         if root.held < 0 {
                             LayoutState.back-grab(root.item.header, root.item.index, z.side, z.zone, end);
@@ -200,7 +197,7 @@ export component BacklightFrame inherits Rectangle {
                         LayoutState.back-pull((handle.at + (handle.upright ? self.mouse-y - self.pressed-y : self.mouse-x - self.pressed-x)) / handle.side);
                     }
                 }
-                // how far along the side it is, beside the held handle
+                // position of the held handle along the side
                 if root.held == 2 * k + end: Tag {
                     width: part.preferred-width + 16px;
                     height: 22px;
@@ -214,7 +211,7 @@ export component BacklightFrame inherits Rectangle {
                 }
             }
         }
-        // the chain of the handle touched last
+        // chain of the handle touched last
         for c in root.item.back.chains: chain := Rectangle {
             property <bool> upright: c.side == 0 || c.side == 2;
             property <length> side: self.upright ? root.height : root.width;
@@ -251,7 +248,6 @@ export component BacklightFrame inherits Rectangle {
             }
         }
     }
-    // its name under the strip
     Tag {
         y: root.height + root.off + root.thick + 7px;
         width: min(name.preferred-width + 14px, root.width);
@@ -274,7 +270,7 @@ export component BacklightFrame inherits Rectangle {
     }
 }
 
-// A number that follows its source also after a change here.
+// SpinBox that follows its source after a change here.
 component Count inherits SpinBox {
     in property <int> now;
     value: self.now;
@@ -301,7 +297,7 @@ export component BacklightPanel inherits VerticalLayout {
             }
         }
     }
-    // test lights last 10 s: kept on until the place is clicked
+    // test lights end after 10 s: light the zone again until its place is clicked
     Timer {
         interval: 5s;
         running: LayoutState.back-picking;
@@ -328,7 +324,7 @@ export component BacklightPanel inherits VerticalLayout {
                 }
             }
         }
-        // the screen with a number at each side
+        // zone counts around a screen
         VerticalLayout {
             spacing: 6px;
             Caption { text: "Zones on each side"; }
@@ -363,7 +359,7 @@ export component BacklightPanel inherits VerticalLayout {
                 wrap: word-wrap;
             }
         }
-        // the side touched last
+        // start and end of the side touched last
         HorizontalLayout {
             spacing: 10px;
             Field {
@@ -399,7 +395,7 @@ export component BacklightPanel inherits VerticalLayout {
                 changed(v) => { LayoutState.back-depth(root.item.header, root.item.index, v / 100); }
             }
         }
-        // more zones are narrow enough to blend by themselves
+        // glow applies up to 64 zones
         if root.item.leds <= 64: GlowSlider {
             glow: root.item.back.glow;
             changed(v) => { LayoutState.back-glow(root.item.header, root.item.index, v); }

@@ -1,7 +1,7 @@
 # Keyboards, mice and accessories of smaller brands (USB)
 
-Driven from the protocol files named below. Every command is volatile, except where a row says
-otherwise: no device here is sent an effect, profile, DPI, polling-rate or save command. Each file's header lists its exact bytes.
+Driven from the files named below in `data/protocols/`, which list the exact bytes. Every command is
+volatile unless a row says otherwise. No effect, profile, DPI, polling-rate or save command is sent.
 
 | Brand and devices | File | Reports | Each frame |
 |---|---|---|---|
@@ -13,7 +13,7 @@ otherwise: no device here is sent an effect, profile, DPI, polling-rate or save 
 | Gigabyte Aorus ATC800 (lighting controller) | `gigabyte-aorus-atc800.toml` | Feature, 9 bytes, interface 0, usage page `FF01`; with writing to the device on: static mode (`C9`) and the temperature indicator off (`BE`), storage not documented | The logo colour (`BC`), then the ring two LEDs per report (`B0` to `B3`) |
 | SRGBmods LC v1, LC v2, Pico LC, Wifi LC (WLED, Nanoleaf) | `srgbmods-*.toml` | Output, 65 bytes (513 on the LC v2); hubs whose channels the user sets up (1, 2 or 4) | Per lit channel, reports of 20 LEDs (169 on the LC v2): the report number from 1, the reports in the channel, the channel; 75 ms after each Nanoleaf frame |
 | Vertagear RGB LED upgrade kits | `vertagear-led-kits.toml` | Output, 64 bytes; two channels of up to 40 LEDs | Per lit channel, reports of 20 LEDs (`22`, `10` plus the report number, the channel bit), then `22 A0` and the channel bit |
-| LG UltraGear 27GN950, 38GL950G | `lg-ultragear.toml` | Output, 65 bytes; with writing to the device on: the light's video sync mode (`53 43 CA`), a monitor setting whose storage is not documented | One command in three reports: `53 43 C1 02 91 00`, 48 colours (no channel below 1), the XOR of the command's bytes, `45 44` |
+| LG UltraGear 27GN950, 38GL950G | `lg-ultragear.toml` | Output, 65 bytes; with writing to the device on: video sync mode (`53 43 CA`), a monitor setting whose storage is not documented | One command in three reports: `53 43 C1 02 91 00`, 48 colours (no channel below 1), the XOR of the command's bytes, `45 44` |
 | Alienware AW3423DW, AW3821DW | `alienware-monitors.toml` | Output, 65 bytes, usage page `FF00` | One report per LED: its ID and colour |
 | Alienware 15 R3 | `alienware-15-r3.toml` | Output report `02`, 12 bytes | `02 07 04`; per zone its mask and colour, then `02 04`; then `02 05` |
 | Alienware lighting controller (AW-ELC): Aurora R12, R15, R16, ACT1250 desktops; m-, x- and Dell G-series laptops (the user picks the model; until then the map with the fewest lights) | `alienware-elc.toml` | Output, 34 bytes; the status input report is read before each frame until the controller is no longer busy | `03 21 00 04 FF FF`, `03 21 00 01 FF FF`; per light `03 27`, its colour, `00 01` and its ID; then `03 21 00 03 FF FF` (played, not saved). Power button and status lights left out. Risky: shown with a warning, off until accepted |
@@ -39,19 +39,17 @@ otherwise: no device here is sent an effect, profile, DPI, polling-rate or save 
 
 The Fantech MAXFIT61, MK870TKL and K24 share one product ID, as do the Deepcool tenkeyless and
 68 per cent boards and six MSI MAG monitors (`msi-monitor*.toml`: feature report `71` of 78 bytes
-or `72` of 168, filler, then each LED's colour). Each model has its own file; the device's panel
-has a Model choice, and the MAXFIT61, the tenkeyless board and the MAG274QRF-QD are driven until
-another is picked.
+or `72` of 168, filler, then each LED's colour). Each model has its own file, picked as the
+device's Model; the defaults are the MAXFIT61, the tenkeyless board and the MAG274QRF-QD.
 
 ## Not driven
 
 - Wooting One: its colours pass through a gamma table and each report carries a CRC-16.
-- Sony DualSense: its light bar report also sets the trigger and rumble motors.
-- Mountain Macropad: see `mountain.md`.
 - Aqua Computer Farbwerk 360 and Nano: their colours go as USB bulk transfers, not HID reports.
 - Gigabyte Aorus Liquid Cooler 360: its lighting shares the pump's controller (`../safety.md`
   rule 12).
 
 ## Tier
 
-Normal (`../safety.md` rule 13): volatile start and colour reports only.
+Normal (`../safety.md` rule 13), volatile start and colour reports only, except AW-ELC, AW410K and
+AW510K: Risky.

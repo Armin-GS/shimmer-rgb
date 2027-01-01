@@ -1,6 +1,6 @@
-//! Looks over a page's elements for the faults an eye catches late: a part against its parent's
-//! edge, two controls that touch or overlap, neighbours a few pixels out of line, a shadow cut off
-//! by a scrolling region, one such region inside another, and a control below the window's end.
+//! Layout faults of a page: parts too near an edge, controls that touch or overlap, neighbours out
+//! of line, shadows cut off by a scrolling region, nested scrolling regions, and controls below the
+//! window's end.
 
 use i_slint_backend_testing::{ElementHandle, ElementQuery};
 use slint::ComponentHandle;
@@ -11,13 +11,13 @@ struct Part {
     name: String,
     /// Left, top, right, bottom.
     at: [f32; 4],
-    /// Stands in a sheet over the page.
+    /// In a sheet over the page.
     above: bool,
-    /// The innermost row or card around it, by place in the list.
+    /// Index of the innermost holder around it.
     row: Option<usize>,
 }
 
-/// What holds others: they keep `EDGE` from its sides.
+/// Kinds that hold others, which keep `EDGE` from their sides.
 const HOLDERS: &[&str] = &[
     "Card",
     "ListItem",
@@ -29,7 +29,7 @@ const HOLDERS: &[&str] = &[
     "PartRow",
     "Floating",
 ];
-/// What is pressed or typed into.
+/// Kinds that are checked.
 const CONTROLS: &[&str] = &[
     "Button",
     "IconButton",
@@ -53,7 +53,7 @@ const CONTROLS: &[&str] = &[
 ];
 const EDGE: f32 = 4.0;
 const GAP: f32 = 4.0;
-/// How far the shadow of a control and of a card reaches (`ui/components/surfaces.slint`).
+/// Reach of a control's and a card's shadow (`ui/components/surfaces.slint`).
 const SHADE: f32 = 10.0;
 const CARD_SHADE: f32 = 21.0;
 
@@ -87,7 +87,7 @@ fn is_row(row: Option<usize>, parts: &[Part]) -> bool {
     row.is_some_and(|r| !matches!(parts[r].kind.as_str(), "Card" | "Floating"))
 }
 
-/// The faults of what `ui` shows, a line each.
+/// The faults of what `ui` shows, one line each.
 pub fn faults<T: ComponentHandle>(ui: &T) -> Vec<String> {
     let all = ElementQuery::from_root(ui).match_descendants().find_all();
     let held = |kind: &str| -> Vec<([f32; 4], [f32; 4])> {
@@ -121,7 +121,7 @@ pub fn faults<T: ComponentHandle>(ui: &T) -> Vec<String> {
             if r[2] <= r[0] || r[3] <= r[1] {
                 continue;
             }
-            // lists that open over the page and rows that scroll sideways are regions of their own
+            // only regions inside this one and over 80 px tall count as nested
             if is(&e, "ScrollView") && r != at && r[3] - r[1] > 80.0 && inside_of(&r, &at) {
                 out.push(format!(
                     "nested: a scrolling region at {:.0},{:.0} in one at {:.0},{:.0}",
@@ -167,7 +167,7 @@ pub fn faults<T: ComponentHandle>(ui: &T) -> Vec<String> {
             })
         })
         .collect();
-    // an element made of others is found once for each of them
+    // an element is found once for each of its bases
     let mut once: Vec<Part> = Vec::new();
     for p in parts.drain(..) {
         let same = |o: &&mut Part| o.at == p.at && (o.kind == p.kind || p.kind == "Text");
@@ -211,8 +211,7 @@ pub fn faults<T: ComponentHandle>(ui: &T) -> Vec<String> {
                 h.at[2] - a.at[2],
                 h.at[3] - a.at[3],
             ];
-            // a line of text, or the click area of a checkbox, may be as tall as its row; what
-            // counts is its sides
+            // the height of a text or a checkbox may fill its row, so only its sides count
             let step = if matches!(a.kind.as_str(), "Text" | "CheckBox") {
                 2
             } else {
@@ -224,11 +223,11 @@ pub fn faults<T: ComponentHandle>(ui: &T) -> Vec<String> {
             }
         }
         for b in &parts[i + 1..] {
-            // a text's own box says little about where its letters are
+            // a text's box does not show where its letters are
             if a.kind == "Text" || b.kind == "Text" {
                 continue;
             }
-            // a row is held against its neighbours as a whole, not part by part
+            // a row is compared with its neighbours as a whole
             let apart = a.row != b.row && (is_row(a.row, &parts) || is_row(b.row, &parts));
             if a.above != b.above || apart || inside(a, b) || inside(b, a) {
                 continue;
@@ -240,14 +239,14 @@ pub fn faults<T: ComponentHandle>(ui: &T) -> Vec<String> {
             } else if (y > 0.5 && x > -GAP + 0.5) || (x > 0.5 && y > -GAP + 0.5) {
                 out.push(format!("gap {:.0}: {} and {}", -x.min(y), say(a), say(b)));
             } else if y > 0.0 {
-                // in one row: on one line, unless one is much taller
+                // in one row: centred on one line, unless one is much taller
                 let (ha, hb) = (a.at[3] - a.at[1], b.at[3] - b.at[1]);
                 let off = ((a.at[1] + a.at[3]) - (b.at[1] + b.at[3])).abs() / 2.0;
                 if ha.max(hb) < 48.0 && x > -40.0 && off > 0.6 && off < 9.0 {
                     out.push(format!("line {off:.0}: {} and {}", say(a), say(b)));
                 }
             } else if x > 0.0 && y > -40.0 {
-                // one under the other: one left edge
+                // stacked: one left edge
                 let off = (a.at[0] - b.at[0]).abs();
                 if off > 0.6 && off < 6.0 {
                     out.push(format!("left {off:.0}: {} and {}", say(a), say(b)));

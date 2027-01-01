@@ -1,6 +1,5 @@
-# ASUS ROG Azoth: per-key colours by key ID. Output reports of 65 bytes:
-# report ID 0, C0 81, the number of keys not yet sent, 00, then 15 keys of four bytes (the
-# key's ID and its colour). Volatile: effects, profiles and the save command are never sent.
+# ASUS ROG Azoth: C0 81, the keys not yet sent, 00, then 15 keys' IDs and colours. Volatile:
+# effects, profiles and the save command are never sent.
 report = "output"
 length = 65
 per_packet = 15

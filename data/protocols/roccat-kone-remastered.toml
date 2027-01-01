@@ -1,6 +1,5 @@
-# ROCCAT Kone AIMO Remastered. Feature reports. Start: 0E 06 01 01 00 FF (6 bytes). Each frame: one
-# colour report and a 1 ms rest. Volatile: DPI, polling rate, profiles and the save command are
-# never sent.
+# ROCCAT Kone AIMO Remastered. Volatile: DPI, polling rate, profiles and the save command are never
+# sent.
 report = "feature"
 length = 46
 per_packet = 11

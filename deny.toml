@@ -9,12 +9,11 @@ all-features = false
 unmaintained = "workspace"
 
 [licenses]
-# Permissive licences only, so the project stays MIT. Slint is used under its royalty-free
-# licence, which asks for the attribution shown on the About page.
+# Permissive licences only. Slint's royalty-free licence requires the attribution on the About page.
 allow = [
     "MIT",
     "Apache-2.0",
-    # Wasmtime and Cranelift (the effect sandbox): Apache 2.0 with an exception that only relaxes it
+    # Wasmtime and Cranelift; the exception only relaxes Apache 2.0
     "Apache-2.0 WITH LLVM-exception",
     "BSD-2-Clause",
     "BSD-3-Clause",

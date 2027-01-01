@@ -1,10 +1,6 @@
-# Cooler Master keyboards with per-key colours: CK530 V2, CK550 V2, MK730, MK750, MK850, SK622,
-# SK650, SK652, SK653. Output reports of 65 bytes, report ID 0. Each key has three bytes (R, G,
-# B) at its place in one colour buffer, which each model cuts into its own reports: 56 83 with a
-# report number (C0 02 on the MK750), a header on the first, then a run of buffer bytes; most
-# models open with 56 81 and close with the commit 51 28 00 00 FF. Start packets set the
-# keyboard to take colours from the computer (41, 42, 43, 51 00 05, 12 queries). Volatile:
-# profiles, effects and the save command are never sent.
+# Cooler Master keyboards, here and in cooler-master-keyboards-2.toml to -6.toml. Each key has three
+# bytes (R, G, B) at its place in one colour buffer, which each model cuts into its own reports.
+# Volatile: profiles, effects and the save command are never sent.
 report = "output"
 length = 65
 per_packet = 137

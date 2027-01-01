@@ -1,8 +1,6 @@
-//! Valve's game state integration for Counter-Strike 2 and Dota 2: the game posts the player's
-//! state as JSON over HTTP to a port on this PC, as its config file in the game's folder tells it
-//! (`install` writes that file). Only posts carrying this PC's token are read, and only the
-//! player's own health and the few states the effects show; nothing is sent to the game and no
-//! game process is touched. The port is open only while an effect follows a game.
+//! Valve's game state integration for Counter-Strike 2 and Dota 2: the game posts JSON over HTTP
+//! to 127.0.0.1:`PORT`, set up by a config file in its folder (`install`). Only posts carrying the
+//! token are read. The port is open only while an effect asks.
 
 use serde_json::Value;
 use shimmer_effects::{Game, Kind, clock, posted, set_game};
@@ -13,24 +11,23 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::time::{Duration, Instant};
 
-/// The port on 127.0.0.1 the game posts to.
+/// The HTTP port on 127.0.0.1.
 pub const PORT: u16 = if cfg!(feature = "sim") { 39470 } else { 29470 };
-/// Largest post read; the game's posts are a few kilobytes.
+/// Largest post read, in bytes.
 const MAX_POST: usize = 64 * 1024;
-/// The game repeats its state at least this often during a match (`heartbeat` in the config);
-/// with nothing for longer the match is over or the game closed.
+/// Time without a post after which the state is cleared; longer than the config's `heartbeat`.
 const QUIET: Duration = Duration::from_secs(15);
 
 static TOKEN: Mutex<String> = Mutex::new(String::new());
 static ASKED: AtomicBool = AtomicBool::new(false);
 static STARTED: AtomicBool = AtomicBool::new(false);
 
-/// The token the game's posts must carry (from the config file `install` wrote).
+/// Sets the token posts must carry.
 pub fn set_token(token: &str) {
     *TOKEN.lock().unwrap() = token.into();
 }
 
-/// Keeps the port open for about the next second (opening it if needed).
+/// Keeps the port open for about a second, opening it if needed.
 pub fn want() {
     ASKED.store(true, Relaxed);
     crate::ask(crate::GAMES);
@@ -58,13 +55,13 @@ fn serve() {
     }
 }
 
-/// Both games' states back to "no match".
+/// Clears both games' states.
 fn clear() {
     set_game(Kind::CounterStrike, Game::default());
     set_game(Kind::Dota2, Game::default());
 }
 
-/// Reads posts until no frame asked for a second.
+/// Reads posts until nothing asked for a second.
 fn listen() -> io::Result<()> {
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, PORT))?;
     listener.set_nonblocking(true)?;
@@ -99,7 +96,7 @@ fn listen() -> io::Result<()> {
     }
 }
 
-/// Reads one HTTP post, answers it, and returns the state it carries if it is the game's.
+/// Reads and answers one HTTP post; the state it carries, if valid.
 fn receive(mut stream: TcpStream) -> io::Result<Option<(Kind, Game)>> {
     let Some(body) = read_post(&mut stream)? else {
         return Ok(None);
@@ -108,7 +105,7 @@ fn receive(mut stream: TcpStream) -> io::Result<Option<(Kind, Game)>> {
     Ok(state(&body, &TOKEN.lock().unwrap()))
 }
 
-/// The body of an HTTP post; none when it is too large or cut short.
+/// The body of an HTTP post; None when it is too large or cut short.
 pub(crate) fn read_post(stream: &mut TcpStream) -> io::Result<Option<Vec<u8>>> {
     stream.set_nonblocking(false)?;
     stream.set_read_timeout(Some(Duration::from_secs(1)))?;
@@ -147,8 +144,8 @@ fn content_length(head: &[u8]) -> Option<usize> {
     })
 }
 
-/// The game and state in a post, if it carries `token` (never an empty one). Counter-Strike 2 and
-/// Dota 2 are told apart by Steam's app id. Spectating someone else counts as dead.
+/// The game and state in a post, if it carries `token`; an empty token never matches. Steam app
+/// id 570 is Dota 2, any other Counter-Strike 2. Spectating another player counts as dead.
 pub fn state(body: &[u8], token: &str) -> Option<(Kind, Game)> {
     let v: Value = serde_json::from_slice(body).ok()?;
     if token.is_empty() || v["auth"]["token"].as_str() != Some(token) {
@@ -169,7 +166,7 @@ pub fn state(body: &[u8], token: &str) -> Option<(Kind, Game)> {
         Some("T") => 2.0,
         _ => 0.0,
     };
-    // while the bomb is defused or exploded this round; `moments` stamps when it began
+    // 1 while the bomb is in `state`; `moments` turns it into a time
     let bomb = |state: &str| if round["bomb"] == state { 1.0 } else { 0.0 };
     let mine = |key: &str, full: f64| if own { share(key, full) } else { 0.0 };
     Some((
@@ -200,10 +197,9 @@ pub fn state(body: &[u8], token: &str) -> Option<(Kind, Game)> {
     ))
 }
 
-/// Dota 2 sends the player's own hero as one object; while spectating it is split by team and
-/// has no `health_percent`. Abilities are `ability0` on, items `slot0` to `slot5` (an empty
-/// slot is named "empty"); an ability is ready when it can be cast, an item when it is there and
-/// off cooldown.
+/// Parses a Dota 2 post. While spectating, `hero` is split by team and has no `health_percent`.
+/// Abilities are `ability0` on; items `slot0` to `slot5`, an empty slot named "empty". Ready means
+/// castable for an ability, held and off cooldown for an item.
 fn dota(v: &Value) -> Game {
     let (h, p) = (&v["hero"], &v["player"]);
     let share = |key: &str| (h[key].as_f64().unwrap_or(0.0) / 100.0).clamp(0.0, 1.0) as f32;
@@ -272,12 +268,9 @@ fn dota(v: &Value) -> Game {
     }
 }
 
-/// The moments of Dota 2, Counter-Strike 2 and League of Legends: those of the last post `prev`
-/// carried over, the new ones in `g` stamped with `now` (`shimmer_effects::clock`). Hurt is a
-/// drop of health, healed a rise of at least 4% (slower regeneration is not a moment); a
-/// level, a kill and a teleport scroll's cooldown starting count from the second post of a
-/// match. Counter-Strike 2's bomb is stamped when it is planted, defused or explodes. The
-/// seconds to respawn are kept from the death, for the respawn bar.
+/// Stamps the moments new in `g` with `now` (`shimmer_effects::clock`) and carries over those of
+/// the last state `prev`. Hurt is a drop in health, healed a rise of over 4%. Hurt, healed, level,
+/// kill and teleport need a live `prev`. `respawn_full` keeps the seconds to respawn at the death.
 pub(crate) fn moments(prev: &Game, mut g: Game, now: f32) -> Game {
     let stamp = |on: bool, was_at: f32| match (on, was_at > 0.0) {
         (true, false) => now,
@@ -318,8 +311,8 @@ pub(crate) fn moments(prev: &Game, mut g: Game, now: f32) -> Game {
     g
 }
 
-/// Where a game keeps its config files under a Steam library (its `cfg` folder, and the folder
-/// in it the file goes in) and the parts of its state it is asked to send.
+/// The game's `cfg` folder under a Steam library, the config file's folder in it, and the state
+/// parts requested.
 fn place(game: Kind) -> Option<(&'static str, &'static str, &'static [&'static str])> {
     match game {
         Kind::CounterStrike => Some((
@@ -336,8 +329,7 @@ fn place(game: Kind) -> Option<(&'static str, &'static str, &'static [&'static s
     }
 }
 
-/// The config file that tells the game to post `parts` of its state to Shimmer RGB with `token`
-/// (Valve's key-value text).
+/// The config file (Valve KeyValues text) that makes the game post `parts` with `token`.
 pub fn config(token: &str, parts: &[&str]) -> String {
     let data: String = parts
         .iter()
@@ -348,17 +340,17 @@ pub fn config(token: &str, parts: &[&str]) -> String {
     )
 }
 
-/// Name of the config file in the game's folder.
+/// The config file's name.
 pub const CONFIG_FILE: &str = "gamestate_integration_shimmerrgb.cfg";
 
-/// The game's `cfg` folder in one of Steam's library folders, if the game is installed.
+/// The `cfg` folder in the first of Steam's library folders that has it.
 pub(crate) fn find_cfg(steam: &Path, cfg: &str) -> Option<PathBuf> {
     libraries(steam)
         .map(|lib| lib.join(cfg))
         .find(|cfg| cfg.is_dir())
 }
 
-/// Steam's library folders: its own, then those listed in `steamapps/libraryfolders.vdf` there.
+/// Steam's folder, then the libraries listed in its `steamapps/libraryfolders.vdf`.
 pub(crate) fn libraries(steam: &Path) -> impl Iterator<Item = PathBuf> {
     let list = std::fs::read_to_string(steam.join("steamapps").join("libraryfolders.vdf"))
         .unwrap_or_default();
@@ -375,8 +367,8 @@ pub(crate) fn libraries(steam: &Path) -> impl Iterator<Item = PathBuf> {
     std::iter::once(steam.to_path_buf()).chain(libraries)
 }
 
-/// Writes the config file with `token` into `game`'s folder under Steam's folder (`None` without
-/// Steam; for Rocket League, turns its Stats API on, also in an Epic Games copy); returns where.
+/// Writes `game`'s config file with `token` and returns its path; for Rocket League, turns its
+/// Stats API on. `steam` is Steam's folder, None without Steam.
 pub fn install(steam: Option<&Path>, token: &str, game: Kind) -> io::Result<PathBuf> {
     if game == Kind::RocketLeague {
         return crate::rocket::install(steam);
@@ -403,13 +395,13 @@ pub fn install(steam: Option<&Path>, token: &str, game: Kind) -> io::Result<Path
     Ok(file)
 }
 
-/// Where `game`'s config file from `install` is or would be; none when the game is not found.
+/// The path of `game`'s config file; None when the game is not found.
 fn config_path(steam: &Path, game: Kind) -> Option<PathBuf> {
     let (cfg, folder, _) = place(game)?;
     Some(find_cfg(steam, cfg)?.join(folder).join(CONFIG_FILE))
 }
 
-/// Whether `install` wrote `game`'s config file.
+/// Whether `game`'s config file exists.
 pub fn installed(steam: Option<&Path>, game: Kind) -> bool {
     if game == Kind::RocketLeague {
         return crate::rocket::installed(steam);
@@ -419,7 +411,7 @@ pub fn installed(steam: Option<&Path>, game: Kind) -> bool {
         .is_some_and(|f| f.is_file())
 }
 
-/// Deletes the config file `install` wrote for `game`, if it is there.
+/// Deletes `game`'s config file, if it exists.
 pub fn remove(steam: Option<&Path>, game: Kind) -> io::Result<()> {
     if game == Kind::RocketLeague {
         return crate::rocket::remove(steam);
@@ -463,7 +455,6 @@ mod tests {
             state(POST.as_bytes(), "abc"),
             Some((Kind::CounterStrike, g))
         );
-        // the round over, the bomb defused, in smoke with two kills, on the CT side
         let over = POST
             .replace(
                 r#""phase":"live","bomb":"planted""#,
@@ -512,7 +503,7 @@ mod tests {
         .unwrap()
         .1;
         assert_eq!((g.live, g.health, g.flashed), (true, 0.0, 0.0));
-        // Dota 2 splits the heroes by team while spectating
+        // heroes split by team
         let g = state(
             DOTA.replace(r#""hero":{"#, r#""hero":{"team2":{},"#)
                 .replace("\"health_percent\":80,", "")
@@ -636,7 +627,6 @@ mod tests {
             r#""daytime":false,"win_team":"radiant""#,
         );
         assert_eq!(state(won.as_bytes(), "abc").unwrap().1.winner, 1.0);
-        // the respawn bar keeps the seconds from the death
         let dead = |s: u32| {
             next.replace(
                 r#""alive":true"#,
@@ -671,7 +661,7 @@ mod tests {
         let (stream, _) = listener.accept().unwrap();
         assert_eq!(receive(stream).unwrap().map(|(_, g)| g.health), Some(0.5));
         assert!(game.join().unwrap().starts_with("HTTP/1.1 200 OK"));
-        // a length past any limit is refused, not read
+        // a length over the limit is refused
         let other = std::thread::spawn(move || {
             TcpStream::connect(at).unwrap().write_all(
                 format!(
@@ -709,7 +699,7 @@ mod tests {
                 && c.contains("\"token\" \"abc\"")
                 && c.contains("\"player_state\" \"1\"")
         );
-        // Dota 2's folder for these files is made when missing
+        // the missing folder is created
         let file = install(Some(&steam), "abc", Kind::Dota2).unwrap();
         assert_eq!(file, dota.join("gamestate_integration").join(CONFIG_FILE));
         assert!(
@@ -723,7 +713,7 @@ mod tests {
         assert!(
             !installed(Some(&steam), Kind::Dota2) && installed(Some(&steam), Kind::CounterStrike)
         );
-        remove(Some(&steam), Kind::Dota2).unwrap(); // already gone: not an error
+        remove(Some(&steam), Kind::Dota2).unwrap(); // already gone: no error
         std::fs::remove_dir_all(&root).unwrap();
         assert!(
             install(Some(&steam), "abc", Kind::CounterStrike).is_err(),

@@ -1,7 +1,7 @@
 # Logitech devices with fixed lighting reports (USB)
 
-Driven from `data/protocols/logitech-*.toml`; each file's header lists its exact bytes. Vendor
-`046D`. These devices take their lighting reports at fixed feature indices, so no reply is read.
+Driven from `data/protocols/logitech-*.toml`; each file lists its exact bytes. Vendor `046D`.
+These devices take their lighting reports at fixed feature indices; no reply is read.
 
 | Devices | Reports | Each frame |
 |---|---|---|
@@ -17,10 +17,9 @@ No effect stored on the device, profile, key assignment or save command is sent.
 
 ## Not driven
 
-- Mice and devices on the newer protocol, which look up each feature's index on the device
-  before using it: protocol files cannot read a reply into later reports.
+- Mice and devices on the newer protocol, and the G633, G635, G733, G933 and G935: their feature
+  indices are looked up on the device, and protocol files cannot use a reply in later reports.
 - G402: it has no colour, only a brightness report.
-- G633, G635, G733, G933, G935: they look up their feature indices on the device.
 
 ## Tier
 

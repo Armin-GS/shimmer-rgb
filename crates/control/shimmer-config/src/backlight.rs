@@ -1,5 +1,5 @@
-//! A light behind a screen: which part of the picture each of its zones copies. The zones run
-//! along the four sides of the canvas, each a box from the side into the picture.
+//! The zones of a light behind a screen: the part of the picture each copies. Zones run along the
+//! four sides of the canvas, each a box from the side into the picture.
 
 use serde::{Deserialize, Serialize};
 
@@ -10,23 +10,23 @@ pub const TOP: usize = 1;
 pub const RIGHT: usize = 2;
 pub const BOTTOM: usize = 3;
 
-/// The narrowest a zone gets, in parts of its side.
+/// The smallest width of a zone, as a share of its side.
 const LEAST: f32 = 0.005;
-/// Edges this close meet, in parts of their side.
+/// Edges closer than this join, as a share of their side.
 const SNAP: f32 = 0.012;
-/// The gap a border opens with, and its share of the narrower zone at most.
+/// The gap an opened border gets, and its most as a share of the narrower zone.
 const GAP: (f32, f32) = (0.03, 0.25);
-/// How far the zones reach into the picture, in parts of its height.
+/// How far zones may reach into the picture, as a share of its height.
 pub const DEPTH: std::ops::RangeInclusive<f32> = 0.05..=0.5;
 
 /// The zones along one side, left to right or top to bottom.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Side {
-    /// Whether pulling its start or its end stretches only the zone there, instead of splitting
-    /// the side evenly.
+    /// Whether moving its start or its end stretches only the zone there; otherwise the side is
+    /// split evenly.
     #[serde(default)]
     pub loose: [bool; 2],
-    /// Where each zone starts and ends, in parts of the side. Borders that meet move together.
+    /// Each zone's start and end, as shares of the side. Borders that meet move together.
     pub zones: Vec<[f32; 2]>,
 }
 
@@ -36,7 +36,7 @@ impl Side {
         (0..count).map(|i| [at(i), at(i + 1)]).collect()
     }
 
-    /// Where the first zone starts and the last one ends.
+    /// The start of the first zone and the end of the last.
     pub fn range(&self) -> [f32; 2] {
         match (self.zones.first(), self.zones.last()) {
             (Some(a), Some(b)) => [a[0], b[1]],
@@ -45,7 +45,7 @@ impl Side {
     }
 }
 
-/// An edge of a zone: its side, its place on it, and 0 for its start or 1 for its end.
+/// An edge of a zone: its side, its index on it, and 0 for its start or 1 for its end.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Edge {
     pub side: usize,
@@ -55,31 +55,31 @@ pub struct Edge {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Backlight {
-    /// How many zones clockwise from the lowest on the left side the light's first zone is.
+    /// The light's first zone, counted clockwise from the lowest on the left side.
     pub first: u16,
-    /// The zones run anticlockwise.
+    /// Whether the zones run anticlockwise.
     pub back: bool,
-    /// How far each zone reaches into the picture, in parts of its height.
+    /// How far each zone reaches into the picture, as a share of its height.
     pub depth: f32,
-    /// A change at one end of a side is made at its other end and on the opposite side too.
+    /// Whether a change to a side also applies to its other end and to the opposite side.
     pub mirror: bool,
-    /// How far each zone's light spreads on the wall, in parts of the picture's height: its
-    /// distance from the wall, in effect (`neighbours`; 0: not reckoned with).
+    /// How far each zone's light spreads on the wall, as a share of the picture's height; 0 turns
+    /// `neighbours` off.
     #[serde(default = "usual_glow")]
     pub glow: f32,
-    /// Left, top, right and bottom.
+    /// Left, top, right, bottom.
     pub sides: [Side; 4],
 }
 
-/// The widest glow, and the one until it is set: a television about 10 cm from the wall.
+/// The widest glow.
 pub const GLOW: f32 = 0.6;
 fn usual_glow() -> f32 {
     0.15
 }
 
 impl Backlight {
-    /// `zones` shared out over the sides of a screen `shape` times as wide as high, so that all
-    /// are about as long.
+    /// Spreads `zones` over the sides of a screen with aspect ratio `shape` (width over height),
+    /// all about equally long.
     pub fn new(zones: u16, shape: f32) -> Self {
         let n = f32::from(zones);
         let upright = (n / (2.0 * (1.0 + shape.max(0.1)))).round() as usize;
@@ -103,7 +103,7 @@ impl Backlight {
         self.sides.iter().map(|s| s.zones.len()).sum()
     }
 
-    /// For another number of zones: shared out anew, each side keeping its start and end.
+    /// Changes the number of zones, spread anew; each side keeps its start and end.
     pub fn refit(&mut self, zones: u16, shape: f32) {
         if self.total() == usize::from(zones) {
             return;
@@ -115,7 +115,7 @@ impl Backlight {
     }
 
     // ── Which zone is which ──────────────────────────────────────
-    /// Every zone as its side and its place on it, clockwise from the lowest on the left.
+    /// Every zone as (side, index), clockwise from the lowest on the left.
     fn round(&self) -> Vec<(usize, usize)> {
         let n = |side: usize| self.sides[side].zones.len();
         (0..n(LEFT))
@@ -127,7 +127,7 @@ impl Backlight {
             .collect()
     }
 
-    /// Every zone as its side and its place on it, in the light's own order.
+    /// Every zone as (side, index), in the light's own order.
     pub fn order(&self) -> Vec<(usize, usize)> {
         let mut all = self.round();
         if !all.is_empty() {
@@ -140,20 +140,18 @@ impl Backlight {
         all
     }
 
-    /// How much each zone (rows, in the light's own order) takes from the colour of each so that
-    /// the light of all of them on the wall comes closest to the picture carried on around the
-    /// screen: a zone allows for what its neighbours add to its stretch. Every row adds up to 1, so
-    /// a picture in one colour stays as it is. Empty without a glow or with too many zones, which
-    /// are narrow enough to blend by themselves.
+    /// A matrix (rows in the light's order) of how much each zone takes from every zone's colour,
+    /// so that their overlapping light on the wall comes closest to the picture. Rows sum to 1.
+    /// Empty without a glow, with fewer than two zones or with more than `MOST`.
     pub fn neighbours(&self, zones: u16, shape: f32) -> Vec<f32> {
         const MOST: usize = 64;
-        /// How far inside the edge the lights sit, and the wall looked at around the picture, both
-        /// in parts of its height.
+        /// How far inside the screen's edge the lights sit, how much wall around it is considered,
+        /// and the distance between the points on it, all as shares of the picture's height.
         const INSET: f32 = 0.07;
         const AROUND: f32 = 0.42;
         const STEP: f32 = 0.06;
-        /// How strongly a zone holds on to its own colour at least, and the most a zone may change
-        /// for a change of the picture as large: more would flicker.
+        /// The least weight of a zone's own colour, and the largest sum of a row's absolute values,
+        /// which limits flicker.
         const OWN: f32 = 0.05;
         const LIVELY: f32 = 2.5;
         let order = self.order();
@@ -162,7 +160,7 @@ impl Backlight {
             return Vec::new();
         }
         let deep = self.glow.min(GLOW).powi(2);
-        // where each zone's light comes from: ten points along it
+        // ten points along each zone
         let lamps: Vec<[(f32, f32); 10]> = order
             .iter()
             .map(|&(side, zone)| {
@@ -190,7 +188,7 @@ impl Backlight {
             };
             (to - from) * whole
         };
-        // the zone whose stretch is at or closest to a place on a side
+        // the zone at or nearest to a place on a side
         let zone_at = |side: usize, at: f32| {
             let off = |i: usize| {
                 let [from, to] = self.sides[side].zones[order[i].1];
@@ -200,8 +198,8 @@ impl Backlight {
                 .filter(|&i| order[i].0 == side)
                 .min_by(|&a, &b| off(a).total_cmp(&off(b)))
         };
-        // least squares over the wall: `both` how far two zones light the same places, `want` how
-        // far each lights the places that carry on each zone's part of the picture
+        // least squares over the wall: `both` is how much two zones light the same points, `want`
+        // how much each lights the points that continue each zone's part of the picture
         let (mut both, mut want) = (vec![0.0f32; n * n], vec![0.0f32; n * n]);
         let mut lit = vec![0.0f32; n];
         let steps = |long: f32| 0..=((long + 2.0 * AROUND) / STEP) as usize;
@@ -227,7 +225,7 @@ impl Backlight {
             ];
             let whole: f32 = carries.iter().flatten().map(|c| c.1).sum();
             if whole == 0.0 {
-                continue; // no zone along here
+                continue; // no zone on this side
             }
             carries.iter_mut().flatten().for_each(|c| c.1 /= whole);
             for (k, l) in lit.iter_mut().enumerate() {
@@ -235,7 +233,7 @@ impl Backlight {
                 let each = lamps[k].iter().map(|p| (deep / (deep + far(p))).powi(2));
                 *l = each.sum::<f32>() * long(k);
             }
-            // each place by its own brightness: a dim one shows less
+            // each point is weighted by its own brightness
             let sum = lit.iter().sum::<f32>().max(1e-9);
             for a in 0..n {
                 for b in 0..n {
@@ -276,16 +274,16 @@ impl Backlight {
         }
     }
 
-    /// The light's first zone is this one.
+    /// Makes this zone the light's first.
     pub fn start_at(&mut self, side: usize, zone: usize) {
         if let Some(i) = self.round().iter().position(|&z| z == (side, zone)) {
             self.first = i as u16;
         }
     }
 
-    /// The box of the picture each of the light's first `zones` zones copies (x, y, width,
-    /// height in parts of the picture, `shape` times as wide as high). One the sides have no room
-    /// for copies what the last one does; none when no side has a zone.
+    /// The box of the picture each of the light's first `zones` zones copies (x, y, width, height
+    /// as shares of the picture, aspect ratio `shape`). Zones past the last copy the last one's;
+    /// empty when no side has a zone.
     pub fn boxes(&self, zones: u16, shape: f32) -> Vec<[f32; 4]> {
         let order = self.order();
         let (high, wide) = (self.depth, self.depth / shape.max(0.1));
@@ -306,8 +304,8 @@ impl Backlight {
     }
 
     // ── Changes ──────────────────────────────────────────────────
-    /// Splits `side` evenly into `count` zones between its start and end; one without zones takes
-    /// the opposite side's. The light's first zone stays at the end of the side it is at.
+    /// Splits `side` evenly into `count` zones between its start and end; an empty side takes the
+    /// opposite side's. The light's first zone stays at its end of the side.
     pub fn set_count(&mut self, side: usize, count: usize) {
         let first = self.order().first().copied();
         let old = self.sides[side].zones.len();
@@ -323,7 +321,7 @@ impl Backlight {
         }
     }
 
-    /// Splits `side` evenly again between its start and end (the opposite one too when mirrored).
+    /// Splits `side` evenly between its start and end; the opposite one too when mirrored.
     pub fn even_out(&mut self, side: usize) {
         for s in self.with_opposite(side) {
             let side = &mut self.sides[s];
@@ -342,15 +340,15 @@ impl Backlight {
         e.zone == [0, self.sides[e.side].zones.len().saturating_sub(1)][e.end]
     }
 
-    /// Whether border `i` of a side, between its zones `i` and `i + 1`, is one edge for both.
+    /// Whether zones `i` and `i + 1` of a side meet.
     fn joined(&self, side: usize, i: usize) -> bool {
         let z = &self.sides[side].zones;
         z[i][1] == z[i + 1][0]
     }
 
-    /// The edge pulled to `to` (parts of its side). At the start or end of a side every zone of
-    /// it is split evenly again, or only the last one stretches when that end is loose; elsewhere
-    /// both zones follow a joined border, and edges brought together join.
+    /// Moves an edge to `to` (a share of its side). At an end of the side all its zones are split
+    /// evenly again, or only the last stretches when that end is loose. Elsewhere a joined border
+    /// moves both zones, and edges brought together join.
     pub fn pull(&mut self, e: Edge, to: f32) {
         let Some(n) = self.sides.get(e.side).map(|s| s.zones.len()) else {
             return;
@@ -360,13 +358,13 @@ impl Backlight {
         }
         let outer = self.outer(e);
         let loose = outer && self.sides[e.side].loose[e.end];
-        // both ends move alike: neither passes the middle
+        // mirrored ends move alike, so neither passes the middle
         let mut to = to.clamp(0.0, 1.0);
         if self.mirror && outer && !loose {
             let half = LEAST * n as f32 / 2.0;
             to = [to.min(0.5 - half), to.max(0.5 + half)][e.end];
         }
-        // the border in the middle is its own mirror image
+        // the middle border is its own mirror image
         let across = [e.zone.wrapping_sub(1), e.zone + 1][e.end];
         let centre = !outer && across == n - 1 - e.zone && self.joined(e.side, across.min(e.zone));
         for side in self.with_opposite(e.side).collect::<Vec<_>>() {
@@ -406,7 +404,7 @@ impl Backlight {
         let joined = across.is_some_and(|a| self.joined(e.side, a.min(e.zone)));
         let zones = &mut self.sides[e.side].zones;
         let own = zones[e.zone];
-        // it keeps its least width, and goes no farther than the zone it overlaps
+        // the edge keeps the zone's least width and stops at the far edge of the zone it overlaps
         let stop = match across {
             Some(a) if joined => zones[a][e.end] + [LEAST, -LEAST][e.end],
             Some(a) => zones[a][e.end],
@@ -427,8 +425,8 @@ impl Backlight {
         }
     }
 
-    /// The chain at border `i` of `side`: 0 its start, its zone count its end (loose or not),
-    /// between them the border after zone `i - 1`, opened to a small gap or joined halfway.
+    /// Toggles border `i` of `side`: 0 its start and the zone count its end (loose or not), between
+    /// them the border after zone `i - 1` (opened to a small gap or joined halfway).
     pub fn toggle(&mut self, side: usize, i: usize) {
         let Some(n) = self.sides.get(side).map(|s| s.zones.len()) else {
             return;
@@ -503,7 +501,7 @@ mod tests {
             );
             assert!(row.iter().all(|v| (-0.4..1.6).contains(v)), "{row:?}");
         }
-        // two neighbours, red and blue: each gives a little less of the other's colour than it has
+        // red beside blue: each zone is corrected away from the other's colour
         let mut c = [[180, 100, 100]; 12];
         (6..12).for_each(|i| c[i] = [100, 100, 180]);
         let before = c;
@@ -512,7 +510,7 @@ mod tests {
         assert!(c.iter().all(|c| c[1].abs_diff(100) <= 1), "{c:?}");
         b.glow = 0.0;
         assert!(b.neighbours(12, 1.78).is_empty());
-        // three sides, gaps and the widest glow
+        // three sides, a gap and the widest glow
         let mut b = Backlight::new(30, 1.6);
         b.set_count(BOTTOM, 0);
         (b.glow, b.sides[TOP].zones[2]) = (GLOW, [0.4, 0.4]);
@@ -607,7 +605,7 @@ mod tests {
         assert_eq!(b.sides[TOP].zones[3][1], 1.0, "snaps to the corner");
         assert!(near(&b.sides[TOP].zones[..3], &even[..3]));
         assert!(near(&b.sides[BOTTOM].zones, &even), "not mirrored");
-        // both ends pulled past each other keep some room
+        // both ends moved past each other keep some room
         b.mirror = true;
         b.pull(edge(LEFT, 0, 0), 0.9);
         let [from, to] = b.sides[RIGHT].range();
@@ -655,7 +653,7 @@ mod tests {
                 &[[0.0, 0.3], [0.3, 0.5], [0.5, 0.7], [0.7, 1.0]]
             ));
         }
-        // the middle border has no other half
+        // the middle border has no mirror image
         b.pull(edge(TOP, 1, 1), 0.45);
         assert_eq!(b.sides[TOP].zones[1][1], 0.45);
         assert_eq!(b.sides[BOTTOM].zones[2][0], 0.45);
@@ -666,7 +664,7 @@ mod tests {
         b.pull(edge(TOP, 1, 1), 0.44);
         let z = &b.sides[BOTTOM].zones;
         assert!(near(&z[1..3], &[[0.3, 0.44], [0.56, 0.7]]), "{z:?}");
-        // sides with other counts only share their ends
+        // sides with different counts share only their ends
         b.set_count(BOTTOM, 5);
         b.pull(edge(TOP, 0, 1), 0.2);
         assert!(near(&b.sides[BOTTOM].zones[..1], &[[0.0, 0.2]]));

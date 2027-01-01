@@ -1,7 +1,7 @@
 # Corsair keyboards, mice, mats, stand and headsets (USB)
 
-Driven from `data/protocols/corsair-*.toml`; each file's header lists its exact bytes. Vendor
-`1B1C`. The lighting hubs are in `corsair-lighting-node.md`.
+Driven from `data/protocols/corsair-*.toml`; each file lists its exact bytes. Vendor `1B1C`.
+The lighting hubs are in `corsair-lighting-node.md`.
 
 | Family | Devices | Start | Each frame |
 |---|---|---|---|
@@ -9,10 +9,9 @@ Driven from `data/protocols/corsair-*.toml`; each file's header lists its exact 
 | Newer protocol (report `08`, `09` through a receiver) | K55 Pro, K55 Pro XT, K57 (cable), K60 Pro, Low Profile and SE, K65 Mini, K70 TKL, Dark Core RGB Pro (cable and receiver), Dark Core RGB Pro SE (cable), Harpoon Wireless, Ironclaw Wireless, M55, Sabre Pro, Sabre RGB Pro Wireless, MM700 | Software control (`08 01 03 00 02`), brightness where the device takes it (`08 01 02 00 E8 03`), the lighting endpoint (`08 0D 00 01`) | The colours written to the lighting endpoint (`08 06`, then `08 07` for the rest) |
 | Headsets | Void Pro and Void Elite (all IDs), Virtuoso (all IDs), Virtuoso SE, Virtuoso XT, HS80 (cable, USB and wireless receivers) | `C8 01` on the Void; software control on the Virtuoso | Each zone's colour |
 
-No DPI, polling rate, profile, button assignment, hardware lighting or save command is sent. On
-the mice the button input modes are left as they are, so every button keeps working on its own.
-Firmware queries are not sent, and no reply is read. The HS80 receivers report when the headset
-wakes; the headset may then show its own lighting until the app restarts it.
+No DPI, polling rate, profile, button mode, button assignment, hardware lighting, firmware query or
+save command is sent, and no reply is read. After an HS80 on a receiver wakes, it can show its own
+lighting until the app restarts it.
 
 ## Not driven
 

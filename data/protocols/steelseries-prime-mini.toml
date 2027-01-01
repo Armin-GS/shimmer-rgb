@@ -1,5 +1,4 @@
-# SteelSeries Prime Mini: one zone. Output reports: report ID 0, command 21 00, then the
-# colour. Volatile: the mouse keeps a change only after its save command, which is never sent.
+# SteelSeries Prime Mini, one zone. Volatile: the save command is never sent.
 report = "output"
 length = 6
 per_packet = 1

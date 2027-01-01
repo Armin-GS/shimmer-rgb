@@ -1,13 +1,12 @@
-# SteelSeries Rival 5: the wheel, eight strip zones and the logo. Output reports: report ID 0,
-# command 21, the mask FF 03 (every zone), then each zone's colour in order. Volatile: the mouse
-# keeps a change only after its save command (09), sent only when writing to the device is on.
+# SteelSeries Rival 5, the wheel, eight strip zones and the logo: 21, the zone mask FF 03 (every
+# zone), the colours. Volatile.
 report = "output"
 length = 65
 per_packet = 10
 values = []
 start = []
-# Writes the current lighting to the mouse's memory; sent after the start packets only when the
-# user turns writing to the device on. An established lighting app sends it at every start.
+# Stores the current lighting in the mouse; sent once after the start packets, only with writing to
+# the device on.
 save = ["00 09"]
 save_known = true
 frame = "00 21 FF 03 {rgb}"

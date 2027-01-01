@@ -1,5 +1,6 @@
-//! A notification-area (tray) icon with "open", the caller's quick menu and "quit". Its hidden window also hears
-//! about sleep, wake, shutdown and logoff. Everything is handled on the thread that creates it.
+//! A notification-area (tray) icon with "open", the caller's quick menu and "quit". Its hidden
+//! window also receives sleep, wake, shutdown and logoff. Everything is handled on the thread that
+//! creates it.
 
 use std::cell::RefCell;
 use std::io;
@@ -22,8 +23,8 @@ use windows_sys::Win32::UI::Shell::{
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
-/// What happened. The handler runs before Windows goes on, so the work for `Sleep` and
-/// `EndSession` is done before the PC sleeps or the session ends.
+/// What happened. Windows waits for the handler, so `Sleep` and `EndSession` work finishes before
+/// the PC sleeps or the session ends.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum TrayAction {
     /// "Open" in the menu, or a click on the icon.
@@ -39,7 +40,7 @@ pub enum TrayAction {
     Wake,
     /// Shutdown, restart or logoff: the process ends right after the handler returns.
     EndSession,
-    /// The display turned on (true) or off (false); a dimmed display counts as on.
+    /// The display turned on or off; a dimmed display counts as on.
     Display(bool),
     /// Hotkey `n` of the list given to `Tray::hotkeys` was pressed.
     Hotkey(u32),
@@ -48,42 +49,43 @@ pub enum TrayAction {
 }
 
 const CALLBACK: u32 = WM_APP; // mouse events on the icon
-const READD: u32 = WM_APP + 1; // the icon is to be added (again)
+const READD: u32 = WM_APP + 1; // add the icon again
 const RETRY: usize = 1; // the timer that asks for `READD`
 const RETRY_MS: u32 = 1000;
 const QUIT_ASKED: u32 = WM_APP + 2; // `Tray::quitter` was called
 const HOTKEYS: u32 = WM_APP + 3; // `Tray::hotkeys` was called
 const NOTIFY: u32 = WM_APP + 4; // `Tray::notifier` was called
-const CLICKED: u32 = WM_USER + 5; // NIN_BALLOONUSERCLICK: the notification was clicked
+const CLICKED: u32 = WM_USER + 5; // NIN_BALLOONUSERCLICK
 const OPEN: usize = 1;
 const QUIT: usize = 2;
-const FIRST_ITEM: usize = 16; // the quick menu's ids start here
-/// Explorer broadcasts this when the taskbar is recreated; icons must then be added again.
+const FIRST_ITEM: usize = 16; // first id of the quick menu
+/// Broadcast by Explorer when the taskbar is recreated; icons must then be added again.
 static TASKBAR_CREATED: AtomicU32 = AtomicU32::new(0);
 
-/// The notifications to show (title, text, whether it tells a problem), kept until the taskbar has the icon they belong to.
+/// The notifications to show (title, text, whether it is a problem), kept until the taskbar takes
+/// them.
 static NOTICES: std::sync::Mutex<Vec<(String, String, bool)>> = std::sync::Mutex::new(Vec::new());
 
-/// The hotkeys asked for last (modifier flags, virtual key), set on the tray thread.
+/// The hotkeys to set on the tray thread (modifier flags, virtual key).
 static WANTED: std::sync::Mutex<Vec<Option<(u32, u32)>>> = std::sync::Mutex::new(Vec::new());
-/// How many hotkey ids the tray may hold; ids are indexes into the list.
+/// Most hotkey ids; ids are indexes into the list.
 const MAX_HOTKEYS: usize = 32;
 
-/// Menu labels for the window procedure, set once per process (only one tray per process).
+/// The labels of "open" and "quit", set once: one tray per process.
 static LABELS: std::sync::OnceLock<[Vec<u16>; 2]> = std::sync::OnceLock::new();
 
 type Handler = Box<dyn FnMut(TrayAction) -> bool>;
 type Menu = Box<dyn Fn() -> Vec<Item>>;
 thread_local! {
-    /// When the icon was last clicked.
+    /// When the icon was last clicked, in ms since boot.
     static OPENED: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
-    /// The handler passed to `Tray::run`, called from the window procedure.
+    /// The handler passed to `Tray::run`.
     static HANDLER: RefCell<Option<Handler>> = const { RefCell::new(None) };
-    /// Builds the quick menu each time it opens, so it shows the state of that moment.
+    /// Builds the quick menu each time it opens.
     static MENU: RefCell<Option<Menu>> = const { RefCell::new(None) };
 }
 
-/// A line of the quick menu, between "open" and "quit".
+/// A line of the quick menu.
 pub enum Item {
     /// Picking it sends `TrayAction::Item(id)`.
     Action {
@@ -92,7 +94,6 @@ pub enum Item {
         checked: bool,
     },
     Separator,
-    /// A submenu.
     Menu(String, Vec<Item>),
 }
 
@@ -107,7 +108,7 @@ fn wide(s: &str) -> Vec<u16> {
 
 impl Tray {
     /// Adds the icon with tooltip `tip` and menu items `open` and `quit`. While the taskbar takes
-    /// no icon (it starts beside this program at sign-in), `run` tries again every second.
+    /// no icon, `run` tries again every second.
     pub fn new(tip: &str, open: &str, quit: &str) -> io::Result<Self> {
         if LABELS.set([wide(open), wide(quit)]).is_err() {
             return Err(io::Error::other(
@@ -132,8 +133,7 @@ impl Tray {
                 RegisterWindowMessageW(wide("TaskbarCreated").as_ptr()),
                 Relaxed,
             );
-            // a hidden top-level window: message-only windows miss the TaskbarCreated, power and
-            // end-session broadcasts
+            // a hidden top-level window: message-only windows miss the broadcasts
             let hwnd = CreateWindowExW(
                 0,
                 class.as_ptr(),
@@ -153,7 +153,7 @@ impl Tray {
             }
             #[cfg(not(feature = "sim"))]
             // Modern Standby PCs announce sleep only to windows that ask; the display state is sent
-            // once now and on every change
+            // at once and on every change
             RegisterSuspendResumeNotification(hwnd, DEVICE_NOTIFY_WINDOW_HANDLE);
             #[cfg(not(feature = "sim"))]
             RegisterPowerSettingNotification(
@@ -185,7 +185,7 @@ impl Tray {
                 *d = s;
             }
             let tray = Self { hwnd, data };
-            // Windows keeps a broadcast of the taskbar's from an elevated program unless it asks
+            // lets the taskbar's broadcast through to an elevated program
             ChangeWindowMessageFilterEx(
                 hwnd,
                 TASKBAR_CREATED.load(Relaxed),
@@ -197,11 +197,11 @@ impl Tray {
         }
     }
 
-    /// Puts the icon in the taskbar, or sets the timer that asks again.
+    /// Puts the icon in the taskbar, or sets the timer that tries again.
     fn add(&self) {
         #[cfg(feature = "sim")]
         let added = crate::sim::world()["taskbar"].as_bool() != Some(false);
-        // an icon already there cannot be added, only changed
+        // adding fails when the icon is already there; changing it then works
         // SAFETY: the data names this Tray's window
         #[cfg(not(feature = "sim"))]
         let added = unsafe {
@@ -221,7 +221,7 @@ impl Tray {
         }
     }
 
-    /// Shows the notifications that wait; those the taskbar does not take stay.
+    /// Shows the waiting notifications; those the taskbar does not take stay.
     fn notify(&self) {
         NOTICES.lock().unwrap().retain(|(title, text, problem)| {
             #[cfg(feature = "sim")]
@@ -251,7 +251,6 @@ impl Tray {
         });
     }
 
-    /// Handles one message of the loop.
     fn handle(&self, msg: &MSG) {
         match msg.message {
             READD => return self.add(),
@@ -265,7 +264,7 @@ impl Tray {
         }
     }
 
-    /// A function that asks the tray, from any thread, to act as if Quit was picked.
+    /// A function that asks the tray, from any thread, to quit.
     pub fn quitter(&self) -> impl Fn() + Send + Sync + 'static {
         let hwnd = self.hwnd as usize; // a window handle may be posted to from any thread
         // SAFETY: posting to a window that is already gone fails harmlessly
@@ -274,9 +273,8 @@ impl Tray {
         }
     }
 
-    /// A function that shows, from any thread, a Windows notification (title, text, whether
-    /// it tells a problem) from the icon;
-    /// a click on it opens the window. Windows holds it back while the user is not to be disturbed.
+    /// A function that shows, from any thread, a Windows notification (title, text, whether it is a
+    /// problem). A click on it sends `TrayAction::Notice`.
     pub fn notifier(&self) -> impl Fn(&str, &str, bool) + Send + Sync + 'static {
         let hwnd = self.hwnd as usize;
         move |title, text, problem| {
@@ -289,9 +287,9 @@ impl Tray {
         }
     }
 
-    /// A function that sets, from any thread, the hotkeys (modifier flags and virtual key, see
-    /// `hotkey`) in place of the last ones; none leaves that place empty. A press sends
-    /// `TrayAction::Hotkey` with its place; one another app holds sends `HotkeyTaken`.
+    /// A function that replaces, from any thread, the hotkeys (modifier flags and virtual key, see
+    /// `hotkey`). A press sends `TrayAction::Hotkey` with its place; one held by another app sends
+    /// `HotkeyTaken`.
     pub fn hotkeys(&self) -> impl Fn(Vec<Option<(u32, u32)>>) + Send + Sync + 'static {
         let hwnd = self.hwnd as usize;
         move |keys| {
@@ -301,8 +299,8 @@ impl Tray {
         }
     }
 
-    /// Runs this thread's message loop, handing everything that happens to `on_action` until it
-    /// returns false; `menu` builds the quick menu each time it opens.
+    /// Runs this thread's message loop, handing every action to `on_action` until it returns false;
+    /// `menu` builds the quick menu each time it opens.
     pub fn run(
         &self,
         menu: impl Fn() -> Vec<Item> + 'static,
@@ -334,7 +332,7 @@ impl Drop for Tray {
     }
 }
 
-/// The message loop of a simulation: what the world's events say happens to the tray and the PC.
+/// The message loop of a simulation, driven by the world's events.
 #[cfg(feature = "sim")]
 impl Tray {
     fn simulate(&self) {
@@ -357,7 +355,7 @@ impl Tray {
                 match word {
                     "open" => act(TrayAction::Open),
                     "notice" => act(TrayAction::Notice),
-                    // a mouse button let go over the icon, through the window procedure
+                    // through the window procedure
                     "click" => unsafe {
                         PostMessageW(self.hwnd, CALLBACK, 0, WM_LBUTTONUP as LPARAM);
                     },
@@ -380,7 +378,7 @@ impl Tray {
     }
 }
 
-/// Writes the quick menu to `menu.log`: each item's id, tick and label after its submenu.
+/// Writes the quick menu to `menu.log`: each item's id, tick and label with its submenu.
 #[cfg(feature = "sim")]
 fn written(items: &[Item], under: &str) {
     for i in items {
@@ -395,9 +393,9 @@ fn written(items: &[Item], under: &str) {
     }
 }
 
-/// Calls the handler; ends the message loop when it says so.
+/// Calls the handler; ends the message loop when it returns false.
 fn act(action: TrayAction) {
-    // a handler already running (re-entered through a nested message loop) skips the new action
+    // an action raised while the handler runs is skipped
     let go_on = HANDLER
         .with(|h| {
             h.try_borrow_mut()
@@ -476,7 +474,7 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPA
                     AppendMenuW(menu, MF_STRING, QUIT, quit.as_ptr());
                     let mut at = zeroed();
                     GetCursorPos(&mut at);
-                    SetForegroundWindow(hwnd); // otherwise the menu does not close when clicking elsewhere
+                    SetForegroundWindow(hwnd); // or the menu stays open on a click elsewhere
                     let picked = TrackPopupMenu(
                         menu,
                         TPM_RETURNCMD | TPM_NONOTIFY | TPM_RIGHTBUTTON,
@@ -497,7 +495,7 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPA
                 }
                 _ => {}
             },
-            // wake is announced once with PBT_APMRESUMEAUTOMATIC (also when the user wakes it)
+            // every wake sends PBT_APMRESUMEAUTOMATIC once
             WM_POWERBROADCAST => match wparam as u32 {
                 PBT_APMSUSPEND => act(TrayAction::Sleep),
                 PBT_APMRESUMEAUTOMATIC => act(TrayAction::Wake),
@@ -537,7 +535,7 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPA
                 }
             }
             WM_HOTKEY => act(TrayAction::Hotkey(wparam as u32)),
-            WM_QUERYENDSESSION => return 1, // never holds up shutdown or logoff
+            WM_QUERYENDSESSION => return 1, // never delays shutdown or logoff
             WM_ENDSESSION if wparam != 0 => act(TrayAction::EndSession),
             m if m != 0 && m == TASKBAR_CREATED.load(Relaxed) => {
                 PostMessageW(hwnd, READD, 0, 0);

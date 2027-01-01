@@ -1,6 +1,5 @@
-# HyperX Alloy Elite 2: every key and the light bar. Every frame opens with feature report
-# 04 F2 (byte 9: 09), then 145 places in feature reports of 16, each place 81 and its colour.
-# Volatile: profiles, effects and the save command are never sent.
+# HyperX Alloy Elite 2: every key and the light bar, each place 81 and its colour. Volatile:
+# profiles, effects and the save command are never sent.
 report = "feature"
 length = 65
 per_packet = 16

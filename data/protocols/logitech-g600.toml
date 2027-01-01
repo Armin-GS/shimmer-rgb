@@ -1,5 +1,5 @@
-# Logitech G600 mouse. One feature report F1 of 8 bytes on HID interface 1 (usage 80): the colour,
-# then fixed mode 00 and 04. Volatile: DPI and the save command are never sent.
+# Logitech G600 mouse: the colour, then fixed mode 00 and 04. Volatile: DPI and the save command are
+# never sent.
 report = "feature"
 length = 8
 per_packet = 1

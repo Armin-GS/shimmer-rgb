@@ -1,6 +1,5 @@
-# Alienware 15 R3 laptop lighting. Output reports of 12 bytes, report ID 02. Each frame: 02 07 04;
-# per zone 02 03, the zone's number, its mask (three bytes) and colour, then 02 04; then 02 05.
-# Volatile: the save command is never sent.
+# Alienware 15 R3 laptop. Each frame: 02 07 04; per zone 02 03, its number, mask (three bytes) and
+# colour, then 02 04; then 02 05. Volatile: the save command is never sent.
 report = "output"
 length = 12
 per_packet = 1

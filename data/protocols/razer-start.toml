@@ -1,8 +1,5 @@
-# Razer devices switched to the custom effect once. Feature reports of 91 bytes: report ID,
-# status, transaction ID, two bytes of packets left, protocol type, data size, command class and
-# ID, 80 argument bytes, XOR of bytes 3 to 88, a reserved byte. Every command here is volatile
-# (nothing is stored on the device). Start: the custom effect (0F 02, effect 08, then two bytes
-# per device). Each frame: one row command per row (0F 03), nothing after it.
+# Razer devices set to the custom effect once (0F 02, effect 08, then two bytes per device). Report
+# layout: docs/hardware/razer.md. Each frame: one row command (0F 03) per row. Volatile.
 report = "feature"
 length = 91
 per_packet = "cols"

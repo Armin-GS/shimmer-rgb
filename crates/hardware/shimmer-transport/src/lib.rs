@@ -1,5 +1,4 @@
-//! Byte-level transports to devices (HID, USB, network sockets) and the record transport used by
-//! tests and dry runs. Knows nothing about protocols or devices.
+//! Byte-level HID transport, and the recording transport for tests and dry runs.
 
 #[cfg(feature = "sim")]
 mod sim;
@@ -10,23 +9,21 @@ pub use sim::{HidPort, hid_list, open_hid, open_hid_feature, open_hid_interface,
 use std::collections::VecDeque;
 use std::io;
 
-/// A HID device as drivers see it: feature reports, plus output and input reports. Byte 0 is the
-/// report ID.
+/// A HID device. Byte 0 of every report is the report ID.
 pub trait Hid {
     fn send_feature(&mut self, report: &[u8]) -> io::Result<()>;
-    /// Fills `report` (byte 0 set to the report ID by the caller) and returns the length read.
+    /// Fills `report` (byte 0 set to the report ID by the caller); returns the length read.
     fn get_feature(&mut self, report: &mut [u8]) -> io::Result<usize>;
     fn write(&mut self, report: &[u8]) -> io::Result<()>;
-    /// Reads one input report; 0 bytes when nothing arrived within `timeout_ms`.
+    /// Reads one input report; 0 when nothing arrives within `timeout_ms`.
     fn read(&mut self, report: &mut [u8], timeout_ms: i32) -> io::Result<usize>;
-    /// Asks the device for input report `report[0]` and returns the length read.
+    /// Requests input report `report[0]`; returns the length read.
     fn get_input(&mut self, _report: &mut [u8]) -> io::Result<usize> {
         Err(io::Error::other("no input report requests"))
     }
 }
 
-/// Keeps every report sent and answers reads from queued replies: unit tests and dry runs. With no
-/// reply queued, a read fails, so a dry run never invents device data.
+/// Records every report sent and answers reads from `replies`; a read with no reply queued fails.
 #[derive(Default)]
 pub struct Record {
     pub sent: Vec<Vec<u8>>,
@@ -84,14 +81,13 @@ impl Hid for hidapi::HidDevice {
     }
 }
 
-/// A HID collection opened through hidapi, with its path for the input report requests hidapi
-/// does not make.
+/// A HID collection opened through hidapi, with its path for input report requests.
 #[cfg(not(feature = "sim"))]
 pub struct HidPort {
     dev: hidapi::HidDevice,
     path: std::ffi::CString,
-    /// A second handle to the collection, opened at the first input report request (an integer,
-    /// so the port can move between threads).
+    /// A second handle, opened at the first input report request (an integer, to keep `HidPort`
+    /// `Send`).
     input: Option<isize>,
 }
 
@@ -158,8 +154,7 @@ impl Hid for HidPort {
     }
 }
 
-/// One HID collection as Windows lists it. Serial numbers and device paths are left out: they
-/// identify one unit, and nothing here needs them.
+/// One HID collection as Windows lists it, without its serial number and device path.
 #[derive(Clone, Debug, PartialEq)]
 pub struct HidInfo {
     pub vid: u16,
@@ -172,8 +167,7 @@ pub struct HidInfo {
     pub product: String,
 }
 
-/// Every HID collection plugged in: its IDs and usages from Windows and the maker and product
-/// names every USB device reports. No device is opened for writing and no command is sent.
+/// Every HID collection plugged in. Opens none for writing and sends no command.
 #[cfg(not(feature = "sim"))]
 pub fn hid_list() -> io::Result<Vec<HidInfo>> {
     let api = hidapi::HidApi::new().map_err(io::Error::other)?;
@@ -192,9 +186,8 @@ pub fn hid_list() -> io::Result<Vec<HidInfo>> {
         .collect())
 }
 
-/// Opens the first HID collection with this vendor ID, one of `pids`, on USB interface
-/// `interface` with this usage page (any usage), for devices whose vendor channel is known by its
-/// interface.
+/// Opens the first HID collection with this vendor ID, one of `pids`, this USB interface and this
+/// usage page.
 #[cfg(not(feature = "sim"))]
 pub fn open_hid_interface(
     vid: u16,
@@ -218,8 +211,8 @@ pub fn open_hid_interface(
     ))
 }
 
-/// Opens the first HID collection with this vendor ID, one of `pids`, this usage page and usage.
-/// Matching both keeps us on the vendor lighting collection, never a keyboard, mouse or LampArray one.
+/// Opens the first HID collection with this vendor ID, one of `pids`, this usage page and this
+/// usage. Both must match, so that no keyboard, mouse or LampArray collection is opened.
 #[cfg(not(feature = "sim"))]
 pub fn open_hid(
     vid: u16,
@@ -243,8 +236,7 @@ pub fn open_hid(
     ))
 }
 
-/// Opens the first HID collection with these IDs whose interface, usage page and usage match
-/// where given.
+/// Opens the first HID collection with these IDs and the interface, usage page and usage given.
 #[cfg(not(feature = "sim"))]
 pub fn open_hid_match(
     vid: u16,
@@ -272,8 +264,7 @@ pub fn open_hid_match(
 
 #[cfg(not(feature = "sim"))]
 impl HidPort {
-    /// The collection's feature reports as (report ID, bytes with the ID), from its report
-    /// descriptor.
+    /// The collection's feature reports as (report ID, bytes with the ID).
     pub fn feature_reports(&self) -> io::Result<Vec<(u8, usize)>> {
         let mut buf = vec![0u8; 4096];
         let n = self
@@ -314,8 +305,8 @@ pub fn feature_reports(desc: &[u8]) -> Vec<(u8, usize)> {
         .collect()
 }
 
-/// Opens the first collection with these IDs (and usage page, where given) that has feature
-/// report `id` of `min` to `max` bytes; returns it and its longest feature report.
+/// Opens the first collection with these IDs (and usage page, if given) that has feature report
+/// `id` of `min` to `max` bytes; returns it and the length of its longest feature report.
 #[cfg(not(feature = "sim"))]
 pub fn open_hid_feature(
     vid: u16,
@@ -357,7 +348,7 @@ pub fn open_hid_feature(
 mod tests {
     #[test]
     fn feature_reports_add_up_each_ids_fields() {
-        // report 5D: 63 bytes; report 5A: 8 bits x 15; an input report is left out
+        // report 5D: 63 bytes; report 5A: 15 bytes; an input report
         let desc = [
             0x06, 0x31, 0xFF, 0x09, 0x79, 0xA1, 0x01, 0x85, 0x5D, 0x75, 0x08, 0x95, 0x3F, 0xB1,
             0x02, 0x85, 0x5A, 0x95, 0x0F, 0xB1, 0x02, 0x95, 0x03, 0x81, 0x02, 0xC0,

@@ -1,11 +1,11 @@
 //! The window of a simulation (`docs/simulation.md`). With `SHIMMER_SIM_HEADLESS` set it draws off
-//! screen and takes one-line orders over TCP on this PC (the port is in `ui.port` in the
-//! simulation's folder); each order is answered with one line of JSON:
+//! screen and takes one-line orders over TCP on 127.0.0.1 (port in `ui.port` in the simulation's
+//! folder). Each order is answered with one line of JSON:
 //!
-//! - `tree`: every element on show with a label or a role, with its place and state
+//! - `tree`: every visible element with a label or a role, with its place and state
 //! - `move x y`, `press x y`, `release x y`, `scroll x y dx dy`: the mouse
-//! - `type text`, `key Name`: the keyboard (`Return`, `Escape`, `Tab`, `Backspace`, arrows...)
-//! - `ctrl down`, `ctrl up`: Ctrl held for the clicks between
+//! - `type text`, `key Name`: the keyboard (key names in `named`)
+//! - `ctrl down`, `ctrl up`: holds Ctrl
 //! - `size w h`: the window's size
 //! - `shot path`: a PNG of the window
 //! - `close`: its close button
@@ -69,7 +69,7 @@ impl Platform for Offscreen {
             let wait = slint::platform::duration_until_next_timer_update()
                 .unwrap_or(Duration::MAX)
                 .min(Duration::from_millis(10));
-            // everything that waits is done before the next picture, as a real window does
+            // run every waiting task before the next picture
             let first = self.tasks.recv_timeout(wait).ok();
             for task in first.into_iter().chain(self.tasks.try_iter()) {
                 match task {
@@ -91,7 +91,7 @@ fn draw(window: &MinimalSoftwareWindow) {
     });
 }
 
-/// Draws off screen when asked to; false leaves the window as it is on any PC.
+/// Sets up off-screen drawing when `SHIMMER_SIM_HEADLESS` is set; returns whether it did.
 pub fn headless() -> Result<bool, Box<dyn std::error::Error>> {
     if std::env::var_os("SHIMMER_SIM_HEADLESS").is_none() {
         return Ok(false);
@@ -106,7 +106,7 @@ pub fn headless() -> Result<bool, Box<dyn std::error::Error>> {
     Ok(true)
 }
 
-/// Takes the orders for `ui`, one client at a time.
+/// Takes orders for `ui`, one client at a time.
 pub fn listen<T: ComponentHandle + 'static>(ui: &T)
 where
     slint::Weak<T>: Send,
@@ -175,7 +175,6 @@ fn order<T: ComponentHandle>(ui: &T, line: &str) -> Value {
             Some(k) => key(k.into()),
             None => json!({"error": "no such key"}),
         },
-        // Ctrl held down for the clicks that follow, and let go
         "ctrl" => send(match rest {
             "down" => WindowEvent::KeyPressed {
                 text: Key::Control.into(),

@@ -1,7 +1,5 @@
-# Alienware AW3423DW and AW3821DW monitors. Output reports of 65 bytes, report ID 0, usage page
-# FF00, usage 1. Start: 92 37 05 00 51 82 D0 F4 99. Each frame: one report per LED, 92 37 0A 00 51
-# 87 D0 04, the LED's ID, its colour, 23 B8 and FF to the end. Volatile: no other monitor setting
-# is sent.
+# Alienware AW3423DW and AW3821DW monitors. One report per LED: its ID and colour. Volatile: no
+# other monitor setting is sent.
 report = "output"
 length = 65
 per_packet = 1

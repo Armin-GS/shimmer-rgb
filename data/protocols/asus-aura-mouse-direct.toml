@@ -1,7 +1,6 @@
-# ASUS Aura mice switched to direct colours once, then sent every LED in one report. Output
-# reports of 65 bytes, report ID 0. Start: command 51 28 for all zones (03), mode 02,
-# brightness 64, 02. Each frame: command 51 29, FF (every LED), 00 00, then the colours.
-# Volatile: the mouse keeps its stored lighting until a save, which is never sent.
+# ASUS Aura mice lit in one report. The start sets every zone (03) to direct colours (mode 02,
+# brightness 64). Each frame: 51 29, FF (every LED), 00 00, the colours. Volatile: the save command
+# is never sent.
 report = "output"
 length = 65
 per_packet = 4

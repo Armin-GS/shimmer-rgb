@@ -1,6 +1,6 @@
-;; A picture or animation as a user effect: shows one of its frames, each pixel twice as wide and
-;; high. `picture.rs` appends the data: at 0 the number of frames (i32) and how many pass a second
-;; (f32), from 193024 the frames, 160 by 100 pixels of three bytes.
+;; Shows frames as a user effect, each pixel twice as wide and high. Data, appended by `picture.rs`:
+;; at 0 the number of frames (i32), at 4 the frames a second (f32), from 193024 the frames, 160 by
+;; 100 pixels of three bytes.
 (module
   (memory (export "memory") 47)
   (global $speed (mut f32) (f32.const 1))
@@ -17,7 +17,7 @@
     (loop $row
       (local.set $end (i32.add (local.get $to) (i32.const 960)))
       (loop $pixel
-        ;; three bytes as the low part of a word; the byte after them is written over next
+        ;; the fourth byte is overwritten next
         (local.set $rgb (i32.load align=1 (local.get $from)))
         (i32.store align=1 (local.get $to) (local.get $rgb))
         (i32.store align=1 (i32.add (local.get $to) (i32.const 3)) (local.get $rgb))

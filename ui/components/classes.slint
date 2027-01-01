@@ -1,41 +1,20 @@
-// The UI's classes: one component per kind of element, holding that kind's look, so every
-// element of the kind looks the same and a change here reaches all of them. Screens build
-// from these and set only content, size and place; a class's colour is overridden only for
-// a status (attention, danger, verified) or a state (disabled, hover).
+// One component for each kind of element, holding its look. Screens set content, size and place,
+// and override a colour only for a status or a state.
 //
-// Surfaces
-//   Floating      anything drawn over the page: popups, menus, sheets, notes, tooltips, hints
-//   Scrim         the dim layer under a sheet or note; it takes the clicks meant for the page
-//   Plate, Tag    glass on a canvas: a device under its LEDs, and a name
-//   Card          a group on the page (basics.slint)
-//   Well          an inset box holding read-only text or a list
-// Text
-//   PageTitle     a page's or a Settings section's name
-//   SectionTitle  a card's, panel's or sheet's name
-//   ItemTitle     a row's or an item's name
-//   ItemText      a name in a list
-//   BodyText      descriptions
-//   Emphasis      short statements and values that stand out
-//   Caption       labels above fields, small facts
-//   Hint          footnotes and help lines
-//   Tiny          only where space is tight (labels on the canvas)
-// Controls, each 32 px high (glass.slint, basics.slint)
-//   Button, HoldButton, TimedButton, Chip: pills; IconButton: round, named in a tooltip;
-//   CheckBox, Switch, ComboBox, LineEdit, Slider: inputs with 10 px corners. Controls in a row
-//   sit on one centre line.
+// Text: PageTitle a page or Settings section, SectionTitle a card, panel or sheet, ItemTitle a row,
+// ItemText a name in a list, BodyText descriptions, Emphasis values and short statements, Caption
+// field labels, Hint help lines, Tiny labels on a canvas.
 
 import { Theme } from "../theme/steel.slint";
 
-// The marks that keep one meaning everywhere, as path commands in a 16 x 16 box drawn with a
-// 1.5 px stroke in Theme.attention: `problem` for anything wrong or held back (a device that
-// fails, a risk not yet accepted, a notice), `testing` for a device not yet confirmed.
+// Marks as path commands in a 16 x 16 box: `problem` for a failure or something held back,
+// `testing` for a device not yet confirmed.
 export global Marks {
     out property <string> problem: "M 8 1.5 L 14.5 14 L 1.5 14 Z M 8 6 L 8 9.5 M 8 11.5 L 8 12";
     out property <string> testing: "M 6 1.5 L 10 1.5 M 7 1.5 L 7 6 L 2.5 14.5 L 13.5 14.5 L 9 6 L 9 1.5 M 4.5 10.5 L 11.5 10.5";
 }
 
-// Glass in the manner of a lens: a see-through rim, then a body nearly solid and even in colour,
-// so whatever lies under it never shows through the text, with a sheen at the top.
+// Surface over the page: popups, menus, sheets, tooltips.
 export component Floating inherits Rectangle {
     in property <length> radius: Theme.card-radius;
     background: Theme.frost-rim;
@@ -52,13 +31,11 @@ export component Floating inherits Rectangle {
         height: parent.height - 6px;
         border-radius: max(0px, root.radius - 3px);
         background: @linear-gradient(180deg, Theme.frost-top 0%, Theme.frost-bottom 100%);
-        // the sheen: light falling on the upper part
         Rectangle {
             border-radius: parent.border-radius;
             background: @linear-gradient(180deg, Theme.sheen 0%, transparent 45%);
         }
     }
-    // the light top edge of the cards
     Rectangle {
         y: 0;
         height: 1px;
@@ -69,17 +46,18 @@ export component Floating inherits Rectangle {
     @children
 }
 
+// Dim layer under a sheet; takes the clicks meant for the page.
 export component Scrim inherits Rectangle {
     background: Theme.scrim;
     TouchArea { }
     @children
 }
 
-// A device's glass plate on a canvas, under its LEDs.
+// Device plate on a canvas, under its LEDs.
 export component Plate inherits Rectangle {
     in property <bool> chosen;
     in property <bool> hover;
-    // where its lighting goes through (Theme.source-plates)
+    // lighting route, an index into Theme.source-plates
     in property <int> through;
     border-radius: 12px;
     background: root.chosen ? Theme.plate-on : root.hover ? Theme.plate-hover : Theme.source-plates[root.through];
@@ -91,7 +69,7 @@ export component Plate inherits Rectangle {
     @children
 }
 
-// A name on a canvas: a small glass pill.
+// Name on a canvas.
 export component Tag inherits Rectangle {
     in property <bool> chosen;
     border-radius: self.height / 2;
@@ -101,6 +79,7 @@ export component Tag inherits Rectangle {
     @children
 }
 
+// Inset box for read-only text.
 export component Well inherits Rectangle {
     background: Theme.window;
     border-color: Theme.well-edge;
@@ -151,8 +130,7 @@ export component Hint inherits Text {
     font-size: 12px;
 }
 
-// A number or short label drawn over the canvas picture: bold and light with a dark outline, so
-// it reads on any colour the effect shows under it.
+// Text over the canvas picture, with a dark outline.
 export component OnPicture inherits Text {
     color: Theme.on-picture;
     font-size: 11px;

@@ -1,46 +1,45 @@
-//! ASUS laptops: the lighting built into the machine. The keyboard (with its lightbar, logo and
-//! rear strip) through its Aura collection or its own lamp array, the Slash bar, the AniMe
-//! Matrix, the rear light, the XG Mobile dock light and TUF keyboards through ASUS's ACPI
-//! interface. Which of them a laptop has follows from its model name and the keyboard's answer to
-//! the backlight query. Every command and its storage: docs/hardware/asus-laptops.md.
+//! ASUS laptop lighting: the keyboard (with lightbar, logo and rear strip) through its Aura
+//! collection or lamp array, the Slash bar, the AniMe Matrix, the rear light, the XG Mobile dock
+//! light, and TUF keyboards through ACPI. The model name and the keyboard's answer to the
+//! backlight query select the parts. Commands and their storage: docs/hardware/asus-laptops.md.
 
 use shimmer_transport::Hid;
 use std::io;
 use std::time::{Duration, Instant};
 
 pub const VID: u16 = 0x0B05;
-/// The keyboard's Aura device of each laptop family and of the ROG Ally.
+/// The keyboard's Aura device, on laptops and the ROG Ally.
 pub const KEYBOARD_PIDS: [u16; 24] = [
     0x1A30, 0x1854, 0x1869, 0x1866, 0x19B6, 0x1822, 0x1837, 0x184A, 0x183D, 0x8502, 0x1807, 0x17E0,
     0x1ABE, 0x1B4C, 0x1B6E, 0x1B2C, 0x8854, 0x1CE7, 0x1CE6, 0x1BF2, 0x1BF3, 0x1CD7, 0x1CD8, 0x4B42,
 ];
-/// The AniMe Matrix, or the Slash bar of the first Slash models.
+/// The AniMe Matrix, or the Slash bar on some models.
 pub const MATRIX_PID: u16 = 0x193B;
 /// The rear window light.
 pub const REAR_PID: u16 = 0x18C6;
 /// XG Mobile docks.
 pub const XGM_PIDS: [u16; 5] = [0x1970, 0x1A9A, 0x1C28, 0x1C29, 0x1BC1];
-/// The product ID the TUF keyboard is listed under: it has no USB device of its own.
+/// Stands for the TUF keyboard, which has no USB device.
 pub const ACPI_PID: u16 = 0x0000;
 /// HID usage page of lamp arrays.
 pub const LIGHTING_PAGE: u16 = 0x59;
 
 const AURA: u8 = 0x5D;
 const WIDE: u8 = 0x5E;
-/// Report ID bases of the keyboard's lamp array reports.
+/// Report ID bases of the lamp array.
 const LAMP_BASES: [u8; 2] = [0x00, 0x40];
 /// Lamps in one multi-lamp update.
 const LAMPS_PER_UPDATE: usize = 8;
-/// Keys of a per-key keyboard in its colour buffer (sent 16 a report), then its zone LEDs.
+/// Places of a per-key keyboard's colour buffer: those of the keys, then the zone LEDs.
 const KEY_SET: usize = 167;
 const KEY_BUFFER: usize = 178;
 const REAR_LEDS: usize = 39;
-/// Least time between two colours of a keyboard set by its mode command, and of the rear light.
+/// Least time between two colours set by a mode command, on the keyboard and the rear light.
 const MODE_GAP: Duration = Duration::from_millis(300);
-/// Spacing of keys laid out on a grid, in mm.
+/// Key spacing, in mm.
 const PITCH: f32 = 19.0;
 
-/// The laptop's model as its firmware names it (product and board), matched without case.
+/// The laptop's product and board names from its firmware, in upper case.
 #[derive(Clone, Debug, Default)]
 pub struct Model(String);
 
@@ -53,12 +52,12 @@ impl Model {
         names.iter().any(|n| self.0.contains(n))
     }
 
-    /// A TUF laptop: its keyboard takes colours through the ACPI interface.
+    /// A TUF laptop, whose keyboard takes colours through ACPI.
     pub fn tuf(&self) -> bool {
         self.any(&["TUF", "TX GAMING", "TX AIR"])
     }
 
-    /// The keyboard is lit through ACPI (or is white only), never through USB.
+    /// The keyboard is not lit through USB.
     fn acpi(&self) -> bool {
         self.tuf()
             || self.any(&[
@@ -123,21 +122,19 @@ impl Model {
 /// How the keyboard takes colours.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Keyboard {
-    /// Its lamp array, driven directly: report IDs from `base`, feature reports `len` bytes.
+    /// Its lamp array: report IDs from `base`, feature reports of `len` bytes.
     Lamps { base: u8, len: usize },
-    /// Every key and zone LED from one colour buffer.
+    /// Every key and zone LED in one colour buffer.
     PerKey,
-    /// Four keyboard zones and the lightbar; `old` keyboards start direct mode differently,
-    /// `flipped` ones have the lightbar wired the other way round.
+    /// Four keyboard zones and the lightbar. `old`: another direct mode start; `flipped`: the
+    /// lightbar is wired left to right.
     Zones { old: bool, flipped: bool },
     /// One colour.
     Single,
-    /// One colour through its static mode command (no direct mode); `white` keyboards take red
-    /// only.
+    /// One colour through the static mode command; `white` keyboards take brightness on red.
     Static { white: bool },
 }
 
-/// The AniMe Matrix sizes.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Matrix {
     Ga401,
@@ -147,7 +144,7 @@ pub enum Matrix {
 }
 
 impl Matrix {
-    /// Rows, LEDs, LEDs per report, full rows and the first address.
+    /// Rows, LEDs, LEDs per report, full rows, first address.
     fn shape(self) -> (usize, usize, usize, usize, usize) {
         match self {
             Matrix::Ga401 => (55, 1245, 410, 5, 1),
@@ -191,7 +188,7 @@ impl Matrix {
         }
     }
 
-    /// Each LED's address in the display buffer and its place (column, row) on the lid.
+    /// Each LED's address in the display buffer and its (column, row).
     fn leds(self) -> Vec<(usize, [usize; 2])> {
         let (rows, count, _, _, start) = self.shape();
         let mut out = Vec::new();
@@ -210,7 +207,6 @@ impl Matrix {
     }
 }
 
-/// What an output of a laptop lights.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Part {
     Keys,
@@ -224,7 +220,7 @@ pub enum Part {
     Acpi,
 }
 
-/// One output: its key's last part, its name, LEDs and their places in mm (empty: a strip).
+/// One output. `key` is the last part of its key; `spots` are in mm (empty: a strip).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Output {
     pub part: Part,
@@ -234,19 +230,19 @@ pub struct Output {
     pub spots: Vec<[f32; 2]>,
 }
 
-/// What a laptop device lights and how, read once when it is found.
+/// The outputs of a laptop device and how they are driven.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Layout {
     pub outputs: Vec<Output>,
     pub keyboard: Option<Keyboard>,
-    /// The Slash bar: its report ID and segments.
+    /// The Slash bar's report ID and segments.
     pub slash: Option<(u8, usize)>,
     pub matrix: Option<Matrix>,
-    /// The keyboard's lamps as (x, y) in mm from the array's centre, in lamp order.
+    /// The keyboard's lamps in mm from the array's centre, in lamp order.
     lamp_spots: Vec<[f32; 2]>,
 }
 
-/// The name of a device this module drives, for the laptop `model`; none for another device.
+/// The name of a device driven on the laptop `model`.
 pub fn product(vid: u16, pid: u16, model: &Model) -> Option<&'static str> {
     if vid != VID {
         return None;
@@ -262,9 +258,8 @@ pub fn product(vid: u16, pid: u16, model: &Model) -> Option<&'static str> {
     }
 }
 
-/// The collections a device of product `pid` needs, as (feature report ID, shortest, longest):
-/// the Aura collection, then a wide one (Slash, Matrix, dock); `lamps` says whether the lamp array
-/// collection is wanted too.
+/// The collections product `pid` needs: the Aura one and a wide one (Slash, Matrix, dock), each as
+/// (feature report ID, shortest, longest), and whether the lamp array is needed.
 pub fn collections(
     pid: u16,
     model: &Model,
@@ -282,8 +277,7 @@ pub fn collections(
     }
 }
 
-/// The keyboard's answer to the backlight query: (type, feature bits 1, feature bits 2), none
-/// when it gave none.
+/// The keyboard's answer to the backlight query: (type, feature bits 1, feature bits 2).
 pub fn probe<H: Hid>(aura: &mut H, len: usize) -> Option<(u8, u8, u8)> {
     let query = [AURA, 0x05, 0x20, 0x31, 0x00, 0x20];
     for out in [&[AURA, 0xB9][..], &asus_tech(AURA), &query] {
@@ -299,7 +293,7 @@ fn asus_tech(id: u8) -> Vec<u8> {
     std::iter::once(id).chain(*b"ASUS Tech.Inc.").collect()
 }
 
-/// The lamp array's report ID base and lamp places in µm, read from it.
+/// Reads the lamp array's report ID base and lamp places in µm.
 pub fn read_lamps<H: Hid>(lamps: &mut H, len: usize) -> Option<(u8, Vec<[i32; 2]>)> {
     for base in LAMP_BASES {
         let mut attr = vec![0u8; len];
@@ -329,8 +323,7 @@ pub fn read_lamps<H: Hid>(lamps: &mut H, len: usize) -> Option<(u8, Vec<[i32; 2]
 }
 
 impl Layout {
-    /// Whether output `i` takes one brightness per LED and no colour: the Slash bar, the
-    /// Matrix, the dock and a white-only keyboard.
+    /// Whether output `i` takes one brightness per LED and no colour.
     pub fn mono(&self, i: usize) -> bool {
         self.outputs.get(i).is_some_and(|o| match o.part {
             Part::Slash | Part::Matrix | Part::Dock => true,
@@ -339,9 +332,9 @@ impl Layout {
         })
     }
 
-    /// The layout of a device of product `pid`: `probe` is the keyboard's answer to the backlight
-    /// query, `lamps` its lamp array (report base, feature length, lamp places in µm), `wide` the
-    /// length of its wide collection's reports when it has one.
+    /// The layout of product `pid`. `probe`: the answer to the backlight query; `lamps`: the lamp
+    /// array's report base, feature length and lamp places in µm; `wide`: the report length of the
+    /// wide collection.
     pub fn new(
         pid: u16,
         model: &Model,
@@ -433,8 +426,8 @@ impl Layout {
             return;
         }
         let (kind, mut feat1, feat2) = probe.unwrap_or((0, 0, 0));
-        // white only, by model or by the one-zone red effect bit of a known kind (four zones,
-        // per key, one zone): one brightness, static mode
+        // white only: by model, or by the one-zone red effect bit of a four-zone, per-key or
+        // one-zone keyboard
         let white = model.white() || (matches!(kind, 2..=4) && feat2 & ONE_ZONE_RED != 0);
         if model.no_direct() || white {
             self.keyboard = Some(Keyboard::Static { white });
@@ -509,7 +502,7 @@ fn grid(at: impl Iterator<Item = [f32; 2]>) -> Vec<[f32; 2]> {
     centred(at, PITCH)
 }
 
-/// Places scaled by `scale`, then moved so their box is centred on 0.
+/// Scales places by `scale` and centres their box on 0.
 fn centred(at: impl Iterator<Item = [f32; 2]>, scale: f32) -> Vec<[f32; 2]> {
     let at: Vec<[f32; 2]> = at.map(|p| [p[0] * scale, p[1] * scale]).collect();
     let (mut lo, mut hi) = ([f32::MAX; 2], [f32::MIN; 2]);
@@ -523,8 +516,8 @@ fn centred(at: impl Iterator<Item = [f32; 2]>, scale: f32) -> Vec<[f32; 2]> {
     at.iter().map(|p| [p[0] - mid[0], p[1] - mid[1]]).collect()
 }
 
-/// The keys of a per-key keyboard by row (top row of media keys first), as their places in its
-/// colour buffer; the last row holds keys only some models have.
+/// Keys of a per-key keyboard as places in its colour buffer, by row from the top; the last row
+/// holds keys that only some models have.
 const KEY_ROWS: [&[u8]; 8] = [
     &[2, 3, 4, 5, 6],
     &[
@@ -548,11 +541,11 @@ const KEY_ROWS: [&[u8]; 8] = [
     ],
     &[120, 140, 141, 143],
 ];
-/// The lightbar, left to right, and the keystone, logo and lid LEDs.
+/// Buffer places of the lightbar, left to right, and of the keystone, logo and lid LEDs.
 const LIGHTBAR_IDS: [u8; 6] = [174, 173, 172, 171, 170, 169];
 const LOGO_IDS: [u8; 4] = [0, 167, 176, 177];
 
-/// Turns a colour into one brightness (white LEDs).
+/// A colour's brightness, for white LEDs.
 fn luma(c: [u8; 3]) -> u8 {
     ((u32::from(c[0]) * 299 + u32::from(c[1]) * 587 + u32::from(c[2]) * 114) / 1000) as u8
 }
@@ -564,15 +557,15 @@ fn report(bytes: &[u8], len: usize) -> Vec<u8> {
     r
 }
 
-/// A setting the Slash bar keeps itself, also while no app runs.
+/// A setting the Slash bar stores.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Kept {
     /// Lit on battery power.
     Battery(bool),
     /// Lit with the lid closed.
     Lid(bool),
-    /// Dimmed below `level` percent of battery (100: always); `switched` when the switch itself
-    /// changed, which also sets the bar's own record of it.
+    /// Dimmed below `level` percent of battery (100: always). `switched`: `on` changed, which also
+    /// updates the bar's own record of it.
     Dim { on: bool, level: u8, switched: bool },
 }
 
@@ -631,8 +624,8 @@ impl<H: Hid> Driver<H> {
         }
     }
 
-    /// Takes the lighting from the firmware's own effects: direct mode, the lamp array's host
-    /// control, the Slash bar's custom pattern, the Matrix display, the dock's init.
+    /// Takes over from the firmware's effects: direct mode, lamp array host control, the Slash
+    /// bar's custom pattern, the Matrix display and the dock's init.
     pub fn start(&mut self) -> io::Result<()> {
         match self.layout.keyboard {
             Some(Keyboard::Lamps { base, .. }) => {
@@ -693,7 +686,7 @@ impl<H: Hid> Driver<H> {
         Ok(())
     }
 
-    /// Sends one setting the Slash bar keeps, on the user's change and never with the frames.
+    /// Writes one setting the Slash bar stores. Only on a user change, never with the frames.
     pub fn keep(&mut self, k: Kept) -> io::Result<()> {
         let Some((id, _)) = self.layout.slash else {
             return Ok(());
@@ -711,7 +704,7 @@ impl<H: Hid> Driver<H> {
                 self.wide(&[id, 0xD5, 0x00, 0x00, 0x03, off(on), level])?;
                 if switched {
                     self.slash_flag(id, 0xA8, on)?;
-                    // reading a record selects it: the frames' pattern is selected again
+                    // reading a record selects it, so select the frames' pattern again
                     self.slash_custom(id)?;
                 }
                 Ok(())
@@ -719,8 +712,8 @@ impl<H: Hid> Driver<H> {
         }
     }
 
-    /// Sets the flag byte of one of the Slash bar's records: the record is read and written back
-    /// with only that byte changed; an empty record is left alone.
+    /// Sets the flag byte of a Slash bar record: reads the record and writes it back with only that
+    /// byte changed. An empty record is left alone.
     fn slash_flag(&mut self, id: u8, record: u8, on: bool) -> io::Result<()> {
         let Some((h, len)) = &mut self.wide else {
             return Ok(());
@@ -737,8 +730,8 @@ impl<H: Hid> Driver<H> {
         h.send_feature(&r)
     }
 
-    /// Sends the colours of each output (in `layout.outputs` order); false when nothing went out
-    /// (a colour set by a mode command too soon after the last).
+    /// Sends the colours of each output, in `layout.outputs` order. Returns false, sending nothing,
+    /// within `MODE_GAP` of the last frame of a mode command.
     pub fn frame(&mut self, colours: &[Vec<[u8; 3]>]) -> io::Result<bool> {
         let paced = matches!(self.layout.keyboard, Some(Keyboard::Static { .. }))
             || self
@@ -842,7 +835,7 @@ impl<H: Hid> Driver<H> {
                 for c in [key(0), key(1), key(2), key(3), key(0), key(0)] {
                     r.extend_from_slice(&c);
                 }
-                // wire order of the lightbar: right to left, or left to right when flipped
+                // the lightbar is wired right to left, or left to right when flipped
                 for w in 0..6 {
                     let led = if flipped { w } else { 5 - w };
                     r.extend_from_slice(&bar.get(led).copied().unwrap_or_default());
@@ -919,8 +912,8 @@ impl<H: Hid> Driver<H> {
     }
 }
 
-/// The static mode command with colour `c` at normal speed; black is sent as the dimmest grey,
-/// since black asks for random colours. White keyboards take their brightness on red.
+/// The static mode command at normal speed. Black becomes the dimmest grey, since black selects
+/// random colours. White keyboards take their brightness on red.
 fn mode_colour(c: [u8; 3], white: bool) -> [u8; 13] {
     let c = if white { [luma(c), 0, 0] } else { c };
     let c = if c == [0; 3] {
@@ -933,11 +926,10 @@ fn mode_colour(c: [u8; 3], white: bool) -> [u8; 13] {
     ]
 }
 
-/// ASUS's ACPI interface (the ATKACPI device of ASUS System Control Interface), used only to
-/// set the TUF keyboard's colour.
+/// ASUS's ACPI interface (the ATKACPI device), used only to set the TUF keyboard's colour.
 pub struct Acpi(isize);
 
-/// The ACPI devices of the TUF keyboard colour: the first model, then the later one.
+/// ACPI device IDs of the TUF keyboard colour; a model takes one of them.
 const TUF_KB: [u32; 2] = [0x0010_0056, 0x0010_005A];
 
 impl Acpi {
@@ -1075,7 +1067,7 @@ mod tests {
         let lamps = &d.lamps.as_ref().unwrap().sent;
         assert_eq!(lamps[0][..2], [0x46, 0x01]);
         assert_eq!(lamps[1][..2], [0x46, 0x00]);
-        // one update: 3 lamps, complete; IDs 0..2; colours with full intensity
+        // 3 lamps, complete; IDs 0 to 2; colours with full intensity
         assert_eq!(lamps[2][..9], [0x44, 3, 1, 0, 0, 1, 0, 2, 0]);
         assert_eq!(
             lamps[2][19..31],
@@ -1155,7 +1147,7 @@ mod tests {
     #[test]
     fn per_key_keyboards_fill_their_buffer_by_key() {
         let strix = Model::new("ROG Strix SCAR 16 G634JZ", "G634JZ");
-        // the G634 is a lamp array model; without the array it is per key by the query
+        // a lamp array model without its array is per key by the query
         let l = Layout::new(0x19B6, &strix, Some((3, 0x83, 0)), None, None);
         assert_eq!(l.keyboard, Some(Keyboard::PerKey));
         let parts: Vec<_> = l.outputs.iter().map(|o| (o.key, o.leds)).collect();
@@ -1170,7 +1162,7 @@ mod tests {
         );
         let mut d = Driver::new(l, Some((Record::default(), 64)), None, None, None);
         let mut keys = vec![[0; 3]; 125];
-        keys[0] = [9, 9, 9]; // first media key: buffer place 2
+        keys[0] = [9, 9, 9]; // buffer place 2
         d.frame(&[
             keys,
             vec![[1, 1, 1]; 6],
@@ -1210,7 +1202,7 @@ mod tests {
         let ga402 = Model::new("ROG Zephyrus G14 GA402RJ", "GA402RJ");
         let l = Layout::new(0x19B6, &ga402, Some((4, 0, 0x10)), None, None);
         assert_eq!(l.keyboard, Some(Keyboard::Static { white: true }));
-        // not on a kind the query does not name
+        // except on an unknown kind
         let l = Layout::new(0x19B6, &ga402, Some((1, 0, 0x10)), None, None);
         assert_eq!(l.keyboard, Some(Keyboard::Single));
         assert!(!l.mono(0));

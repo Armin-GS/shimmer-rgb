@@ -1,13 +1,12 @@
-//! Looks for a newer release of Shimmer RGB on GitHub: the release list is the only thing asked
-//! for, with a generic client name and nothing about the user or the devices. Windows' own
-//! curl.exe fetches.
+//! Looks for a newer release on GitHub with Windows' curl.exe. Only the release list is requested,
+//! with a generic client name.
 
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
 const RELEASES: &str = "https://api.github.com/repos/Armin-GS/shimmer-rgb/releases?per_page=30";
-/// Where a release's files are fetched from; a list naming any other place offers nothing.
+/// Files anywhere else are not fetched.
 const FILES: &str = "https://github.com/Armin-GS/";
 const NO_WINDOW: u32 = 0x0800_0000;
 
@@ -17,12 +16,13 @@ pub struct Release {
     pub version: String,
     /// The release page with its notes.
     pub page: String,
-    /// The package and its checksum file: the installer for an installed copy, else the zip.
+    /// The package: the installer for an installed copy, else the zip. `checksum` is its checksum
+    /// file.
     pub package: String,
     pub checksum: String,
 }
 
-/// A version's order: major, minor, patch, then pre-release (beta below rc below none).
+/// A version's sort key: major, minor, patch, then pre-release (beta below rc below none).
 fn order(v: &str) -> Option<([u64; 3], (u8, u64))> {
     let v = v.trim_start_matches('v');
     let (core, pre) = v.split_once('-').map_or((v, None), |(c, p)| (c, Some(p)));
@@ -43,13 +43,12 @@ fn order(v: &str) -> Option<([u64; 3], (u8, u64))> {
     Some((core, pre))
 }
 
-/// Whether version `a` comes after version `b`.
 pub fn newer(a: &str, b: &str) -> bool {
     matches!((order(a), order(b)), (Some(a), Some(b)) if a > b)
 }
 
-/// The newest release after `current` in GitHub's release list (JSON), betas and release
-/// candidates only with `betas`; the installer for an installed copy (`installed`), else the zip.
+/// The newest release after `current` in GitHub's release list (JSON). Pre-releases only with
+/// `betas`; the installer when `installed`, else the zip.
 pub fn pick(list: &str, current: &str, betas: bool, installed: bool) -> Option<Release> {
     let list: serde_json::Value = serde_json::from_str(list).ok()?;
     let want = if installed {
@@ -83,7 +82,7 @@ pub fn pick(list: &str, current: &str, betas: bool, installed: bool) -> Option<R
         .max_by(|a, b| order(&a.version).cmp(&order(&b.version)))
 }
 
-/// Windows' own curl.exe fetching `url`, into `to` or returned.
+/// Fetches `url` over HTTPS with Windows' curl.exe, into `to` or returned.
 pub fn fetch(url: &str, to: Option<&Path>) -> Result<Vec<u8>, String> {
     let curl = system_dir().join("curl.exe");
     let mut c = Command::new(curl);
@@ -110,8 +109,8 @@ pub fn app_dir() -> Option<PathBuf> {
         .map(Path::to_path_buf)
 }
 
-/// Whether this copy was installed rather than unzipped: it runs from Program Files, or from the
-/// folder the installer wrote down.
+/// Whether this copy was installed: it runs from Program Files or from the folder the installer
+/// recorded.
 pub fn installed() -> bool {
     use windows_sys::Win32::System::Registry::HKEY_LOCAL_MACHINE;
     let Some(dir) = app_dir() else { return false };
@@ -131,9 +130,9 @@ fn is_installed<'a>(
         || programs.any(|p| dir.starts_with(lower(Path::new(p))))
 }
 
-/// Asks GitHub for the newest release after `current`; `Ok(None)` when this is the newest.
+/// The newest release after `current`, if any.
 pub fn check(current: &str, betas: bool) -> Result<Option<Release>, String> {
-    // a simulation stays off the internet: the world says what is out
+    // a simulation stays off the internet
     #[cfg(feature = "sim")]
     let list = crate::sim::world()["releases"].to_string();
     #[cfg(not(feature = "sim"))]
@@ -141,7 +140,7 @@ pub fn check(current: &str, betas: bool) -> Result<Option<Release>, String> {
     Ok(pick(&list, current, betas, installed()))
 }
 
-/// Windows' System32 folder as Windows gives it, whatever the environment says.
+/// Windows' System32 folder, independent of the environment.
 fn system_dir() -> PathBuf {
     use std::os::windows::ffi::OsStringExt;
     use windows_sys::Win32::System::SystemInformation::GetSystemDirectoryW;
@@ -160,12 +159,11 @@ mod tests {
         let programs = [r"C:\Program Files".to_string()];
         let installed = |dir: &str, chosen| is_installed(Path::new(dir), chosen, programs.iter());
         assert!(installed(r"c:\program files\Shimmer RGB", None));
-        // the installer writes the folder with a backslash at its end
+        // the installer writes the folder with a trailing backslash
         assert!(installed(
             r"D:\Apps\Shimmer RGB",
             Some(r"d:\apps\shimmer rgb\")
         ));
-        // unzipped, also beside an installed copy
         assert!(!installed(r"D:\Apps\Shimmer RGB", None));
         assert!(!installed(
             r"D:\Zip\Shimmer RGB",
@@ -203,23 +201,19 @@ mod tests {
             rel("v0.1.0", false),
             rel("v0.1.0-beta.4", true)
         );
-        // betas off: the newest full release
         let r = pick(&list, "0.1.0-beta.4", false, false).unwrap();
         assert_eq!(
             (r.version.as_str(), r.package.as_str()),
             ("0.1.0", "https://github.com/Armin-GS/x/v0.1.0.zip")
         );
-        // betas on, installed: the newest beta's installer and its checksum
         let r = pick(&list, "0.1.0-beta.4", true, true).unwrap();
         assert_eq!(r.version, "0.2.0-beta.1");
         assert_eq!(
             r.checksum,
             "https://github.com/Armin-GS/x/v0.2.0-beta.1.msi.sha256"
         );
-        // a file kept anywhere else is not fetched
         let other = list.replace("https://github.com/Armin-GS/", "https://example.com/");
         assert_eq!(pick(&other, "0.1.0-beta.4", true, true), None);
-        // already the newest
         assert_eq!(pick(&list, "0.2.0-beta.1", true, false), None);
         assert_eq!(pick("not json", "0.1.0", true, false), None);
     }

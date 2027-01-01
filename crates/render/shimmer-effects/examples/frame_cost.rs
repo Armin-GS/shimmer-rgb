@@ -1,7 +1,7 @@
-//! Prints how long each effect takes to draw one frame (mean of 200), on the whole canvas (as the
-//! window's previews draw it) and on the 48 pixels under three headers of 16 LEDs (as the
-//! background program draws it). Release build: `cargo run --release -p shimmer-effects --example
-//! frame_cost`.
+//! Prints the mean time of 200 frames of each effect, on the whole canvas and on the 48 pixels
+//! under three headers of 16 LEDs.
+//!
+//! `cargo run --release -p shimmer-effects --example frame_cost`
 
 use shimmer_canvas::{Canvas, Samples};
 use shimmer_effects::Kind;

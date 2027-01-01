@@ -1,10 +1,9 @@
 # Alienware lighting controller (AW-ELC) in Aurora desktops and m-, x- and G-series laptops. One
-# product ID covers many models, so the user picks the model. Output reports of 34 bytes, report
-# ID 0. Before each frame the status input report is read until its third byte is no longer 22
-# (busy). Each frame: 03 21 00 04 FF FF and 03 21 00 01 FF FF (the unsaved animation, cleared and
-# begun); per light 03 27, its colour, 00 01 and its ID; then 03 21 00 03 FF FF (finished and
-# played, not saved). Power button and status lights are left out; no save, power, startup or
-# brightness command is sent.
+# product ID covers many models: the user picks the model. A frame waits until the third byte of the
+# status input report is no longer 22 (busy). Each frame: 03 21 00 04 FF FF and 03 21 00 01 FF FF
+# clear and begin the unsaved animation; per light 03 27, its colour, 00 01 and its ID; 03 21 00 03
+# FF FF ends and plays it. The power button and status lights are left out. Save, power, startup and
+# brightness commands are never sent.
 report = "output"
 length = 34
 per_packet = 1

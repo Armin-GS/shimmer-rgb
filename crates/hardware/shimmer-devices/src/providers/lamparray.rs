@@ -1,6 +1,5 @@
-//! Windows Dynamic Lighting: lamp arrays (HID LampArray devices) reached through Windows' own
-//! lighting interface, which arbitrates between apps (`docs/hardware/windows-dynamic-lighting.md`).
-//! Colours go to each lamp by index; nothing is ever written to device memory.
+//! Lamp arrays reached through Windows Dynamic Lighting
+//! (`docs/hardware/windows-dynamic-lighting.md`). Nothing is written to device memory.
 
 use crate::vendors::{asus_laptop, gigabyte_fusion2 as fusion2};
 use windows::Devices::Enumeration::DeviceInformation;
@@ -8,16 +7,14 @@ use windows::Devices::Lights::LampArray;
 use windows::UI::Color;
 use windows::core::{HSTRING, Result};
 
-/// Whether Shimmer RGB takes the device (`vid`, `pid`) from Windows Dynamic Lighting and drives it
-/// itself: Gigabyte RGB Fusion 2 boards (their Dynamic Lighting mode turned off) and ASUS laptop
-/// keyboards (their lamp array driven directly); Windows does not get them twice. Any other
-/// device with a Dynamic Lighting collection is left to Windows.
+/// Whether the device is driven by Shimmer RGB's own driver and left out of Windows Dynamic
+/// Lighting: Gigabyte RGB Fusion 2 boards and ASUS laptop keyboards.
 pub fn driven_directly(vid: u16, pid: u16) -> bool {
     (vid == fusion2::VID && fusion2::PIDS.contains(&pid))
         || (vid == asus_laptop::VID && asus_laptop::KEYBOARD_PIDS.contains(&pid))
 }
 
-/// Keys for arrays by vendor and product ("048D:5711"), a second of the same product "#2".
+/// A key per array, "VID:PID"; a repeated product adds " #2", " #3".
 pub fn keys(ids: &[(u16, u16)]) -> Vec<String> {
     ids.iter()
         .enumerate()
@@ -32,8 +29,8 @@ pub fn keys(ids: &[(u16, u16)]) -> Vec<String> {
         .collect()
 }
 
-/// Each lamp in mm from the centre of the array's box, from its position in metres from the
-/// box's top left corner; empty when the array reports no box (its lamps then form a strip).
+/// Each lamp in mm from the centre of the array's box. `positions` are metres from the box's top
+/// left corner. Empty when the array reports no box.
 pub fn spots(size: [f32; 2], positions: &[[f32; 2]]) -> Vec<[f32; 2]> {
     if size[0] <= 0.0 && size[1] <= 0.0 {
         return Vec::new();
@@ -49,14 +46,13 @@ pub fn spots(size: [f32; 2], positions: &[[f32; 2]]) -> Vec<[f32; 2]> {
         .collect()
 }
 
-/// One lamp array and the buffers its colours are sent from.
 pub struct Array {
     pub key: String,
     pub name: String,
     pub spots: Vec<[f32; 2]>,
     lamps: LampArray,
     indices: Vec<i32>,
-    /// The colours sent last; alpha 0 until the first send, so the first colours always go out.
+    /// The colours sent last; alpha 0 before the first send.
     colours: Vec<Color>,
     /// Shortest time between two updates, in 100 ns units.
     pub min_interval: i64,
@@ -67,14 +63,13 @@ impl Array {
         self.indices.len()
     }
 
-    /// Whether Windows lets Shimmer RGB light the array now; arrays on a Windows that cannot say
-    /// count as available.
+    /// Whether Windows lets Shimmer RGB light the array; true where Windows cannot say.
     pub fn available(&self) -> bool {
         self.lamps.IsAvailable().unwrap_or(true)
     }
 
-    /// Sends one colour per lamp, those past `colours` dark; returns false when they are the
-    /// colours already sent and nothing went out.
+    /// Sends one colour per lamp, those past `colours` dark. Returns false, sending nothing, when
+    /// they did not change.
     pub fn send(&mut self, colours: &[[u8; 3]]) -> Result<bool> {
         let mut changed = false;
         for (i, c) in self.colours.iter_mut().enumerate() {
@@ -96,7 +91,7 @@ impl Array {
     }
 }
 
-/// The ids of the lamp arrays Windows lists now.
+/// The IDs of the lamp arrays Windows lists.
 #[cfg_attr(feature = "sim", allow(unused, unreachable_code))]
 pub fn ids() -> Result<Vec<String>> {
     #[cfg(feature = "sim")]
@@ -109,8 +104,7 @@ pub fn ids() -> Result<Vec<String>> {
         .collect()
 }
 
-/// Opens the arrays with `ids` that Shimmer RGB does not drive itself, keyed by `keys`; an array
-/// that cannot be opened is left out.
+/// Opens the arrays with `ids` that have no driver of their own; skips those that fail to open.
 pub fn open(ids: &[String]) -> Vec<Array> {
     let mut found = Vec::new();
     for id in ids.iter().map(HSTRING::from) {

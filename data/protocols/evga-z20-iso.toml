@@ -1,7 +1,5 @@
-# EVGA Z20 (ISO) keyboard. One feature report 06 of 792 bytes on HID interface 1 (usage page 8,
-# usage 4B): 06 EA 02 01 00 00 00 02, then four bytes per key place from byte 8, FF and the key's
-# colour (00 00 00 00 where no key is); then a short rest. Volatile: DPI, effects, profiles and the
-# save command are never sent.
+# EVGA Z20 (ISO) keyboard: four bytes per key place from byte 8, FF and the key's colour (00 00 00
+# 00 where no key is). Volatile: effects, profiles and the save command are never sent.
 report = "feature"
 length = 792
 per_packet = 133

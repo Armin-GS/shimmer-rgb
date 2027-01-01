@@ -1,6 +1,5 @@
-# Logitech G560 speakers, four zones (two per speaker). Output reports 11 of 20 bytes, 15 ms
-# apart: FF 04 3E, the zone number, 01, its colour, 02. Volatile: effects stored on the device,
-# equalizer and audio settings are never sent.
+# Logitech G560 speakers: four zones, two per speaker, as their number and colour. Volatile: stored
+# effects, equalizer and audio settings are never sent.
 report = "output"
 length = 20
 per_packet = 4

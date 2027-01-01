@@ -1,8 +1,6 @@
-# Cooler Master ARGB LED controller: four channels of up to 48 LEDs each, set up by the user. Output
-# reports of 65 bytes on interface 0. Start: 80 01 01. Each frame, per lit channel: the colours as
-# one byte buffer (three bytes per LED) in three reports (00 10 02, the channel, 30 with 59 bytes;
-# 01 with 63; 82 with 62), then 1 ms; after every channel, 80 01 03. The 12 V RGB header and the
-# motherboard pass-through are not driven.
+# Cooler Master ARGB LED controller: four channels of up to 48 LEDs, set by the user. A channel's
+# colours are one byte buffer, three bytes per LED, cut into three reports. The 12 V RGB header and
+# the motherboard pass-through are not driven.
 report = "output"
 length = 65
 per_packet = 48

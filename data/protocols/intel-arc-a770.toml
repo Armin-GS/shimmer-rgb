@@ -1,6 +1,5 @@
-# Intel Arc A770 graphics card (Cooler Master lighting controller). Output reports of 65 bytes.
-# Start: 00 41 03; 00 51 28. Each frame: 9 reports (C0 01, the zone, 00, then each LED's number and
-# colour), the logo report last; every colour channel at 60 per cent.
+# Intel Arc A770 graphics card: C0 01, the zone, 00, then each LED's number and colour. The last
+# report is the logo, a fixed white.
 report = "output"
 length = 65
 per_packet = 90

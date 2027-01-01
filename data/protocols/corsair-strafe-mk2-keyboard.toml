@@ -1,6 +1,4 @@
-# Corsair Strafe MK2. Output reports of 65 bytes. Start: the setup reports below. Each frame: 12
-# reports carrying the colours. Volatile: DPI, profiles, hardware lighting and the save command are
-# never sent.
+# Corsair Strafe MK2. Volatile: profiles, hardware lighting and the save command are never sent.
 report = "output"
 length = 65
 per_packet = 114

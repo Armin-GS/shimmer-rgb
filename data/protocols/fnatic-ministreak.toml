@@ -1,8 +1,6 @@
-# Fnatic miniSTREAK. Output reports of 65 bytes, report ID 0, on HID interface 1. Each frame: one
-# colour buffer of 144 places, three bytes (R, G, B) at each key's place and FF FF FF where no key
-# is; sent as 0F 40 01 00, the buffer offset (low byte first), 00 and 19 places' bytes each, the
-# first report with 0F 03 before its bytes and two bytes fewer. Volatile: effects and the save
-# command are never sent.
+# Fnatic miniSTREAK. One colour buffer of 144 places, three bytes (R, G, B) at each key's place and
+# FF FF FF where no key is; each report carries its offset in the buffer, low byte first. Volatile:
+# effects and the save command are never sent.
 report = "output"
 length = 65
 per_packet = 144

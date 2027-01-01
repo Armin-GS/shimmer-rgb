@@ -1,6 +1,5 @@
-//! `shimmerctl`: switches scenes, effects and brightness in a running Shimmer RGB, for scripts,
-//! shortcuts and stream decks. It sends one line to the background program's control pipe and
-//! never starts the background program or touches a device itself.
+//! `shimmerctl`: switches scenes, effects and brightness in a running Shimmer RGB, one line at a
+//! time over the daemon's control pipe.
 
 use shimmer_api::{CONTROL_PIPE, Kind};
 use std::io::{BufRead, BufReader, Write};
@@ -99,7 +98,7 @@ fn main() -> ExitCode {
     }
 }
 
-/// The answer of `status` as a person reads it.
+/// The answer of `status` as readable text.
 fn told(answer: &str) -> String {
     let v: serde_json::Value = serde_json::from_str(answer).unwrap_or_default();
     let text = |k: &str| v[k].as_str();
@@ -130,12 +129,12 @@ fn told(answer: &str) -> String {
     out.join("\n")
 }
 
-/// Writes `line` to the control pipe, waiting up to 2 s while another `shimmerctl` holds it.
+/// Writes `line` to the control pipe, waiting up to 2 s while it is busy.
 fn send(line: &str) -> Result<(), String> {
     send_to(CONTROL_PIPE, line, false).map(drop)
 }
 
-/// `send`, and the line the background program answers with.
+/// `send`, and the daemon's answer.
 fn ask(line: &str) -> Result<String, String> {
     send_to(CONTROL_PIPE, line, true)
 }

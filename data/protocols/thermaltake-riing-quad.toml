@@ -1,8 +1,7 @@
-# Thermaltake Riing Quad and LEDBOX controllers (lighting only): five channels of up to 60 LEDs,
-# set up by the user. Output reports of 193 bytes. Start: FE 33. Each frame: one report per lit
-# channel, 32 52, the channel (01 to 05), direct mode 24 and the colours, green, red, blue.
-# Volatile. Fan speed (32 51) and the speed read (33 51) are never sent; the controller keeps
-# running its fans by itself.
+# Thermaltake Riing Quad and LEDBOX controllers, lighting only: five channels of up to 60 LEDs, set
+# by the user. Per lit channel: 32 52, the channel (01 to 05), direct mode 24, the colours as green,
+# red, blue. Volatile: fan speed (32 51) and the speed read (33 51) are never sent; the controller
+# runs its fans by itself.
 report = "output"
 length = 193
 per_packet = 60

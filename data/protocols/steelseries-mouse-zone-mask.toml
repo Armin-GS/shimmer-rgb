@@ -1,6 +1,5 @@
-# SteelSeries mice with three zones picked by a bit mask. Output reports: report ID 0, command
-# 21, the zone's bit (01, 02, 04), three zero bytes for each zone before it, then the colour.
-# Volatile: the mouse keeps a change only after its save command (11), which is never sent.
+# SteelSeries mice, three zones by bit mask: 21, the zone's bit (01, 02, 04), three zero bytes for
+# each zone before it, the colour. Volatile: the save command (11) is never sent.
 report = "output"
 length = 12
 per_packet = 1

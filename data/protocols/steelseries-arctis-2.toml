@@ -1,7 +1,5 @@
-# SteelSeries Arctis 5 (later ID): the left and right cans. Per LED six output reports of 37 bytes (report ID 06):
-# 81 43 01 22, 81 43 01 23, then 8A 42 00 20 41 00 with the colour and FF 32 C8 C8, then 8A 42 00
-# 20 41 08 with the LED's number and 01, 8A 42 00 20 60 with the number, and 8A 42 20 05.
-# Volatile: noise cancelling, equalizer and other headset settings are never sent.
+# SteelSeries Arctis 5 (later ID): the left and right cans, six reports per LED. Volatile: noise
+# cancelling, equalizer and other headset settings are never sent.
 report = "output"
 length = 37
 per_packet = 1

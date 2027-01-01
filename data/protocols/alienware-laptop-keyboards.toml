@@ -1,7 +1,5 @@
-# Alienware and Dell laptop per-key keyboards (HID usage CC). Feature reports of 64 bytes, report
-# ID CC; a keyboard is driven only when that report reads back 64 bytes long. Each frame: CC 94;
-# per 15 keys CC 8C 02 00, then each key's ID and colour; then CC 8C 13 and CC 8B 01 FF. No
-# brightness, effect or save command is sent.
+# Alienware and Dell laptop per-key keyboards, driven only when the report reads back 64 bytes long.
+# Each key: its ID and colour. Brightness, effect and save commands are never sent.
 report = "feature"
 length = 64
 per_packet = 15

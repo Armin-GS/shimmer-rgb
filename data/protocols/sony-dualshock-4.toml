@@ -1,5 +1,4 @@
-# Sony DualShock 4 (wired). Output report 05 of 32 bytes: 07, rumble off (bytes 4 and 5), then
-# the light bar's colour; a 1 ms rest. Volatile.
+# Sony DualShock 4 (wired): rumble off (bytes 4 and 5), then the light bar's colour. Volatile.
 report = "output"
 length = 32
 per_packet = 1

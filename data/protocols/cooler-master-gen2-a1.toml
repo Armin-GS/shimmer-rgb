@@ -1,9 +1,6 @@
-# Cooler Master Gen2 LED controller A1: three channels of up to 60 LEDs each (first-generation
-# mode), set up by the user. Output reports of 65 bytes. Start: 80 01 02 01, an empty frame for
-# every channel, then for each channel the setup 80 06 02, the channel number from 1, 08 07 and 80
-# 06 02, the channel number, 01 3C. Each frame, per lit channel: the colours as one byte buffer
-# (three bytes per LED) in three reports (00 09, the channel bit, 00 90 with 59 bytes; 01 09 with
-# 62; 82 09 with 62), then 4 ms. Daisy-chained second-generation devices are not driven.
+# Cooler Master Gen2 LED controller A1 in first-generation mode: three channels of up to 60 LEDs,
+# set by the user. A channel's colours are one byte buffer, three bytes per LED, cut into three
+# reports. Daisy-chained second-generation devices are not driven.
 report = "output"
 length = 65
 per_packet = 60

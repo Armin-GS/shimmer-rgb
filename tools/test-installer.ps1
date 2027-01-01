@@ -1,14 +1,13 @@
 # Installs the package in dist without its pages, updates it, removes it, and checks that the
-# folder and shortcuts chosen are used and kept. For a build runner: it needs administrator rights
-# and stops at once where Shimmer RGB is installed already.
-# Run after tools\package.ps1 -Msi: powershell -ExecutionPolicy Bypass -File tools\test-installer.ps1
+# folder and shortcuts chosen are used and kept. Needs administrator rights and a package by
+# tools\package.ps1 -Msi; stops at once where Shimmer RGB is installed.
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
 $key = "HKLM:\SOFTWARE\Shimmer RGB"
 if ((Test-Path $key) -or (Test-Path "$env:ProgramFiles\Shimmer RGB")) { throw "Shimmer RGB is installed here; not touching it." }
 
 $first = Get-ChildItem (Join-Path $root "dist") -Filter "*-setup.msi" | Select-Object -First 1 -ExpandProperty FullName
-# the same package built again is another product to Windows, as the next version is
+# the same files as a newer version
 $next = Join-Path $env:TEMP "shimmer-next.msi"
 Push-Location $root
 wix build packaging\shimmer.wxs -arch x64 -ext WixToolset.UI.wixext -d Version=99.0.0 -d "Dist=$root\dist\Shimmer RGB" -o $next
@@ -33,7 +32,7 @@ Confirm-That "the app can read the folder" ((Get-ItemProperty $key).InstallFolde
 Confirm-That "the desktop shortcut is there" (Test-Path $desktop)
 Confirm-That "the Start menu entry is not" (-not (Test-Path $start))
 
-# as the app's own update runs it: no choices given
+# no choices given
 Invoke-Msi "The update" "/i", "`"$next`""
 Confirm-That "the update is in the same folder" (Test-Path "$folder\shimmer-ui.exe")
 Confirm-That "and not in Program Files" (-not (Test-Path "$env:ProgramFiles\Shimmer RGB"))

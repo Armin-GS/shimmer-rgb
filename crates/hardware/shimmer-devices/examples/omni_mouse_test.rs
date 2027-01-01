@@ -1,6 +1,6 @@
-//! First mouse test through the ROG Omni receiver: reads the pair list, reads the mouse's lighting,
-//! shows dim cyan for 8 seconds, then puts the mouse's own lighting back. Nothing is saved to the
-//! mouse; the driver's allowlist refuses the save command.
+//! Reads the pair list of the ROG Omni receiver and the mouse's lighting, shows dim cyan for 8
+//! seconds and restores the lighting. Saves nothing to the mouse; the driver's allowlist refuses
+//! the save command.
 
 use shimmer_devices::vendors::asus::mouse::{
     AuraMouse, OMNI_MOUSE_PAGE, OMNI_PID, OMNI_RECEIVER_PAGE, OMNI_REPORT_ID, VID, paired,
@@ -13,7 +13,7 @@ fn main() -> io::Result<()> {
             "{app} is running and would interfere; close it first"
         )));
     }
-    // shortcut: takes the first Omni receiver; with two receivers, match their device-path instance
+    // shortcut: takes the first Omni receiver
     let (mut receiver, _) = shimmer_transport::open_hid(VID, &[OMNI_PID], OMNI_RECEIVER_PAGE, 1)?;
     let ids = paired(&mut receiver)?;
     println!(

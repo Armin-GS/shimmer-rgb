@@ -1,7 +1,5 @@
-# Corsair K70, Corsair K70 Lux, Corsair K70 Rapidfire, Corsair K70 Rapidfire Red, Corsair K70 MKII,
-# Corsair K70 MKII Low Profile, Corsair K70 MKII SE. Output reports of 65 bytes on the collection
-# with usage page FFC2. Start: the setup reports below. Each frame: 12 reports carrying the colours.
-# Volatile: DPI, profiles, hardware lighting and the save command are never sent.
+# Corsair K70, Lux, Rapidfire, MKII, MKII Low Profile and MKII SE. Volatile: profiles, hardware
+# lighting and the save command are never sent.
 report = "output"
 length = 65
 per_packet = 115

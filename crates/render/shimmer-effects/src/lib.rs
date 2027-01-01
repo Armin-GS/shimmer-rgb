@@ -1,5 +1,5 @@
-//! Built-in effects. Each one draws the whole canvas from the time and a few shared settings;
-//! drawing allocates nothing. The order of `Kind::ALL` is the order of the Effects page tiles.
+//! Built-in effects. Each draws the canvas from the time and its settings, without allocating.
+//! `Kind::ALL` is in the order of the Effects page tiles.
 
 use serde::{Deserialize, Serialize};
 use shimmer_canvas::{Canvas, HEIGHT, Rgb, WIDTH};
@@ -32,17 +32,17 @@ pub enum Kind {
     Spiral,
     ColourCycle,
     Comet,
-    /// Overlapping waves in rainbow colours or between two colours, drifting.
+    /// Overlapping drifting waves.
     Plasma,
     /// Curtains of light hanging from the top, drifting sideways.
     Aurora,
-    /// Drops falling down the canvas with fading trails.
+    /// Falling drops with fading trails.
     Rain,
     /// Slow blobs that merge and part.
     Lava,
-    /// A palette of five colours flowing by or drifting in clouds.
+    /// A palette of five colours, flowing or drifting in clouds.
     Palettes,
-    /// Rings growing from spots of their own.
+    /// Rings growing at random spots.
     Bubbles,
     /// A light running to and fro.
     Scanner,
@@ -54,23 +54,21 @@ pub enum Kind {
     Storm,
     /// The local time as hands.
     Clock,
-    /// The whole canvas between two colours with the loudness of what Windows plays.
+    /// Rings from the centre following the loudness.
     AudioPulse,
-    /// Bars from the bottom, bass on the left to treble on the right.
+    /// Bars by frequency, from bass to treble.
     AudioSpectrum,
-    /// The screen, or a picture sent to this PC, stretched over the canvas, so each LED shows the part it sits
-    /// under.
+    /// The screen, or a picture sent to this PC, stretched over the canvas.
     Screen,
-    /// The whole canvas between two colours with how busy the processor is.
+    /// Rings from the centre following the processor load.
     ProcessorLoad,
-    /// The whole canvas between two colours with how busy the graphics card is.
+    /// Rings from the centre following the graphics card load.
     GraphicsLoad,
-    /// The whole canvas between two colours with how warm the graphics card is, 35 to 85 °C.
+    /// Rings from the centre following the graphics card temperature, 35 to 85 °C.
     GraphicsTemperature,
-    /// Health, flashes, fire and the bomb from Counter-Strike 2's game state.
+    /// Counter-Strike 2's game state.
     CounterStrike,
-    /// Health, mana, abilities, items, status, the time of day, respawn and moments from Dota
-    /// 2's game state, each a part that can be turned off.
+    /// Dota 2's game state.
     #[serde(
         alias = "DotaHealth",
         alias = "DotaMana",
@@ -82,17 +80,17 @@ pub enum Kind {
         alias = "DotaMoments"
     )]
     Dota2,
-    /// Health and the resource (mana, energy) from League of Legends' live client data.
+    /// League of Legends' live client data.
     League,
-    /// Rev lights from Forza's Data Out.
+    /// Forza's Data Out.
     Forza,
-    /// Your team's colour, goals, overtime and the result from Rocket League's Stats API.
+    /// Rocket League's Stats API.
     RocketLeague,
-    /// Lights, gear, throttle and warnings from Microsoft Flight Simulator (SimConnect).
+    /// Microsoft Flight Simulator's state (SimConnect).
     FlightSim,
-    /// A ring from a spot of its own for every key pressed.
+    /// A ring from the place of each pressed key.
     Typing,
-    /// One of the effects the user added (`load_user_effects`), picked by its first setting.
+    /// A user effect (`load_user_effects`), picked by its first setting.
     User,
 }
 
@@ -135,7 +133,7 @@ impl Kind {
         Kind::User,
     ];
 
-    /// The name the window and the tray menu show.
+    /// The name shown to the user.
     pub fn name(self) -> &'static str {
         match self {
             Kind::RainbowWave => "Rainbow wave",
@@ -176,18 +174,18 @@ impl Kind {
         }
     }
 
-    /// Whether the effect follows the audio input (which then has to run).
+    /// Whether the effect follows the audio input.
     pub fn hears(self) -> bool {
         matches!(self, Kind::AudioPulse | Kind::AudioSpectrum)
     }
 
-    /// Whether the effect follows the screen (whose capture then has to run).
+    /// Whether the effect follows the screen.
     pub fn sees(self) -> bool {
         self == Kind::Screen
     }
 
     /// Whether the effect draws from a live input (sound, screen, load, temperature, keys or a
-    /// game), so it shows nothing useful without that input running.
+    /// game).
     pub fn follows_input(self) -> bool {
         self.hears()
             || self.sees()
@@ -219,9 +217,8 @@ impl Kind {
         }
     }
 
-    /// The settings the effect offers, in the order the window shows them. Speed, size and the
-    /// two colours are kept in `Effect`, the rest in `Effect::extra`; the settings after a
-    /// `Param::Part` belong to that part.
+    /// The settings the effect offers, in display order; those after a `Param::Part` belong to that
+    /// part.
     pub fn params(self) -> &'static [Param] {
         use Param::{Colour, Colour2, Size, Speed};
         const ACROSS: usize = 6;
@@ -670,7 +667,7 @@ impl Kind {
         }
     }
 
-    /// The game events a demo can play (`demo`), each with its length in seconds; none for an
+    /// The game events a demo can play (`demo`), each with its length in seconds; empty for an
     /// effect that follows no game.
     pub fn events(self) -> &'static [(&'static str, f32)] {
         match self {
@@ -760,8 +757,7 @@ impl Kind {
         }
     }
 
-    /// The parts (`Param::Part` bits) from the lowest to the top one, as they cover each other
-    /// until moved (`Extra::order`).
+    /// The parts (`Param::Part` bits) in their default order, lowest first.
     pub fn part_order(self) -> &'static [u8] {
         match self {
             Kind::Dota2 => &[5, 0, 1, 2, 3, 10, 4, 6, 9, 8, 7, 11],
@@ -827,7 +823,7 @@ impl Kind {
 /// One setting an effect offers (`Kind::params`).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Param {
-    /// `Effect::speed`, 0 to 100, under this label.
+    /// `Effect::speed`, 0 to 100.
     Speed(&'static str),
     /// `Effect::size`, 1 to 100.
     Size(&'static str),
@@ -857,9 +853,8 @@ pub enum Param {
         slot: usize,
         default: Rgb,
     },
-    /// A part of the effect that can be turned off (bit `bit` of `Extra::parts_off`), drawn in
-    /// a box of its own (x, y, width, height in canvas pixels; `Extra::places` moves it); the
-    /// settings after it, up to the next part, are that part's.
+    /// A part that can be turned off (bit `bit` of `Extra::parts_off`), drawn in a box of its own
+    /// (x, y, width, height in canvas pixels; `Extra::places` moves it).
     Part {
         label: &'static str,
         bit: u8,
@@ -914,35 +909,34 @@ const fn part(label: &'static str, bit: u8, place: [u16; 4]) -> Param {
 /// A part's box over the whole canvas.
 const WHOLE: [u16; 4] = [0, 0, WIDTH as u16, HEIGHT as u16];
 
-/// Parts an effect can have (`Param::Part`).
+/// Most parts an effect can have (`Param::Part`).
 pub const PARTS: usize = 12;
 
-/// Numbers an effect can keep besides speed and size (`Param::Number`, `Param::Choice`).
+/// Numbers an effect keeps besides speed and size (`Param::Number`, `Param::Choice`).
 pub const NUMBERS: usize = 8;
-/// Colours an effect can keep besides its two (`Param::Tint`).
+/// Colours an effect keeps besides its two (`Param::Tint`).
 pub const TINTS: usize = 24;
 
-/// An effect's settings beyond speed, size and its two colours, as its `Kind::params` name them.
+/// An effect's settings beyond speed, size and its two colours (`Kind::params`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Extra {
     pub numbers: [u16; NUMBERS],
     pub colours: [Rgb; TINTS],
-    /// Parts turned off, one bit each (`Param::Part`); 0 is every part on.
+    /// Parts turned off, one bit each (`Param::Part`).
     #[serde(default)]
     pub parts_off: u16,
-    /// Each part's box (x, y, width, height in canvas pixels) where it was moved; a width of 0
-    /// keeps the part's own place.
+    /// Each part's moved box (x, y, width, height in canvas pixels); a width of 0 keeps its own
+    /// place.
     #[serde(default)]
     pub places: [[u16; 4]; PARTS],
-    /// The parts from the lowest to the top one, where they were reordered; anything but an
-    /// order of the kind's parts keeps `Kind::part_order`.
+    /// The parts as reordered, lowest first; anything but an order of the kind's parts keeps
+    /// `Kind::part_order`.
     #[serde(default)]
     pub order: [u8; PARTS],
 }
 
-/// An effect and its settings. `speed` and `size` run 0 to 100; each kind uses the settings that
-/// make sense for it (`Kind::params`). Read without `extra` (an older file), it gets the kind's
-/// defaults there.
+/// An effect and its settings; `speed` and `size` run 0 to 100. Read without `extra`, it gets the
+/// kind's defaults there.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(from = "Stored")]
 pub struct Effect {
@@ -965,8 +959,7 @@ struct Stored {
     extra: Option<StoredExtra>,
 }
 
-/// `Extra` as a file holds it: lists of any length, so a file saved while an effect had fewer
-/// settings keeps them and takes the kind's defaults for the rest.
+/// `Extra` as stored: lists of any length; missing values take the kind's defaults.
 #[derive(Deserialize)]
 struct StoredExtra {
     #[serde(default)]
@@ -1007,7 +1000,7 @@ impl From<Stored> for Effect {
 }
 
 impl Effect {
-    /// The settings this effect offers: its kind's, or for a user effect the picked one's.
+    /// The settings this effect offers: its kind's, or the picked user effect's.
     pub fn params(&self) -> &'static [Param] {
         match self.kind {
             Kind::User => user::params(self.extra.numbers[0]),
@@ -1015,8 +1008,8 @@ impl Effect {
         }
     }
 
-    /// Extra number `slot` (`Param::Number`, `Param::Choice`); a user effect's picker gives the
-    /// place of the effect in it.
+    /// Extra number `slot` (`Param::Number`, `Param::Choice`); for a user effect's picker, the
+    /// effect's place in it.
     pub fn number(&self, slot: usize) -> u16 {
         match (self.kind, slot) {
             (Kind::User, 0) => user::place(self.extra.numbers[0]),
@@ -1024,7 +1017,7 @@ impl Effect {
         }
     }
 
-    /// Whether the effect follows a picture sent to this PC (`set_remote`) in place of the screen's.
+    /// Whether the effect follows a picture sent to this PC (`set_remote`).
     pub fn sees_remote(&self) -> bool {
         self.kind.sees() && self.number(1) == 1
     }
@@ -1039,8 +1032,7 @@ impl Effect {
         self.extra.parts_off & 1 << bit == 0
     }
 
-    /// The parts from the lowest to the top one (`Kind::part_order`, or as reordered), and how
-    /// many there are.
+    /// The parts in their order, lowest first, and how many there are.
     pub fn parts(&self) -> ([u8; PARTS], usize) {
         let own = self.kind.part_order();
         let n = own.len();
@@ -1054,7 +1046,7 @@ impl Effect {
         (out, n)
     }
 
-    /// Moves part `bit` one step up (towards the top, over the others) or down.
+    /// Moves part `bit` one step up (towards the top) or down.
     pub fn move_part(&mut self, bit: u8, up: bool) {
         let (mut order, n) = self.parts();
         let Some(i) = order[..n].iter().position(|&b| b == bit) else {
@@ -1067,8 +1059,7 @@ impl Effect {
         }
     }
 
-    /// Part `bit`'s box (x, y, width, height in canvas pixels): where it was moved, else its own
-    /// place.
+    /// Part `bit`'s box (x, y, width, height in canvas pixels): where it was moved, else its own.
     pub fn place(&self, bit: u8) -> [f32; 4] {
         let moved = self.extra.places[usize::from(bit) % PARTS];
         let own = self.params().iter().find_map(|p| match *p {
@@ -1083,10 +1074,9 @@ impl Effect {
         [x, y, w.max(1), h.max(1)].map(f32::from)
     }
 
-    /// The slots part `bit` shows one after another along its fill direction (Dota 2's
-    /// abilities as the game reports them and its six item slots): each slot's number (from 0)
-    /// with its box in canvas pixels (two halves when filling from the middle), and the
-    /// ultimate's slot (from 1, 0 for none). Empty for a part without slots.
+    /// The slots of part `bit` (Dota 2's abilities and items): each slot's number (from 0) with its
+    /// box in canvas pixels (two halves when filling from the middle), and the ultimate's slot
+    /// (from 1, 0 for none). Empty for a part without slots.
     pub fn slots(&self, bit: u8) -> (Vec<(usize, [f32; 4])>, usize) {
         let (n, ult, fill) = match (self.kind, bit) {
             (Kind::Dota2, 2) => {
@@ -1118,21 +1108,21 @@ impl Effect {
         (cells, ult)
     }
 
-    /// The centre the effect works around (`Centre across`, `Centre down`), in canvas pixels.
+    /// The centre the effect works around, in canvas pixels.
     fn centre(&self) -> (f32, f32) {
         let at = |slot: usize, n: f32| f32::from(self.number(slot).min(100)) / 100.0 * n;
         (at(6, WIDTH as f32), at(7, HEIGHT as f32))
     }
 
-    /// Draws the effect at `t` seconds after it started.
+    /// Draws the effect at `t` seconds.
     pub fn render(&self, t: f64, c: &mut Canvas) {
-        let rate = f64::from(self.speed.min(100)) / 100.0; // cycles per second at full speed: 1
+        let rate = f64::from(self.speed.min(100)) / 100.0; // cycles per second
         let phase = (t * rate).fract() as f32;
         let size = f32::from(self.size.clamp(1, 100)) / 50.0; // 1 at the default
         let (a, b) = (self.colour, self.colour2);
         let (w, h) = (WIDTH as f32, HEIGHT as f32);
         let share = |slot: usize| f32::from(self.number(slot).min(100)) / 100.0;
-        // a direction in degrees as the step along it per pixel across and down
+        // the unit step across and down for a direction in degrees
         let towards = |slot: usize| {
             let r = f32::from(self.number(slot) % 360).to_radians();
             (r.cos(), r.sin())
@@ -1147,13 +1137,12 @@ impl Effect {
             Kind::Storm => ambient::storm(self, t, c),
             Kind::Clock => ambient::clock_face(self, c),
             Kind::Solid => c.paint(|_, _| a),
-            // the whole canvas one colour, round the wheel every 10 s at the default speed
+            // round the wheel every 10 s at the default speed
             Kind::ColourCycle => {
                 let colour = grey_to(hue((t * rate * 0.25) as f32), share(0));
                 c.paint(|_, _| colour)
             }
-            // heads crossing the canvas in the chosen direction, each with a tail fading behind it,
-            // over the second colour; several comets share the way evenly
+            // evenly spaced heads, each with a fading tail
             Kind::Comet => {
                 let (dx, dy) = towards(1);
                 let span = w * dx.abs() + h * dy.abs();
@@ -1174,8 +1163,7 @@ impl Effect {
                     mix(b, a, v)
                 })
             }
-            // loudness rings outward from the centre: each light shows the level of a moment ago,
-            // later the farther out; it reaches the corners in 2 s at the lowest speed, 0.2 s at full
+            // reaches the corners in 2 s at the lowest speed, 0.2 s at full
             Kind::AudioPulse => rings(
                 c,
                 &LEVELS.recent::<RINGS>(1000.0 * (2.0 - 1.8 * rate as f32), audio().level),
@@ -1183,7 +1171,7 @@ impl Effect {
                 b,
                 self.centre(),
             ),
-            // the same rings, slower: 10 s to the corners at the lowest speed, 2 s at full
+            // reaches the corners in 10 s at the lowest speed, 2 s at full
             Kind::ProcessorLoad => rings(
                 c,
                 &LOADS.recent::<RINGS>(1000.0 * (10.0 - 8.0 * rate as f32), load()),
@@ -1211,8 +1199,7 @@ impl Effect {
             Kind::Forza => games::forza(self, t as f32, c),
             Kind::FlightSim => games::flight_sim(self, t as f32, c),
             Kind::RocketLeague => games::rocket_league(self, t as f32, c),
-            // the bands from bass to treble (or bass in the middle, treble at both edges), a
-            // smooth line through their tops; one height a column, worked out once
+            // a smooth line through the tops of the bands
             Kind::AudioSpectrum => {
                 let s = audio();
                 let middle = self.number(0) == 1;
@@ -1232,7 +1219,7 @@ impl Effect {
                 let (from, back) = (self.number(1), self.tint(0));
                 c.paint(|x, y| {
                     let down = y as f32 / h;
-                    // how far up the bar this row is, 0 where the bars start
+                    // how far up the bar this row is
                     let up = match from {
                         1 => down,
                         2 => (2.0 * down - 1.0).abs(),
@@ -1241,8 +1228,7 @@ impl Effect {
                     if up < tops[x] { mix(a, b, up) } else { back }
                 })
             }
-            // Size is the colour boost: 1x (as on screen) at the default, 2x at full, grey at the
-            // lowest; Brightness scales the result
+            // `size` is the colour boost: 1 as on screen, 2 at full, near 0 grey
             Kind::Screen => {
                 let bright = f32::from(self.number(0).clamp(10, 200)) / 100.0;
                 let picture = if self.sees_remote() {
@@ -1277,7 +1263,7 @@ impl Effect {
                 c.paint(|x, y| {
                     let along = (x as f32 * dx + y as f32 * dy) / w;
                     let p = (along * 0.5 / size + phase).rem_euclid(1.0);
-                    let v = 1.0 - (2.0 * p - 1.0).abs(); // there and back, so the scroll has no seam
+                    let v = 1.0 - (2.0 * p - 1.0).abs(); // there and back, without a seam
                     match three {
                         true if v < 0.5 => mix(a, middle, v * 2.0),
                         true => mix(middle, b, v * 2.0 - 1.0),
@@ -1300,8 +1286,7 @@ impl Effect {
                     mix(b, a, v.powf(sharp))
                 })
             }
-            // each key press sends a ring out from where its key sits on a keyboard stretched over
-            // the canvas, fading over the fade time; Speed is how fast the rings grow, Size how thick
+            // a fading ring per key press; `speed` is its growth, `size` its thickness
             Kind::Typing => {
                 let life = f32::from(self.number(0).clamp(300, 5000)) / 1000.0;
                 let now = clock_ms();
@@ -1345,7 +1330,7 @@ impl Effect {
                 c.paint(|x, y| {
                     let id = (x / cell) as u32 * 7919 + (y / cell) as u32;
                     let local = tt + noise(id);
-                    // each star lights for a short, smooth pulse in some of its cycles
+                    // each star lights in a share `lit` of its cycles
                     let on = noise(id ^ (local as u32).wrapping_mul(2654435761)) > 1.0 - lit;
                     let v = if on {
                         (std::f32::consts::PI * local.fract()).sin().powi(4)
@@ -1360,14 +1345,14 @@ impl Effect {
                     mix(b, star, v)
                 })
             }
-            // four sine waves (across, down, diagonal, round the centre) summed and turned into a
-            // hue, or into a place between the two colours
+            // four sine waves (across, down, diagonal, round the centre) summed into a hue or a
+            // blend
             Kind::Plasma => {
                 let tt = (t * (0.2 + 2.0 * rate)) as f32;
                 let s = 40.0 * size;
                 let two = self.number(0) == 1;
-                // the column and row waves once per frame; the diagonal one from them, as
-                // sin(a + b) = sin a cos b + cos a sin b; only the round one per pixel
+                // column and row waves once per frame; the diagonal as sin(a + b) = sin a cos b +
+                // cos a sin b
                 let cols: [_; WIDTH] = std::array::from_fn(|x| {
                     let u = x as f32 / s;
                     ((u + tt).sin(), (u * 0.7 + tt * 0.5).sin_cos())
@@ -1391,14 +1376,13 @@ impl Effect {
                     }
                 })
             }
-            // each column's curtain hangs to a height that drifts with smooth noise, brightest at
-            // its lower edge and fading upwards, with a quarter glow left below it so every height
-            // shows light; the colour wanders between the two colours, over the sky colour
+            // each column is brightest at a drifting lower edge, fading upwards, with a faint glow
+            // below it
             Kind::Aurora => {
                 let tt = (t * (0.1 + rate)) as f32;
                 let s = 50.0 * size;
                 let (base, sky) = (0.35 + (0.5 - share(0)) * 0.6, self.tint(0));
-                // each column's edge, colour and strength once per frame; per pixel only the glow
+                // each column's edge, colour and strength, once per frame
                 let cols: [_; WIDTH] = std::array::from_fn(|x| {
                     let x = x as f32;
                     let edge = h * (base + 0.6 * value_noise(x / s + tt * 0.3, tt * 0.15));
@@ -1416,17 +1400,16 @@ impl Effect {
                     mix(sky, colour, glow * strength)
                 })
             }
-            // each column's drop falls at a speed of its own and leaves a fading trail; Size is the
-            // spacing of the columns
+            // each column's drop falls at its own speed; `size` is the spacing of the columns
             Kind::Rain => {
                 let col = (8.0 * size).max(3.0) as usize;
                 let tt = (t * (0.3 + 1.5 * rate)) as f32;
                 let (trail, up) = (h * share(0).max(0.05), self.number(1) == 1);
-                // where each column's head is, once per frame
+                // each column's head, once per frame
                 let heads: [_; WIDTH] = std::array::from_fn(|x| {
                     let id = (x / col) as u32;
                     let fall = 0.6 + noise(id);
-                    // the head runs from above the top to below the bottom, then starts over
+                    // runs from above the top to below the bottom
                     ((tt * fall + noise(id ^ 0x5bd1_e995)) % 1.0) * (h + 2.0 * trail) - trail
                 });
                 c.paint(|x, y| {
@@ -1440,8 +1423,7 @@ impl Effect {
                     mix(b, a, v * v)
                 })
             }
-            // blobs on slow loops; where their fields add up past a level the colour turns from
-            // the edge colour to the core colour, over the background
+            // blobs on slow loops, coloured by the sum of their fields
             Kind::Lava => {
                 let tt = (t * (0.05 + 0.5 * rate)) as f32;
                 let r = 45.0 * size;
@@ -1468,8 +1450,7 @@ impl Effect {
                     }
                 })
             }
-            // heat rises in smooth noise, fading towards the top (Height is how far it climbs),
-            // shown from dark through the embers, flame and tip colours
+            // heat rises in smooth noise, fading towards the top, and maps onto the three colours
             Kind::Fire => {
                 let rise = (t * (0.5 + 2.0 * rate)) as f32;
                 let reach = share(0).max(0.1);
@@ -1488,14 +1469,14 @@ impl Effect {
     }
 }
 
-/// `c` with its colour kept to `amount` (0 grey, 1 as it is).
+/// `c` with its saturation scaled by `amount` (0 grey, 1 as it is).
 fn grey_to(c: Rgb, amount: f32) -> Rgb {
     let grey = (u16::from(c[0]) + u16::from(c[1]) + u16::from(c[2])) / 3;
     mix([grey as u8; 3], c, amount)
 }
 
-/// How strong a burst of `length` seconds from a moment stamped `at` (by `clock`) is: rising
-/// within a tenth of a second, then easing down to 0 at its end; 0 when it never happened.
+/// The strength of a burst of `length` seconds from a moment stamped `at` (`clock` seconds): rising
+/// within 0.1 s, then easing down to 0; 0 when `at` is 0.
 fn burst(at: f32, length: f32) -> f32 {
     let age = clock() - at;
     if at > 0.0 && (0.0..length).contains(&age) {
@@ -1506,14 +1487,14 @@ fn burst(at: f32, length: f32) -> f32 {
     }
 }
 
-/// How far through a moment of `length` seconds stamped `at` (by `clock`) it is, 0 to 1 evenly;
-/// none before or after it, or when it never happened.
+/// How far through `length` seconds from a moment stamped `at` (`clock` seconds) it is, 0 to 1;
+/// none outside them or when `at` is 0.
 fn since(at: f32, length: f32) -> Option<f32> {
     let p = (clock() - at) / length;
     (at > 0.0 && (0.0..1.0).contains(&p)).then_some(p)
 }
 
-/// Seconds a Dota 2 teleport scroll channels before the hero lands.
+/// Seconds a Dota 2 teleport channels.
 const TELEPORT: f32 = 3.0;
 
 /// 0 to 1 and back `hz` times a second.
@@ -1521,11 +1502,10 @@ fn pulse(t: f32, hz: f32) -> f32 {
     0.5 - 0.5 * (TAU * hz * t).cos()
 }
 
-/// The ways a bar can fill its box (`Param::Choice` options), in `along` order.
-/// Where Rocket League's team colours come from: the game (a club's own colours) or the two
-/// set on the effect.
+/// Where Rocket League's team colours come from (`Param::Choice` options).
 const TEAM_COLOURS: &[&str] = &["From the game", "As set here"];
 
+/// The ways a bar can fill its box (`Param::Choice` options), in `along` order.
 const FILLS: &[&str] = &[
     "From the left",
     "From the right",
@@ -1534,8 +1514,8 @@ const FILLS: &[&str] = &[
     "From the middle",
 ];
 
-/// How far along a bar that fills as `fill` (an index into `FILLS`) the point (u, v) of its box
-/// is, 0 where it starts to 1 where it ends.
+/// How far along a bar that fills as `fill` (an index into `FILLS`) the point (u, v) of its box is,
+/// 0 to 1.
 fn along(u: f32, v: f32, fill: u16) -> f32 {
     match fill {
         1 => 1.0 - u,
@@ -1546,7 +1526,7 @@ fn along(u: f32, v: f32, fill: u16) -> f32 {
     }
 }
 
-/// `n` equal segments along a bar with a dark gap between them: the one at `at` (0 to 1).
+/// Which of `n` equal segments of a bar is at `at` (0 to 1); none in the gaps between them.
 fn segment(at: f32, n: usize) -> Option<usize> {
     let at = at * n as f32;
     let i = (at as usize).min(n - 1);
@@ -1554,11 +1534,10 @@ fn segment(at: f32, n: usize) -> Option<usize> {
     (f > 0.06 && f < 0.94).then_some(i)
 }
 
-/// Draws an effect made of parts over `under`: each part that is on paints inside its own box
-/// (`Effect::place`), in the effect's order (`Effect::parts`), the first lowest. `paint(bit, u,
-/// v)` gives the part's colour at (u, v) across and down its box (0 to 1) and how much it
-/// covers, or none where the parts under it show. Parts are asked from the top down, and none
-/// under one that covers a pixel fully is asked about it.
+/// Draws the parts that are on over `under`, each in its box (`Effect::place`), in order
+/// (`Effect::parts`). `paint(bit, u, v)` gives a part's colour at (u, v) of its box (0 to 1) and
+/// how much it covers, or none. Parts are asked from the top down, until one covers the pixel
+/// fully.
 fn draw_parts(
     e: &Effect,
     c: &mut Canvas,
@@ -1599,8 +1578,7 @@ fn draw_parts(
     })
 }
 
-/// Out of a match: dim in `colour` when every part is on, else dark, so a scene layer under it
-/// shows through.
+/// The canvas out of a match: dim in `colour` when every part is on, else dark.
 fn idle(e: &Effect, colour: Rgb, c: &mut Canvas) {
     let dim = if e.extra.parts_off == 0 {
         scale(colour, 0.15)
@@ -1610,12 +1588,11 @@ fn idle(e: &Effect, colour: Rgb, c: &mut Canvas) {
     c.paint(|_, _| dim)
 }
 
-/// How many bands `Audio::bands` has.
+/// Bands in `Audio::bands`.
 pub const BANDS: usize = 16;
 
-/// What the audio input heard last, each 0 to 1: the loudness, three broad bands, and `BANDS`
-/// narrow ones from bass to treble, evenly spaced in pitch. All zero while nothing fills it in
-/// (no audio effect runs, or silence).
+/// The last sound heard, each value 0 to 1: the loudness, three broad bands, and `BANDS` narrow
+/// ones from bass to treble, evenly spaced in pitch.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Audio {
     pub level: f32,
@@ -1647,11 +1624,8 @@ impl Audio {
     }
 }
 
-/// Every live input as plain numbers, for a program that draws the effects without running the
-/// inputs itself (the window's previews); taken with `inputs` where they run, handed over with
-/// `set_inputs`.
-/// Bits naming the inputs: sound, the screen, a game, key presses, processor or graphics card, a
-/// picture sent to this PC, and while that one runs, a sender connected and its picture read as HDR.
+/// Bits naming the inputs. `REMOTE` is a picture sent to this PC, `REMOTE_CONNECTED` a connected
+/// sender, `REMOTE_HDR` its picture read as HDR.
 pub mod source {
     pub const AUDIO: u8 = 1;
     pub const SCREEN: u8 = 2;
@@ -1663,6 +1637,8 @@ pub mod source {
     pub const REMOTE_HDR: u8 = 128;
 }
 
+/// Every live input as plain numbers: taken with `inputs`, set in another process with
+/// `set_inputs`.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Inputs {
     pub audio: [f32; 4 + BANDS],
@@ -1671,17 +1647,17 @@ pub struct Inputs {
     pub graphics_temperature: f32,
     /// Each game's slot of `GAME`, as f32 bits (`VALUES` each).
     pub games: [Vec<u32>; 6],
-    /// How long ago each of the last key presses was, in milliseconds, and where the key sits
-    /// (packed as in `KEY_AT`).
+    /// The last key presses: how many milliseconds ago, and where the key sits (packed as in
+    /// `KEY_AT`).
     pub keys_ago: Vec<(u64, u32)>,
     /// The screen grid as 0x00RRGGBB, row by row; empty while all of it is black.
     pub screen: Vec<u32>,
-    /// The grid of a picture sent to this PC, likewise.
+    /// The grid of a picture sent to this PC, as `screen`.
     #[serde(default)]
     pub remote: Vec<u32>,
 }
 
-/// What the inputs give the effects now.
+/// The current state of the inputs.
 pub fn inputs() -> Inputs {
     let now = clock_ms();
     let grid = |px: &Grid| -> Vec<u32> {
@@ -1710,7 +1686,7 @@ pub fn inputs() -> Inputs {
     }
 }
 
-/// Bytes of the input block a user effect gets each frame (`input_block`).
+/// Bytes of a user effect's input block (`input_block`).
 pub const INPUT_BYTES: usize = 4 * (4 + BANDS) + 4 * 5 * BLOCK_VALUES + 3 * SCREEN.0 * SCREEN.1;
 
 /// The games in the input block, in its order.
@@ -1722,10 +1698,9 @@ const BLOCK_GAMES: [Kind; 5] = [
     Kind::RocketLeague,
 ];
 
-/// What the inputs give now as one block (numbers little-endian f32): the loudness, bass, mid,
-/// treble and `BANDS` bands (`Audio`); each of `BLOCK_GAMES` as `VALUES` numbers in `Game`
-/// field order (flags 0 or 1, health and mana gliding as the built-in effects show them); then
-/// the screen grid row by row, three bytes a cell. No allocation.
+/// Writes the input block, numbers as little-endian f32: `Audio` in field order; each of
+/// `BLOCK_GAMES` as `BLOCK_VALUES` numbers in `Game` field order (flags 0 or 1, health and mana
+/// gliding); then the screen grid row by row, three bytes a cell. No allocation.
 fn input_block(out: &mut [u8; INPUT_BYTES]) {
     let numbers = audio().to_array().into_iter().chain(
         BLOCK_GAMES
@@ -1741,7 +1716,7 @@ fn input_block(out: &mut [u8; INPUT_BYTES]) {
     }
 }
 
-/// Shows the effects `inputs` taken in another program.
+/// Sets the inputs to `i`, taken by `inputs` in another process.
 pub fn set_inputs(i: &Inputs) {
     set_audio(Audio::from_array(i.audio));
     set_load(i.load);
@@ -1771,8 +1746,8 @@ pub fn set_inputs(i: &Inputs) {
     }
 }
 
-/// When the last keys went down, in `clock_ms`, oldest overwritten first (0 is none): written by
-/// the keys input, read by frames. Which key it was is never known here.
+/// When the last keys went down, in `clock_ms` (0 is none), oldest overwritten first. Which key it
+/// was is never stored.
 static KEYS: [AtomicU64; 16] = [const { AtomicU64::new(0) }; 16];
 /// Where each of `KEYS` sits on the keyboard: across in the high 16 bits, down in the low, as
 /// fractions of 65535.
@@ -1780,13 +1755,13 @@ static KEY_AT: [AtomicU32; 16] = [const { AtomicU32::new(0) }; 16];
 static NEXT_KEY: AtomicUsize = AtomicUsize::new(0);
 static EPOCH: OnceLock<Instant> = OnceLock::new();
 
-/// Milliseconds since the first call, plus one (so 0 never is a time).
+/// Milliseconds since the first call, plus one, so never 0.
 fn clock_ms() -> u64 {
     EPOCH.get_or_init(Instant::now).elapsed().as_millis() as u64 + 1
 }
 
-/// A key went down at `(across, down)` on the keyboard, each 0 to 1 (from any thread; no lock,
-/// no allocation).
+/// Records a key press at `(across, down)` on the keyboard, each 0 to 1. From any thread; no lock,
+/// no allocation.
 pub fn key_pressed(across: f32, down: f32) {
     let i = NEXT_KEY.fetch_add(1, Relaxed) % KEYS.len();
     KEY_AT[i].store(pack_spot(across, down), Relaxed);
@@ -1802,10 +1777,10 @@ fn unpack_spot(p: u32) -> (f32, f32) {
     ((p >> 16) as f32 / 65535.0, (p & 0xFFFF) as f32 / 65535.0)
 }
 
-/// The last `Audio` as f32 bits: written by the audio input's thread, read by every frame.
+/// The last `Audio` as f32 bits.
 static AUDIO: [AtomicU32; 4 + BANDS] = [const { AtomicU32::new(0) }; 4 + BANDS];
 
-/// Hands the effects what the audio input heard (from any thread; no lock, no allocation).
+/// Sets the last sound heard. From any thread; no lock, no allocation.
 pub fn set_audio(a: Audio) {
     for (slot, v) in AUDIO.iter().zip(a.to_array()) {
         slot.store(v.clamp(0.0, 1.0).to_bits(), Relaxed);
@@ -1813,9 +1788,8 @@ pub fn set_audio(a: Audio) {
     LEVELS.push(a.level.clamp(0.0, 1.0));
 }
 
-/// The last readings of one input, `clock_ms` in the high half and the value's f32 bits in the
-/// low half, oldest overwritten first (from any thread; no lock, no allocation). The rings
-/// effects draw a moment ago from them.
+/// The last readings of one input, oldest overwritten first: `clock_ms` in the high half, the
+/// value's f32 bits in the low half. From any thread; no lock, no allocation.
 struct History {
     slots: [AtomicU64; 128],
     next: AtomicUsize,
@@ -1834,9 +1808,9 @@ impl History {
         self.slots[self.next.fetch_add(1, Relaxed) % self.slots.len()].store(reading, Relaxed);
     }
 
-    /// The value over the last `span_ms`, newest first, in `N` equal steps: `now`, then the
-    /// highest reading of each step; a step without one takes the newer step's, and before the
-    /// oldest reading is 0.
+    /// The values over the last `span_ms` in `N` equal steps, newest first: `now`, then the highest
+    /// reading of each step. A step without one takes the newer step's; steps before the oldest
+    /// reading are 0.
     fn recent<const N: usize>(&self, span_ms: f32, now: f32) -> [f32; N] {
         let (mut out, mut seen, clock) = ([f32::MIN; N], [false; N], clock_ms() as u32);
         let mut oldest = 0;
@@ -1862,8 +1836,7 @@ impl History {
     }
 }
 
-/// Loudness (about 2.5 s at the audio input's 50 readings a second), processor and graphics
-/// load and graphics temperature (about 30 s at 4 and 2 a second).
+/// Readings covering about 2.5 s of loudness (50 a second) and over 30 s of the others (at most 4).
 static LEVELS: History = History::new();
 static LOADS: History = History::new();
 static GRAPHICS_LOADS: History = History::new();
@@ -1875,8 +1848,7 @@ pub fn audio() -> Audio {
     }))
 }
 
-/// How busy the processor is, 0 to 1, as f32 bits: written by the processor input, read by every
-/// frame.
+/// The processor load, 0 to 1, as f32 bits.
 static LOAD: AtomicU32 = AtomicU32::new(0);
 
 pub fn set_load(v: f32) {
@@ -1888,7 +1860,7 @@ pub fn load() -> f32 {
     f32::from_bits(LOAD.load(Relaxed))
 }
 
-/// How busy the graphics card is, 0 to 1, as f32 bits: written by the graphics input.
+/// The graphics card load, 0 to 1, as f32 bits.
 static GRAPHICS_LOAD: AtomicU32 = AtomicU32::new(0);
 
 pub fn set_graphics_load(v: f32) {
@@ -1900,8 +1872,7 @@ pub fn graphics_load() -> f32 {
     f32::from_bits(GRAPHICS_LOAD.load(Relaxed))
 }
 
-/// The graphics card's temperature in °C (0 when unknown), as f32 bits: written by the graphics
-/// input.
+/// The graphics card's temperature in °C (0 when unknown), as f32 bits.
 static GRAPHICS_TEMPERATURE: AtomicU32 = AtomicU32::new(0);
 
 pub fn set_graphics_temperature(celsius: f32) {
@@ -1913,82 +1884,78 @@ pub fn graphics_temperature() -> f32 {
     f32::from_bits(GRAPHICS_TEMPERATURE.load(Relaxed))
 }
 
-/// What the game reported last about the player, each share 0 to 1: health (the games with
-/// health); flash, fire and whether the bomb is planted (Counter-Strike 2); mana, stunned and
-/// night (Dota 2, mana also League of Legends); revs from idle to the maximum (Forza); and
-/// whether a match or race is on (`live`, else the rest is left alone). Dota 2 also gives the
-/// seconds to respawn, buyback, disabled (stunned, silenced or hexed), smoked, the hero level,
-/// the ultimate ready, one bit per ability (0 to 5) and item slot (0 to 5) ready, and the
-/// player's kills and deaths. Counter-Strike 2 also gives smoked (standing in smoke), the
-/// round's kills (`kills`), the player's side (`team`, 1 CT and 2 T) and the round's winner
-/// while the round is over (`winner`); League of Legends the level and the hurt, healed and
-/// levelled moments.
+/// The state a game last reported. Shares run 0 to 1; `_at` fields are `clock` seconds, 0 for
+/// never.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Game {
+    /// A match, race or flight is on; the other fields count only then.
     pub live: bool,
     pub health: f32,
+    /// Counter-Strike 2: flash and fire, and the bomb planted.
     pub flashed: f32,
     pub burning: f32,
     pub planted: bool,
+    /// Dota 2 and League of Legends.
     pub mana: f32,
+    /// Dota 2.
     pub stunned: bool,
     pub night: bool,
+    /// Forza: from idle to the maximum.
     pub revs: f32,
+    /// Dota 2: the seconds to respawn, buyback ready, and stunned, silenced or hexed.
     pub respawn: f32,
     pub buyback: bool,
     pub disabled: bool,
+    /// Dota 2: smoked; Counter-Strike 2: standing in smoke.
     pub smoked: bool,
+    /// Dota 2 and League of Legends.
     pub level: f32,
+    /// Dota 2: the ultimate ready, and one bit per ability and item slot (0 to 5) ready.
     pub ultimate: bool,
     pub abilities: u8,
     pub items: u8,
+    /// The player's kills; in Counter-Strike 2, this round's.
     pub kills: f32,
     pub deaths: f32,
-    /// Dota 2 moments, as `clock` seconds when they last happened (0: not in this match): the
-    /// hero hurt (also the player in Counter-Strike 2), healed, levelled up, the player's kill,
-    /// a teleport.
+    /// The player hurt, healed and levelled up, a kill and a teleport.
     pub hurt_at: f32,
     pub healed_at: f32,
     pub levelled_at: f32,
     pub killed_at: f32,
     pub teleported_at: f32,
-    /// Dota 2 teams, 1 Radiant and 2 Dire (0 none): the player's, and the winner once the match
-    /// is decided.
+    /// 1 Radiant, Counter-Terrorists or blue; 2 Dire, Terrorists or orange; 0 none. The winner is
+    /// set once the match or round is decided.
     pub team: f32,
     pub winner: f32,
-    /// Dota 2: the seconds to respawn when the hero died, the abilities the hero has (up to 6),
-    /// the ultimate's slot plus one (0 none), one bit per item slot holding an item, and the
-    /// teleport scroll's cooldown.
+    /// Dota 2: the seconds to respawn at death, the abilities the hero has (up to 6), the
+    /// ultimate's slot plus one (0 none), one bit per item slot holding an item, and the teleport
+    /// scroll's cooldown.
     pub respawn_full: f32,
     pub ability_slots: f32,
     pub ultimate_slot: f32,
     pub items_held: u8,
     pub teleport_cooldown: f32,
-    /// Dota 2: seconds until each ability (0 to 5) and item slot (6 to 11) is ready again, and
-    /// the hero's other states (`Game::SILENCED` and on, as bits); Flight Simulator: the
-    /// aircraft's lights and warnings (`Game::NAV` and on).
+    /// Dota 2: seconds until each ability (0 to 5) and item slot (6 to 11) is ready.
     pub cooldowns: [f32; 12],
+    /// Bits: `Game::SILENCED` and on (Dota 2), `Game::NAV` and on (Flight Simulator).
     pub status: u8,
-    /// Counter-Strike 2: armour (0 to 1), and when the bomb was planted, defused and exploded
-    /// (`clock` seconds, 0 for not this round).
+    /// Counter-Strike 2: armour (0 to 1), and the bomb planted, defused and exploded this round.
     pub armour: f32,
     pub planted_at: f32,
     pub defused_at: f32,
     pub exploded_at: f32,
-    /// Forza: brake and throttle (0 to 1), the gear (0 for reverse), when the gear last
-    /// changed, how far the tyres slide past their grip (0 to 1) and the speed in metres a
-    /// second. Flight Simulator uses the throttle, the gear for how far it is down (0 to 1) and
-    /// the speed for the airspeed in knots.
+    /// Forza: brake and throttle (0 to 1), the gear (0 for reverse), the last gear change, how far
+    /// the tyres slide past their grip (0 to 1) and the speed in m/s. Flight Simulator: the
+    /// throttle, how far the gear is down (0 to 1) and the airspeed in knots.
     pub brake: f32,
     pub throttle: f32,
     pub gear: f32,
     pub shifted_at: f32,
     pub slip: f32,
     pub speed: f32,
-    /// Rocket League (`team` and `winner` 1 blue, 2 orange), for the viewed player: boost (0 to
-    /// 1), boosting and supersonic (these three only while spectating), overtime, the seconds
-    /// left, the goals of the player's team and of the other, the team that last touched the
-    /// ball (0 none) and its speed (0 to 1 of its top speed).
+    /// Rocket League, for the viewed player: boost (0 to 1), boosting and supersonic (only while
+    /// spectating), overtime, the seconds left, the goals of the player's team and of the other,
+    /// the team that last touched the ball (0 none) and its speed (0 to 1 of its top speed).
     pub boost: f32,
     pub boosting: bool,
     pub supersonic: bool,
@@ -1998,11 +1965,10 @@ pub struct Game {
     pub score_other: f32,
     pub ball_team: f32,
     pub ball_speed: f32,
-    /// Rocket League moments (`clock` seconds): the last ball hit with its team, power (0 to 1)
-    /// and whether the viewed player hit it; a kickoff countdown and the round starting; the
-    /// last goal with its team, power and whether the viewed player scored; a goal replay
-    /// running and the ball exploding at its end; a crossbar hit and its power; the viewed
-    /// player's last play (`Game::SHOT` and on); the viewed player demolished; the match ending.
+    /// Rocket League: the last ball hit, its team, power (0 to 1) and whether the viewed player hit
+    /// it; the kickoff countdown and the round start; the last goal, its team, power and whether
+    /// the viewed player scored; a goal replay running and its end; a crossbar hit and its power;
+    /// the viewed player's last play (`Game::SHOT` and on) and demolition; the match end.
     pub hit_at: f32,
     pub hit_team: f32,
     pub hit_power: f32,
@@ -2021,14 +1987,13 @@ pub struct Game {
     pub play: f32,
     pub demolished_at: f32,
     pub ended_at: f32,
-    /// Rocket League: each team's own colour (a club's) as the game sends it, 0xRRGGBB plus
-    /// one; 0 none.
+    /// Rocket League: each team's colour as the game sends it, 0xRRGGBB plus one; 0 none.
     pub blue_colour: f32,
     pub orange_colour: f32,
 }
 
 impl Game {
-    /// Bits of `Game::status`.
+    /// Dota 2 bits of `Game::status`.
     pub const SILENCED: u8 = 1;
     pub const HEXED: u8 = 2;
     pub const DISARMED: u8 = 4;
@@ -2041,9 +2006,8 @@ impl Game {
     pub const EPIC_SAVE: f32 = 3.0;
     pub const ASSIST: f32 = 4.0;
     pub const DEMOLITION: f32 = 5.0;
-    /// Flight Simulator (`Game::status` bits): the navigation lights, beacon, strobes and
-    /// landing lights switched on, the stall and overspeed warnings sounding, the aircraft on
-    /// the ground, the autopilot on.
+    /// Flight Simulator bits of `Game::status`: lights and autopilot on, warnings sounding, the
+    /// aircraft on the ground.
     pub const NAV: u8 = 1;
     pub const BEACON: u8 = 2;
     pub const STROBE: u8 = 4;
@@ -2054,14 +2018,13 @@ impl Game {
     pub const AUTOPILOT: u8 = 128;
 }
 
-/// Values in a `Game`: the first `SHARES` are shares and flags, kept to 0 to 1.
+/// Values in a `Game`; the first `SHARES` are kept to 0 to 1.
 pub const VALUES: usize = 83;
-/// Values of each game in a user effect's input block: the first ones, in their documented order.
+/// Values of each game in a user effect's input block: the first ones.
 const BLOCK_VALUES: usize = 54;
 const SHARES: usize = 9;
 
-/// The last `Game` of each game as f32 bits (the flags as 0 or 1): written by the game inputs,
-/// read by frames. One slot per game, so a scene can layer two game effects.
+/// The last `Game` of each game (`slot_index`) as f32 bits, flags as 0 or 1.
 static GAME: [[AtomicU32; VALUES]; 6] = [const { [const { AtomicU32::new(0) }; VALUES] }; 6];
 
 fn slot_index(game: Kind) -> usize {
@@ -2079,11 +2042,8 @@ fn slot(game: Kind) -> &'static [AtomicU32; VALUES] {
     &GAME[slot_index(game)]
 }
 
-/// Values of `Game` that glide from one game post to the next instead of jumping (seconds,
-/// eased): health, mana, night (a slow crossfade), the seconds to respawn (counting down
-/// evenly between the whole seconds the game sends), two slow trails that bars leave behind
-/// (what was just lost or spent) and armour; then states fading in and out (`FADES` on), and
-/// a slower lean (Rocket League's possession).
+/// Glides of `Game` values (seconds, eased): health, mana, night, the seconds to respawn, two bar
+/// trails, armour, the states of `fade` (`FADES` on) and, last, Rocket League's possession.
 const GLIDES: [(f32, bool); 20] = [
     (0.35, true),
     (0.35, true),
@@ -2107,11 +2067,11 @@ const GLIDES: [(f32, bool); 20] = [
     (0.9, true),
 ];
 
-/// The first glide used for states fading in and out (`fade`).
+/// The first glide `fade` uses.
 const FADES: usize = 7;
 
-/// Per game and glide: the value it glides to, the value it started from and the `clock`
-/// second it started, as f32 bits. Written by whichever frame first sees a new value.
+/// Per game and glide, as f32 bits: the value it glides to, the value it started from and the
+/// `clock` second it started.
 static GLIDING: [[[AtomicU32; 3]; GLIDES.len()]; 6] =
     [const { [const { [const { AtomicU32::new(0) }; 3] }; GLIDES.len()] }; 6];
 
@@ -2128,7 +2088,7 @@ fn glide(game: Kind, i: usize, to: f32) -> f32 {
     };
     let old = f32::from_bits(target.load(Relaxed));
     if old != to {
-        // an even countdown restarts at once when it goes up (a new death)
+        // a countdown that goes up restarts at once
         let start = if !eased && to > old { to } else { at_now(old) };
         from.store(start.to_bits(), Relaxed);
         at.store(now.to_bits(), Relaxed);
@@ -2137,7 +2097,7 @@ fn glide(game: Kind, i: usize, to: f32) -> f32 {
     at_now(to)
 }
 
-/// Hands the effects `game`'s state (from any thread; no lock, no allocation).
+/// Sets `game`'s state. From any thread; no lock, no allocation.
 pub fn set_game(game: Kind, g: Game) {
     for (i, (slot, v)) in slot(game).iter().zip(values(&g)).enumerate() {
         slot.store(
@@ -2147,7 +2107,7 @@ pub fn set_game(game: Kind, g: Game) {
     }
 }
 
-/// `g` as the numbers `GAME` keeps, flags as 0 or 1, in `live_state` order.
+/// `g` as the numbers `GAME` keeps, in `live_state` order.
 fn values(g: &Game) -> [f32; VALUES] {
     let flag = |b: bool| if b { 1.0 } else { 0.0 };
     let mut v = [0.0; VALUES];
@@ -2249,8 +2209,7 @@ pub fn game(game: Kind) -> Game {
     }
 }
 
-/// The state `game` last sent as it was sent, without gliding (what a game input compares its
-/// next post with).
+/// The state `game` last sent, without gliding.
 pub fn posted(game: Kind) -> Game {
     live_state(game)
 }
@@ -2258,14 +2217,12 @@ pub fn posted(game: Kind) -> Game {
 /// Whether a game with no match running shows a sample match (`sample_when_idle`).
 static SAMPLE: AtomicBool = AtomicBool::new(false);
 
-/// Game effects in this process show a sample match while their game runs none, so a preview
-/// shows every part; the devices' own process leaves it off.
+/// Makes games with no match running show a sample match, in this process only.
 pub fn sample_when_idle(on: bool) {
     SAMPLE.store(on, Relaxed);
 }
 
-/// A match in progress with something in every part: health and mana partly full, one ability
-/// and one item recovering, one item slot empty, armour and two kills, a car under way.
+/// A match in progress with something in every part.
 fn sample(game: Kind) -> Game {
     Game {
         live: true,
@@ -2287,7 +2244,7 @@ fn sample(game: Kind) -> Game {
         level: 6.0,
         revs: if game == Kind::Forza { 0.6 } else { 0.0 },
         speed: 30.0,
-        // the flight's gear down with the navigation lights and beacon on
+        // Flight Simulator: the gear down, navigation lights and beacon on
         gear: if game == Kind::FlightSim { 1.0 } else { 3.0 },
         status: if game == Kind::FlightSim {
             Game::NAV | Game::BEACON
@@ -2385,12 +2342,12 @@ fn live_state(game: Kind) -> Game {
     }
 }
 
-/// The game playing a demo of one of its events (`Kind::events`): its place in `Kind::ALL` plus
-/// one (0: none), the event, and the `clock` second it began.
+/// The demo playing: its game's place in `Kind::ALL` plus one (0: none), the event (`Kind::events`)
+/// and the `clock` second it began.
 static DEMO: [AtomicU32; 3] = [const { AtomicU32::new(0) }; 3];
 
-/// Plays one round of `game`'s event `event` (`Kind::events`) in place of the game's own state,
-/// or ends the one playing (`None`).
+/// Plays `game`'s event `event` (`Kind::events`) once in place of its own state; `None` ends the
+/// one playing.
 pub fn demo(game: Kind, event: Option<u8>) {
     let id = Kind::ALL
         .iter()
@@ -2401,12 +2358,12 @@ pub fn demo(game: Kind, event: Option<u8>) {
     DEMO[0].store(if event.is_some() { id } else { 0 }, Relaxed);
 }
 
-/// Whether a demo of `game`'s events plays now (`demo`).
+/// Whether a demo of `game` is playing.
 pub fn demo_playing(game: Kind) -> bool {
     demo_state(game).is_some()
 }
 
-/// The state a demo of `game` shows now, while one plays.
+/// The state of the demo of `game`, while one plays.
 fn demo_state(game: Kind) -> Option<Game> {
     let id = DEMO[0].load(Relaxed);
     if id == 0 || Kind::ALL.get(id as usize - 1) != Some(&game) {
@@ -2419,7 +2376,7 @@ fn demo_state(game: Kind) -> Option<Game> {
     if !(0.0..1.0).contains(&p) {
         return None;
     }
-    // alive in a match, everything ready, then the event
+    // in a match with everything ready
     let mut g = Game {
         live: true,
         health: 1.0,
@@ -2442,7 +2399,7 @@ fn demo_state(game: Kind) -> Option<Game> {
         return Some(g);
     }
     match (game, name) {
-        // full at first, then the hit
+        // full, then the hit
         (_, "Hurt") if p > 0.15 => (g.health, g.hurt_at) = (0.6, at + 0.15 * length),
         (_, "Healed") => (g.health, g.healed_at) = (0.5 + 0.4 * p.min(0.2) * 5.0, at),
         (_, "Low health") => g.health = 0.15,
@@ -2453,7 +2410,7 @@ fn demo_state(game: Kind) -> Option<Game> {
             (g.health, g.armour, g.hurt_at) = (0.85, 0.5, at + 0.15 * length)
         }
         (_, "Cast an ability") => {
-            // ability 1 and item 1 recover over 4 s, then are ready again
+            // ability 1 and item 1 recover over 4 s
             let left = (4.0 - p * length).max(0.0);
             (g.cooldowns[0], g.cooldowns[6]) = (left, left);
             if left > 0.0 {
@@ -2465,7 +2422,7 @@ fn demo_state(game: Kind) -> Option<Game> {
         (_, "Disarmed") => g.status = Game::DISARMED,
         (_, "Broken") => g.status = Game::BROKEN,
         (_, "Ultimate ready") => {
-            // the ultimate recovers over 2 s, then is ready
+            // the ultimate recovers over 2 s
             let left = (2.0 - p * length).max(0.0);
             g.cooldowns[3] = left;
             if left > 0.0 {
@@ -2474,14 +2431,14 @@ fn demo_state(game: Kind) -> Option<Game> {
         }
         (_, "Magic immune") => g.status = Game::MAGIC_IMMUNE,
         (_, "In a smoke") => g.smoked = true,
-        // the last ten seconds of the bomb's forty
+        // the bomb's last 10 s
         (_, "Bomb planted") => (g.planted, g.planted_at) = (true, at - 30.0),
         (_, "Bomb defused") => g.defused_at = at,
         (_, "Bomb exploded") => g.exploded_at = at,
         (_, "Round won") => g.winner = 1.0,
         (_, "Round lost") => g.winner = 2.0,
         (_, "Gear change") => {
-            // a shift halfway: the revs drop and climb again
+            // a shift halfway
             g.shifted_at = at + length / 2.0;
             (g.revs, g.gear) = match p < 0.5 {
                 true => (0.6 + 0.7 * p, 3.0),
@@ -2508,7 +2465,7 @@ fn demo_state(game: Kind) -> Option<Game> {
         (_, "Lights on") => {
             g.status = Game::NAV | Game::BEACON | Game::STROBE | Game::LANDING;
         }
-        // the gear travels for most of it, then shows down
+        // down before the demo ends
         (_, "Gear down") => g.gear = (p * 1.4).min(1.0),
         (_, "Take-off") => (g.throttle, g.speed) = ((p * 3.0).min(1.0), 140.0 * p),
         (_, "Stall warning") => g.status = Game::STALL,
@@ -2518,8 +2475,8 @@ fn demo_state(game: Kind) -> Option<Game> {
     Some(g)
 }
 
-/// Rocket League's demo `name` into `g` at `p` of its `length` seconds from `at`: the viewed
-/// player on blue, one goal each, the ball with blue, then the event a fifth of a second in.
+/// Sets `g` to Rocket League's demo `name` at `p` (0 to 1) of its `length` seconds from `at`, the
+/// viewed player on blue.
 fn rocket_demo(g: &mut Game, name: &str, p: f32, at: f32, length: f32) {
     (g.health, g.boost, g.team) = (0.0, 0.0, 1.0);
     (g.score, g.score_other, g.ball_team, g.ball_speed) = (1.0, 1.0, 1.0, 0.3);
@@ -2567,7 +2524,7 @@ fn rocket_demo(g: &mut Game, name: &str, p: f32, at: f32, length: f32) {
     }
 }
 
-/// Nanoseconds added to `clock_base`'s elapsed time to give `effect_time` (`set_effect_time`).
+/// Nanoseconds from `clock_base`'s elapsed time to `effect_time`.
 static EFFECT_OFFSET: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(0);
 
 fn clock_base() -> &'static Instant {
@@ -2575,43 +2532,40 @@ fn clock_base() -> &'static Instant {
     BASE.get_or_init(Instant::now)
 }
 
-/// Seconds on the effects' clock: the time every effect is drawn at, the same for every device
-/// and, once `set_effect_time` has been given the devices' reading, in the window's previews, so
-/// a canvas shows the moment the LEDs show.
+/// Seconds on the effects' clock, the time every effect is drawn at; `set_effect_time` aligns it
+/// with another process.
 pub fn effect_time() -> f64 {
     let ns = clock_base().elapsed().as_nanos() as i64 + EFFECT_OFFSET.load(Relaxed);
     ns as f64 / 1e9
 }
 
-/// Sets the effects' clock to read `secs` now (the devices' reading, in the window).
+/// Sets the effects' clock to read `secs` now.
 pub fn set_effect_time(secs: f64) {
     let ns = (secs * 1e9) as i64 - clock_base().elapsed().as_nanos() as i64;
     EFFECT_OFFSET.store(ns, Relaxed);
 }
 
-/// The time game moments are stamped with and measured against: the effects' clock
-/// (`effect_time`), so a moment the devices stamped reads the same in the window.
+/// `effect_time` as f32: the time game moments are stamped with and measured against.
 pub fn clock() -> f32 {
     effect_time() as f32
 }
 
-/// The screen as a grid of cells (columns, rows), each the average colour under it.
+/// Columns and rows of the screen grid, each cell the average colour under it.
 pub const SCREEN: (usize, usize) = (48, 27);
 
 type Grid = [AtomicU32; SCREEN.0 * SCREEN.1];
 
-/// The last screen grid, row by row, as 0x00RRGGBB: written by the screen input, read by frames.
+/// The last screen grid, row by row, as 0x00RRGGBB.
 static SCREEN_PX: Grid = [const { AtomicU32::new(0) }; SCREEN.0 * SCREEN.1];
-/// The same for a picture sent to this PC.
+/// The grid of a picture sent to this PC, likewise.
 static REMOTE_PX: Grid = [const { AtomicU32::new(0) }; SCREEN.0 * SCREEN.1];
 
-/// Hands the effects the screen grid, `SCREEN.0 * SCREEN.1` cells row by row (extra cells are
-/// ignored; no lock, no allocation).
+/// Sets the screen grid, row by row; extra cells are ignored. No lock, no allocation.
 pub fn set_screen(cells: &[Rgb]) {
     fill(&SCREEN_PX, cells);
 }
 
-/// Hands the effects a picture sent to this PC, as `set_screen` does the screen.
+/// Sets the grid of a picture sent to this PC, as `set_screen`.
 pub fn set_remote(cells: &[Rgb]) {
     fill(&REMOTE_PX, cells);
 }
@@ -2624,13 +2578,12 @@ fn fill(px: &Grid, cells: &[Rgb]) {
 
 pub use shimmer_canvas::{from_light, to_light};
 
-/// The screen's colour at `x` and `y` (0 to 1), running smoothly from the middle of one cell of
-/// the grid to the next.
+/// The screen's colour at `x` and `y` (0 to 1), interpolated between cells.
 pub fn screen_at(x: f32, y: f32) -> [f32; 3] {
     grid_at(&SCREEN_PX, x, y)
 }
 
-/// That picture's colour there.
+/// The colour of the picture sent to this PC, as `screen_at`.
 pub fn remote_at(x: f32, y: f32) -> [f32; 3] {
     grid_at(&REMOTE_PX, x, y)
 }
@@ -2652,10 +2605,10 @@ fn grid_at(px: &Grid, x: f32, y: f32) -> [f32; 3] {
     })
 }
 
-/// Fully saturated colour at hue `h` turns (any real; the fraction counts).
+/// The fully saturated colour at hue `h`, in turns.
 fn hue(h: f32) -> Rgb {
     let h = h.rem_euclid(1.0) * 6.0;
-    // channel n: full near its sector, off opposite, linear in between (the HSV hexcone)
+    // one channel of the HSV hexcone
     let ch = |n: f32| {
         let k = (n + h) % 6.0;
         ((1.0 - k.min(4.0 - k).clamp(0.0, 1.0)) * 255.0).round() as u8
@@ -2667,8 +2620,8 @@ fn scale(c: Rgb, v: f32) -> Rgb {
     c.map(|x| (f32::from(x) * v.clamp(0.0, 1.0)).round() as u8)
 }
 
-/// Paints `past` (0 to 1, newest first) as rings from `centre`: the centre shows the newest
-/// value, the farthest corner the oldest, each between `quiet` (0) and `loud` (1).
+/// Paints `past` (0 to 1, newest first) as rings from `centre` to the farthest corner, each between
+/// `quiet` (0) and `loud` (1).
 fn rings(c: &mut Canvas, past: &[f32; RINGS], loud: Rgb, quiet: Rgb, (cx, cy): (f32, f32)) {
     let (fx, fy) = (cx.max(WIDTH as f32 - cx), cy.max(HEIGHT as f32 - cy));
     let step = (RINGS - 1) as f32 / (fx * fx + fy * fy).sqrt();
@@ -2689,8 +2642,7 @@ fn mix(a: Rgb, b: Rgb, v: f32) -> Rgb {
     [0, 1, 2].map(|i| (f32::from(a[i]) + (f32::from(b[i]) - f32::from(a[i])) * v).round() as u8)
 }
 
-/// Between `a` and `b` through the hues in between (the shorter way round), so the middle of
-/// red and green is a full yellow instead of a dull mix; brightness and saturation change evenly.
+/// Between `a` and `b` the shorter way round the hues; saturation and brightness change evenly.
 fn blend(a: Rgb, b: Rgb, v: f32) -> Rgb {
     let v = v.clamp(0.0, 1.0);
     let ([ha, sa, va], [hb, sb, vb]) = (hsv(a), hsv(b));
@@ -2702,7 +2654,7 @@ fn blend(a: Rgb, b: Rgb, v: f32) -> Rgb {
     };
     let d = (hb - ha + 0.5).rem_euclid(1.0) - 0.5;
     let (s, val) = (sa + (sb - sa) * v, va + (vb - va) * v);
-    // the full colour at that hue, washed towards white by 1 - s, at brightness val
+    // that hue washed towards white by 1 - s, at brightness val
     hue(ha + d * v).map(|c| ((255.0 - (255.0 - f32::from(c)) * s) * val).round() as u8)
 }
 
@@ -2721,7 +2673,7 @@ fn hsv(c: Rgb) -> [f32; 3] {
 }
 
 /// How much of the point `at` (0 to 1 along a bar) a bar filled to `level` covers, with a soft
-/// edge so the bar's end moves smoothly across an LED instead of jumping from one to the next.
+/// edge.
 fn cover(at: f32, level: f32) -> Option<f32> {
     let a = ((level - at) / 0.04 + 0.5).clamp(0.0, 1.0);
     (level > 0.0 && a > 0.0).then_some(a)
@@ -2756,7 +2708,7 @@ fn value_noise(x: f32, y: f32) -> f32 {
 mod tests {
     use super::*;
 
-    /// Held by each test that sets the games' state, which is one for the whole process.
+    /// Held by each test that sets the games' state, which the process shares.
     static GAMES: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
     #[test]
@@ -2786,7 +2738,7 @@ mod tests {
 
     #[test]
     fn the_effect_clock_takes_another_reading_and_runs_on_from_it() {
-        // a millisecond on, so the tests running beside it see no jump
+        // 1 ms on: no jump for tests running in parallel
         let to = effect_time() + 0.001;
         set_effect_time(to);
         let first = effect_time();
@@ -2806,7 +2758,7 @@ mod tests {
         assert_eq!(blend([10, 20, 90], [10, 20, 90], 0.3), [10, 20, 90]);
         assert_eq!(cover(0.5, 0.0), None);
         assert_eq!((cover(0.2, 0.5), cover(0.9, 0.5)), (Some(1.0), None));
-        // League's night glide is used by nothing else
+        // a glide no other test uses
         glide(Kind::League, 2, 0.0);
         assert!(glide(Kind::League, 2, 1.0) < 0.01, "starts where it was");
         std::thread::sleep(std::time::Duration::from_millis(300));
@@ -2817,7 +2769,7 @@ mod tests {
     #[test]
     fn item_slots_follow_the_fill_direction_and_the_sample_has_every_part() {
         let mut e = Kind::Dota2.defaults();
-        // Items sit in [0, 163, 320, 37]: six slots from the left, then from the bottom
+        // the items' box is [0, 163, 320, 37]
         let (cells, ult) = e.slots(3);
         assert_eq!((cells.len(), ult), (6, 0));
         assert!(
@@ -2862,7 +2814,7 @@ mod tests {
 
     #[test]
     fn rings_show_the_value_now_at_the_centre_and_earlier_ones_farther_out() {
-        // a history of its own: the shared ones are written by the other test at the same time
+        // its own history: other tests write the shared ones
         let h = History::new();
         h.push(1.0);
         let past = h.recent::<RINGS>(200.0, 1.0);
@@ -2889,7 +2841,7 @@ mod tests {
     fn every_effect_draws_without_allocating_and_moves_with_time() {
         let _turn = GAMES.lock();
         let mut c = Canvas::default();
-        // user effects come from files: their own test in `user` draws them
+        // user effects are drawn by the test in `user`
         for (n, &kind) in Kind::ALL[..Kind::ALL.len() - 1].iter().enumerate() {
             let e = kind.defaults();
             set_audio(Audio::default());
@@ -2909,12 +2861,12 @@ mod tests {
             }
             e.render(0.0, &mut c);
             let first = c.px.to_vec();
-            // the audio, screen, processor and game effects move with what they hear, see and measure
+            // every live input changes
             set_load(0.7);
             set_graphics_load(0.7);
             set_graphics_temperature(70.0);
             set_time_of_day(40_000 + 7 * n as u32);
-            // a new spot each time: earlier rings may still be at their first size
+            // a new spot each time: earlier rings may not have grown yet
             key_pressed(0.05 + 0.03 * n as f32, 0.6);
             set_audio(Audio {
                 level: 0.6,
@@ -2951,7 +2903,6 @@ mod tests {
                     ability_slots: 4.0,
                     ultimate_slot: 4.0,
                     items_held: 0b111,
-                    // the flight's beacon turns
                     status: if g == Kind::FlightSim {
                         Game::BEACON
                     } else {
@@ -2978,7 +2929,7 @@ mod tests {
                 assert_ne!(first, c.px.to_vec(), "{kind:?} did not move");
             }
         }
-        // a demo plays an event in place of the game's state, then gives it back
+        // a demo replaces the game's state, then gives it back
         let death = Kind::Dota2
             .events()
             .iter()
@@ -2987,7 +2938,7 @@ mod tests {
         assert!(game(Kind::Dota2).live && game(Kind::Dota2).respawn > 0.0);
         demo(Kind::Dota2, None);
         assert_eq!(game(Kind::Dota2).respawn, 0.0);
-        // the inputs survive a trip to another program
+        // the inputs survive a round trip
         let taken = inputs();
         assert!(!taken.screen.is_empty() && !taken.keys_ago.is_empty() && taken.games[1][0] != 0);
         set_inputs(&Inputs::default());
@@ -3003,7 +2954,7 @@ mod tests {
                 taken.keys_ago.len()
             )
         );
-        // a key keeps its spot across the trip (only its age moves with the clocks)
+        // a key keeps its spot; its age moves with the clock
         let spots = |i: &Inputs| i.keys_ago.iter().map(|&(_, at)| at).collect::<Vec<_>>();
         assert_eq!(spots(&back), spots(&taken));
         assert_eq!(
@@ -3014,7 +2965,7 @@ mod tests {
 
     #[test]
     fn each_part_keeps_its_own_box_and_older_files_get_the_kind_defaults() {
-        // mana alone stays where it sits among the others, and a moved copy moves alone
+        // a part keeps its place while others are off; a moved one moves alone
         let mut mana = Kind::Dota2.defaults();
         mana.extra.parts_off = 0xFFFF & !(1 << 1);
         assert_eq!(mana.place(1), [0.0, 75.0, 320.0, 38.0]);
@@ -3039,7 +2990,7 @@ mod tests {
         .unwrap();
         assert_eq!(old.kind, Kind::Dota2);
         assert_eq!(old.extra, Kind::Dota2.defaults().extra);
-        // saved with fewer colours: those kept, the rest the kind's own
+        // fewer stored colours: the rest are the kind's own
         let partial: Effect = serde_json::from_str(
             r#"{"kind":"Dota2","speed":40,"size":50,"colour":[1,2,3],"colour2":[4,5,6],
                 "extra":{"numbers":[2],"colours":[[9,9,9]],"parts_off":4}}"#,

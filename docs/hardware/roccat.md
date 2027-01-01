@@ -1,14 +1,13 @@
 # ROCCAT mice, keyboards, headsets, dock and mat (USB)
 
-Driven from `data/protocols/roccat-*.toml`; each file's header lists its exact bytes. Vendor
-`1E7D`.
+Driven from `data/protocols/roccat-*.toml`; each file lists its exact bytes. Vendor `1E7D`.
 
 | Devices | Reports | Start | Each frame |
 |---|---|---|---|
 | Burst Core, Burst Pro, Kain 100, Kain 120, Kone Pro, Kone AIMO, Kone AIMO Remastered, Kone XP, Kova AIMO | Feature | `0E 06 01 01 00 FF` (software control) | `0D` with the report length and the colours (`0A 08` on the Kova); 1 ms rest |
 | Kain 200 AIMO (cable) | Feature, 22 bytes, interface 2 | | `08 09 33 00`, two colours, the XOR of bytes 0 to 9 |
 | Kone Pro Air (receiver and cable) | Output, 65 bytes | | `10 10 0B 00 09 64 64 64 06` and the colours; 5 ms rest |
-| Burst Pro Air, Kone XP Air (receiver and cable) | Feature `06`, 30 bytes, with the device index | Lighting setup reports, 30 to 70 ms apart | `4D 06`, the colour count and the colours |
+| Burst Pro Air, Kone XP Air (receiver and cable) | Feature `06`, 30 bytes, with the device index | Lighting setup reports, 30 to 70 ms apart | `4D 06`, a length byte and the colours |
 | Kone XP Air dock | Feature | Dock lighting setup (`02`, 39 bytes), `01 FF FF` | `03` and four colours, each followed by `FF` |
 | Sense AIMO | Feature | `01 FF` | `03` and two colours, each followed by `FF` |
 | Sense AIMO XXL | Feature; start on interface 0 (usage page `FF01`), colours on interface 3 (usage page `0001`, usage `0000`) | `01 FF` | `03` and two colours, each followed by `FF` |

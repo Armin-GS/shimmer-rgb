@@ -1,7 +1,5 @@
-# Fantech K24 (shares its product ID with the MAXFIT61). Output reports of 64 bytes, report ID 01,
-# on HID interface 2 (usage page FF1B, usage 91). Start: the seven setup reports of the MAXFIT61.
-# Each frame: 10 reports (01 0F, the bank, 00, the report number, the byte count) with each key's
-# red, green and blue at its place. Volatile: effects and the save command are never sent.
+# Fantech K24 (same product ID as the MAXFIT61): 01 0F, the bank, 00, the report number, the byte
+# count, the colours. Volatile: effects and the save command are never sent.
 report = "output"
 length = 64
 per_packet = 21

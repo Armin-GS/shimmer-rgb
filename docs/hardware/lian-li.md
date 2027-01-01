@@ -18,11 +18,11 @@ Colours go out as R, B, G, each LED scaled down so that red, green and blue add 
 Not driven: Uni Hub SL (`A100`, no per-LED colours over HID), the original Uni Hub (`7750`)
 and the AL10 hub (USB control transfers), and GA II coolers.
 
-Fan channels start empty: add the fans in chain order, with 16 LEDs per SL V2 fan and 20 per
-SL Infinity or AL fan (inner or fan ring first, then the outer or edge ring). The Strimer's
-24-pin cable has a fixed size; its GPU cable output takes 108 or 162 LEDs.
+Fan channels start empty and take fans in chain order: 16 LEDs per SL V2 or AL V2 fan, 20 per SL
+Infinity or AL fan (inner or fan ring first, then the outer or edge ring). The Strimer's 24-pin
+cable has a fixed size; its GPU cable output takes 108 or 162 LEDs.
 
-Motherboard sync must be off in L-Connect: the driver never changes it.
+Motherboard sync must be off in the maker's software: the driver never changes it.
 
 ## Commands
 
@@ -44,10 +44,11 @@ Motherboard sync must be off in L-Connect: the driver never changes it.
 | All | Other effects | `10`+channel with another effect | The hub's own effects | Volatile | No |
 
 Report sizes: 353 bytes on the SL V2 and SL Infinity, 65 (fan count and show) and 146
-(colours) on the AL, 255 on the Strimer. A 5 ms pause follows each hub report (on the SL Infinity instead 12 ms after each channel and
-7 ms after each frame); the Strimer
-takes at most one frame every 100 ms, because faster frames stutter.
+(colours) on the AL, 255 on the Strimer. A 5 ms pause follows each hub report (on the SL Infinity
+instead 12 ms after each channel and 7 ms after each frame). The Strimer takes at most one frame
+every 100 ms; faster frames stutter.
 
 ## Tier
 
-Caution (`../safety.md` rule 13): the fan count of each channel, or the Strimer's strip mode, is set (volatile) before the colours.
+Caution (`../safety.md` rule 13): the fan count of each channel, or the Strimer's strip mode, is set
+(volatile) before the colours.

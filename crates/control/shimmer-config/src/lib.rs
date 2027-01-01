@@ -1,6 +1,4 @@
-//! Settings storage, one TOML file per kind of setting: what is plugged into each ARGB header (an
-//! ordered chain of components) and the colours each device
-//! showed last, restored when the daemon starts.
+//! Settings storage, one TOML file per kind of setting.
 
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use shimmer_canvas::Shape;
@@ -10,55 +8,51 @@ pub mod backlight;
 pub use backlight::Backlight;
 pub mod tune;
 
-/// One thing on a header: a fan, pump, strip or backlight. Chained components take consecutive LED ranges;
-/// `copies` are identical items on a splitter that share one range.
+/// A part on a header: a fan, pump, strip or backlight. Chained components take consecutive LED
+/// ranges; `copies` are identical parts on a splitter that share one range.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Component {
     pub name: String,
     pub kind: String,
     pub leds: u16,
     pub copies: u8,
-    /// Where it sits on the canvas; none until it is placed in the layout editor.
+    /// Its place on the canvas; None until placed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub place: Option<Place>,
-    /// Each LED in mm from the component's centre, before scale and rotation, when set in the LED
-    /// editor; empty (or a count that no longer matches `leds`) follows the shape.
+    /// Each LED in mm from the component's centre, before scale and rotation. With another count
+    /// than `leds`, the LEDs follow the shape.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub spots: Vec<[f32; 2]>,
-    /// Further places an LED lights (one LED seen in two spots, as on some pump heads).
+    /// Second places of LEDs that light two spots.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub extra: Vec<Extra>,
-    /// White balance: red, green and blue in percent, applied to everything this component shows
-    /// (none: 100 each).
+    /// White balance: red, green and blue in percent (None: 100 each).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub balance: Option<[u8; 3]>,
-    /// The order the component reads red, green and blue in, as "GRB", where the header's own
-    /// order differs (none: as the header).
+    /// Its colour order, the letters R, G and B once each, relative to the header's (None: RGB).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub order: Option<String>,
-    /// Gamma applied to each channel before the white balance, 1 to 3 (1: colours as sent; none:
-    /// `usual_gamma`).
+    /// Gamma applied to each channel before the white balance, 1 to 3 (None: `usual_gamma`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gamma: Option<f32>,
-    /// Width in mm of the round patch of the canvas each LED averages (none: the one point under
-    /// it); with `slices`, how far each LED's zone grows.
+    /// Diameter in mm of the canvas patch each LED averages (None: one point); with `slices`, how
+    /// far each LED's zone grows.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub led_size: Option<f32>,
-    /// Each LED averages a zone in its slice of the circle (`shimmer_canvas::Wedge`) instead of
-    /// a round patch; for fans and pumps.
+    /// Each LED averages a zone in its slice of the circle (`shimmer_canvas::Wedge`) instead of a
+    /// round patch; fans and pumps only.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub slices: bool,
-    /// Taken off the canvas on the Layout page: an output that is on does not place it again.
+    /// Taken off the canvas by the user; it is not placed again automatically.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub off_canvas: bool,
-    /// The canvas of the layout it sits on: 0 the main one, else a space's id.
+    /// The canvas it sits on: 0 the main one, else a space's id.
     #[serde(default, skip_serializing_if = "is_main")]
     pub space: u16,
-    /// Which part of the picture each zone copies, for a backlight (`Component::zones`).
+    /// The zones of a backlight, as set (`Component::zones`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub backlight: Option<Backlight>,
-    /// Colours matched by eye to the screen it sits behind (`tune`); any of them take the place of
-    /// its gamma and white balance.
+    /// Colours matched by eye (`tune`); a backlight with any ignores its gamma and white balance.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub matches: Vec<tune::Match>,
 }
@@ -67,8 +61,8 @@ fn is_main(n: &u16) -> bool {
     *n == 0
 }
 
-/// The channel each LED of a component reading colours in `order` ("GRB") takes from red (0),
-/// green (1) and blue (2); in order for anything that is not the three letters once each.
+/// The channel (0 red, 1 green, 2 blue) each position of `order` takes; RGB unless `order` is the
+/// three letters once each.
 pub fn channels(order: &str) -> [u8; 3] {
     let mut out = [3; 3];
     for (o, c) in out.iter_mut().zip(order.bytes()) {
@@ -84,18 +78,17 @@ pub fn channels(order: &str) -> [u8; 3] {
 }
 
 // ─── Known parts ──────────────────────────────────────────────────
-/// A known part's LED layout (`data/components.toml`): its LEDs in chain order, in mm from its
-/// centre.
+/// A known part's LED layout (`data/components.toml`): LEDs in chain order, in mm from its centre.
 #[derive(Clone, Debug, Deserialize)]
 pub struct Model {
     pub name: String,
     pub brand: String,
-    /// One of the component kinds: Fan, Pump, Strip or Other.
+    /// A component kind: Fan, Pump, Strip or Other.
     pub kind: String,
     pub spots: Vec<[f32; 2]>,
 }
 
-/// Every known part, by brand and then name.
+/// Every known part, by brand, then name.
 pub fn models() -> &'static [Model] {
     static MODELS: std::sync::OnceLock<Vec<Model>> = std::sync::OnceLock::new();
     MODELS.get_or_init(|| {
@@ -118,9 +111,9 @@ pub struct Extra {
     pub at: [f32; 2],
 }
 
-/// A component's place on the canvas: centre in mm from the canvas's top left, rotation in
-/// degrees clockwise, scale along its own width and height (1 is its real size; a negative width
-/// mirrors it, so its LEDs run the other way), and its shape when the user chose one.
+/// A component's place on the canvas: centre in mm from the top left, rotation in degrees
+/// clockwise, scale along its own width and height (1: real size; negative: mirrored), and its
+/// shape when chosen.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Place {
     pub x: f32,
@@ -139,7 +132,7 @@ fn one() -> f32 {
 }
 
 impl Place {
-    /// Where a component lands when it is placed: the canvas centre, real size.
+    /// The default canvas's centre, at real size.
     pub const CENTRE: Place = Place {
         x: 320.0,
         y: 200.0,
@@ -151,7 +144,7 @@ impl Place {
 }
 
 impl Component {
-    /// The shape chosen in the layout, else a ring for fans and pumps and a line for the rest.
+    /// The chosen shape, else a ring for fans and pumps and a line for the rest.
     pub fn shape(&self) -> Shape {
         match self.place.and_then(|p| p.shape) {
             Some(s) => s,
@@ -167,8 +160,7 @@ impl Component {
         })
     }
 
-    /// Takes `model`'s name, kind, LED count and LED layout; where it sits, its copies, colour
-    /// calibration and sampling stay.
+    /// Takes `model`'s name, kind, LED count and LED layout; everything else stays.
     pub fn use_model(&mut self, model: &Model) {
         self.name.clone_from(&model.name);
         self.kind.clone_from(&model.kind);
@@ -177,21 +169,20 @@ impl Component {
         self.extra.clear();
     }
 
-    /// A backlight's zones: as set, else shared out over a canvas of the usual shape; none for
-    /// every other kind.
+    /// A backlight's zones, as set or spread over a canvas of the usual shape; None for other
+    /// kinds.
     pub fn zones(&self) -> Option<Backlight> {
         (self.kind == backlight::KIND).then(|| {
             (self.backlight.clone()).unwrap_or_else(|| Backlight::new(self.leds, USUAL_SHAPE))
         })
     }
 
-    /// Whether its colours follow matches made by eye: a backlight's do.
+    /// Whether its colours follow matches made by eye; backlights only.
     pub fn matched(&self) -> bool {
         self.kind == backlight::KIND && !self.matches.is_empty()
     }
 
-    /// The gamma it has until one is set: a backlight gives the light the screen gives for a
-    /// colour (2.2), everything else shows colours as sent (1).
+    /// The default gamma: 2.2 for a backlight, which then gives the light a screen gives, else 1.
     pub fn usual_gamma(&self) -> f32 {
         if self.kind == backlight::KIND {
             2.2
@@ -211,7 +202,7 @@ impl Component {
             .then(|| shimmer_canvas::Wedge::around(&self.locals(), self.led_size.unwrap_or(0.0)))
     }
 
-    /// Whether its LEDs were placed one by one in the LED editor.
+    /// Whether its LEDs have positions of their own (`spots`).
     pub fn custom(&self) -> bool {
         self.spots.len() == usize::from(self.leds)
     }
@@ -236,7 +227,7 @@ impl Component {
     }
 
     // ── LED editor ───────────────────────────────────────────────
-    /// Back to a preset shape: its own spots and extra spots are dropped.
+    /// Sets a preset shape, dropping its own spots and extra spots.
     pub fn set_shape(&mut self, shape: Shape) {
         self.spots.clear();
         self.extra.clear();
@@ -245,8 +236,8 @@ impl Component {
         }
     }
 
-    /// LEDs in rows and columns 20 mm apart, as square as the count allows, left to right then
-    /// top to bottom.
+    /// Arranges the LEDs in rows and columns 20 mm apart, as square as the count allows, left to
+    /// right, then top to bottom.
     pub fn set_grid(&mut self) {
         let n = usize::from(self.leds);
         let cols = (n as f32).sqrt().ceil().max(1.0) as usize;
@@ -258,7 +249,7 @@ impl Component {
         self.extra.clear();
     }
 
-    /// LED `led` to `at` (mm from the centre); the other LEDs keep where they are now.
+    /// Moves LED `led` to `at` (mm from the centre).
     pub fn move_led(&mut self, led: usize, at: [f32; 2]) {
         self.make_custom();
         if let Some(s) = self.spots.get_mut(led) {
@@ -266,7 +257,7 @@ impl Component {
         }
     }
 
-    /// Moves LEDs `leds` by `by` mm; the others keep where they are.
+    /// Moves LEDs `leds` by `by` mm.
     pub fn move_leds(&mut self, leds: &[usize], by: [f32; 2]) {
         self.make_custom();
         for &i in leds {
@@ -297,7 +288,7 @@ impl Component {
     }
 
     /// Centres the LEDs (second spots included) on the component's centre and moves its place the
-    /// other way, so no LED moves on the canvas and its box fits the LEDs.
+    /// other way, so no LED moves on the canvas.
     pub fn fit_box(&mut self) {
         let all: Vec<(f32, f32)> = self
             .locals()
@@ -327,7 +318,7 @@ impl Component {
         }
     }
 
-    /// Runs the LEDs the other way: LED 1 takes the last LED's spot.
+    /// Reverses the LEDs: LED 1 takes the last LED's spot.
     pub fn reverse_leds(&mut self) {
         self.make_custom();
         self.spots.reverse();
@@ -347,7 +338,7 @@ impl Component {
             .for_each(|e| e.led = (e.led + n - 1) % n);
     }
 
-    /// A second spot for LED `led`, 15 mm right of its first (one per LED).
+    /// Gives LED `led` a second spot, 15 mm right of its first; one per LED.
     pub fn add_spot(&mut self, led: u16) {
         let Some(&(x, y)) = self.locals().get(usize::from(led)) else {
             return;
@@ -376,7 +367,7 @@ impl Component {
     }
 }
 
-/// The middle of the bounds of `points`; none without points.
+/// The middle of the bounds of `points`; None without points.
 fn middle(points: &[(f32, f32)]) -> Option<(f32, f32)> {
     let first = *points.first()?;
     let (lo, hi) = points.iter().fold((first, first), |(lo, hi), &(x, y)| {
@@ -385,7 +376,7 @@ fn middle(points: &[(f32, f32)]) -> Option<(f32, f32)> {
     Some(((lo.0 + hi.0) / 2.0, (lo.1 + hi.1) / 2.0))
 }
 
-/// What is plugged into one output, in chain order, with the output's name and address.
+/// An output: its name, address and settings, and its components in chain order.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct HeaderSetup {
     pub number: u8,
@@ -393,53 +384,50 @@ pub struct HeaderSetup {
     pub component: Vec<Component>,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub name: String,
-    /// Host name or IP address of a network device.
+    /// A network device's host name or IP address, or a prefix (`OPENRGB`, `LAMPS`, `USB`) and key.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub address: String,
-    /// Brightness of everything this output shows, in percent (none: 100).
+    /// Brightness in percent (None: 100).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub brightness: Option<u8>,
-    /// Turned off on the Devices page: a header stays dark, a network device is not streamed to.
+    /// Turned off: a header stays dark, a network device is not streamed to.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub off: bool,
-    /// A USB device whose protocol no test on the device has confirmed yet.
+    /// A USB device whose protocol is not confirmed on real hardware.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub untested: bool,
-    /// A USB output in the Risky tier (docs/safety.md rule 13): the warning that names its known
-    /// case; empty for every other output.
+    /// The warning of a USB output in the Risky tier (docs/safety.md rule 13); empty for others.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub risk: String,
-    /// The user ticked "I understand" under the warning (or "I take responsibility" on an
-    /// experimental output); until then a Risky or experimental output is not lit.
+    /// The user accepted the risk; until then a Risky or experimental output is not lit.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub accepted: bool,
-    /// Where a USB output's packets come from, by rank (1 the maker's software to 5 a distant
-    /// match); 0 when not told (other outputs).
+    /// The source rank of a USB output's packets, 1 (the maker's software) to 5 (a distant match);
+    /// 0 when unknown.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub source: u8,
-    /// Whether a USB output can write the device's memory apart from its colours: 0 no, 1 an
-    /// established lighting app sends that write, 2 none is known to send it safely.
+    /// Whether a USB output can write the device's memory: 0 no, 1 with a write an established
+    /// lighting app sends, 2 with one not known to be safe.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub save: u8,
-    /// The user turned writing to the device's memory on (only where `save` is not 0).
+    /// The user turned writing to the device's memory on; only where `save` is not 0.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub write: bool,
-    /// The models a USB device's product ID is shared by (from the daemon; empty for most).
+    /// The models that share a USB device's product ID.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub models: Vec<String>,
-    /// The model the user picked among `models` (empty: the first).
+    /// The model chosen among `models`; empty: the first.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub model: String,
-    /// A USB output with no colour, one brightness per LED: 0 no, 1 yes, 2 a Slash bar (from
-    /// the daemon).
+    /// A USB output with one brightness per LED instead of colours: 0 no, 1 yes, 2 a Slash bar.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub mono: u8,
-    /// The settings a Slash bar keeps, as last sent from here.
+    /// The settings a Slash bar keeps.
     #[serde(default, skip_serializing_if = "SlashKept::unset")]
     pub kept: SlashKept,
 }
 
-/// Settings a Slash bar keeps itself, as last sent from Shimmer RGB (none: not sent from here).
+/// Settings a Slash bar keeps itself, as last sent (None: never sent).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct SlashKept {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -467,7 +455,7 @@ fn is_zero(v: &u8) -> bool {
 }
 
 impl HeaderSetup {
-    /// No source drives this exact device: it is driven like a similar one (rank 4 or 5).
+    /// Whether its packets come from a similar device instead of this one (rank 4 or 5).
     pub fn experimental(&self) -> bool {
         self.source >= 4
     }
@@ -497,8 +485,8 @@ impl HeaderSetup {
             .collect()
     }
 
-    /// White balance of each LED on the header, in chain order (percent red, green, blue), scaled
-    /// by the output's brightness, and 0 while it is off.
+    /// White balance of each LED (percent red, green, blue), in chain order, scaled by the output's
+    /// brightness; 0 while it is not lit.
     pub fn balance(&self) -> Vec<[u8; 3]> {
         let level = if !self.lit() {
             0
@@ -515,7 +503,7 @@ impl HeaderSetup {
             .collect()
     }
 
-    /// Channel order of each LED on the header, in chain order (`channels`).
+    /// Channel order of each LED, in chain order (`channels`).
     pub fn channels(&self) -> Vec<[u8; 3]> {
         self.component
             .iter()
@@ -528,7 +516,7 @@ impl HeaderSetup {
             .collect()
     }
 
-    /// What matching the screen changes about the components of the header.
+    /// The matching of each component that has one: its light, its neighbours or both.
     pub fn tuned(&self, tiles: &[Placing]) -> Vec<tune::Tuned> {
         let parts = self.component.iter().zip(self.starts());
         parts
@@ -544,7 +532,7 @@ impl HeaderSetup {
             .collect()
     }
 
-    /// Gamma of each LED on the header in tenths (10 to 30), in chain order.
+    /// Gamma of each LED in tenths (10 to 30), in chain order.
     pub fn gamma(&self) -> Vec<u8> {
         self.component
             .iter()
@@ -557,8 +545,8 @@ impl HeaderSetup {
             .collect()
     }
 
-    /// Radius in canvas pixels of the patch each LED on the header averages, in chain order
-    /// (`Component::led_size`; 0 for one pixel).
+    /// Radius in canvas pixels of the patch each LED averages, in chain order; 0 for one pixel
+    /// (`Component::led_size`).
     pub fn sizes(&self, tiles: &[Placing]) -> Vec<f32> {
         self.component
             .iter()
@@ -573,9 +561,8 @@ impl HeaderSetup {
             .collect()
     }
 
-    /// The part of the canvas each LED averages, in chain order: its slice where the component
-    /// samples by slice (`Component::slices`), its box where it is a backlight; none for the
-    /// others and for what is not placed.
+    /// The zone of the canvas each LED averages, in chain order: its slice (`Component::slices`) or
+    /// its backlight box; None for other components and those not placed.
     pub fn slices(&self, tiles: &[Placing]) -> Vec<Option<shimmer_canvas::Zone>> {
         use shimmer_canvas::Zone;
         let mut out = Vec::new();
@@ -622,15 +609,15 @@ impl HeaderSetup {
         out
     }
 
-    /// Canvas position of each LED on the header, in chain order: placed components where they
-    /// sit (on their canvas's tile, `Setup::tiles`), the others in the header's default row.
+    /// Canvas position of each LED, in chain order: placed components on their canvas's tile, the
+    /// others in the header's default row.
     pub fn points(&self, tiles: &[Placing]) -> Vec<[f32; 2]> {
         let h = usize::from(self.number.clamp(1, 3)) - 1;
         let mut out = Vec::new();
         for c in &self.component {
             match &c.place {
                 Some(_) if c.kind == backlight::KIND => {
-                    // over the whole canvas, wherever it was put
+                    // over the whole canvas, whatever its place
                     let ([tx, ty, tw, th], _) = screen(tiles, c.space);
                     let [_, _, w, h] = canvas_rect();
                     out.extend(
@@ -652,17 +639,17 @@ impl HeaderSetup {
     }
 }
 
-/// Where devices on one canvas land on the engine's canvas (`Setup::placing`).
+/// A canvas's tile on the engine's canvas (`Setup::placing`).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Placing {
     pub id: u16,
-    /// its tile in engine pixels
+    /// In engine pixels.
     pub tile: [f32; 4],
-    /// its width and height in mm
+    /// Width and height in mm.
     pub size: [f32; 2],
 }
 
-/// The tile of canvas `space` in engine pixels, and how many times as wide as high the canvas is.
+/// The tile of canvas `space` in engine pixels, and the canvas's aspect ratio (width over height).
 fn screen(placing: &[Placing], space: u16) -> ([f32; 4], f32) {
     let whole = [
         0.0,
@@ -674,12 +661,11 @@ fn screen(placing: &[Placing], space: u16) -> ([f32; 4], f32) {
         .map_or((whole, USUAL_SHAPE), |p| (p.tile, p.size[0] / p.size[1]))
 }
 
-/// How many times as wide as high a canvas is until it is resized.
+/// The default canvas's aspect ratio, width over height.
 const USUAL_SHAPE: f32 = 1.6;
 
-/// A point (`w`, `h` 0) or a box of canvas `space` in engine pixels as if the canvas were
-/// 640 x 400 mm, on its tile, scaled to the canvas's real size and kept on it; unchanged when
-/// there is no placing for the canvas.
+/// Maps a point (`w`, `h` 0) or box of canvas `space`, in engine pixels of a 640 x 400 mm canvas,
+/// onto the canvas's tile at its real size, kept inside it; unchanged without a placing for it.
 fn on_canvas(placing: &[Placing], space: u16, [x, y, w, h]: [f32; 4]) -> [f32; 4] {
     let Some(p) = placing.iter().find(|p| p.id == space) else {
         return [x, y, w, h];
@@ -695,37 +681,37 @@ fn on_canvas(placing: &[Placing], space: u16, [x, y, w, h]: [f32; 4]) -> [f32; 4
     ]
 }
 
-/// The first number an output gets. Numbers below hold a Gigabyte board's ARGB headers 1 to 3
-/// until the board's USB outputs take them over (`add_zones`).
+/// The first number an output gets. Lower numbers hold a Gigabyte board's ARGB headers 1 to 3
+/// until its USB outputs take them over (`add_zones`).
 pub const FIRST_NETWORK: u8 = 4;
 /// Most network devices in the setup.
 pub const MAX_NETWORK: u8 = 8;
-/// Most LEDs Shimmer RGB streams to one network device.
+/// Most LEDs streamed to one network device.
 pub const MAX_NETWORK_LEDS: u16 = 1500;
-/// Address of an OpenRGB zone's output: this prefix, then the zone's key.
+/// Address prefix of an OpenRGB zone's output, followed by the zone's key.
 pub const OPENRGB: &str = "openrgb:";
-/// The first number an OpenRGB zone gets, after the network devices.
+/// The first number of an OpenRGB zone.
 pub const FIRST_OPENRGB: u8 = FIRST_NETWORK + MAX_NETWORK;
 /// Most OpenRGB zones in the setup.
 pub const MAX_OPENRGB: u8 = 32;
-/// Address of a Windows Dynamic Lighting array's output: this prefix, then the array's key.
+/// Address prefix of a Windows Dynamic Lighting array's output, followed by the array's key.
 pub const LAMPS: &str = "lamparray:";
-/// The first number a Dynamic Lighting array gets, after the OpenRGB zones.
+/// The first number of a Dynamic Lighting array.
 pub const FIRST_LAMPS: u8 = FIRST_OPENRGB + MAX_OPENRGB;
 /// Most Dynamic Lighting arrays in the setup.
 pub const MAX_LAMPS: u8 = 16;
-/// Address of a USB device driven from a protocol file: this prefix, then its key.
+/// Address prefix of a USB device driven from a protocol file, followed by its key.
 pub const USB: &str = "usb:";
-/// The first number a USB device gets, after the Dynamic Lighting arrays.
+/// The first number of a USB device.
 pub const FIRST_USB: u8 = FIRST_LAMPS + MAX_LAMPS;
 /// Most USB devices in the setup.
 pub const MAX_USB: u8 = 32;
 
-/// The file with the keys smart lights gave at pairing, beside the setup and apart from it, so no
-/// backup or report carries them.
+/// The file with the keys of paired smart lights, kept apart from the setup so no backup or report
+/// contains them.
 pub const KEYS: &str = "network-keys.toml";
 
-/// `KEYS`: each light's address (without what follows its slash) and its key.
+/// `KEYS`: each light's address (up to its slash) and its key.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct NetworkKeys {
     #[serde(default)]
@@ -733,13 +719,13 @@ pub struct NetworkKeys {
 }
 
 impl NetworkKeys {
-    /// The key of `light`; empty when it was not paired.
+    /// The key of `light`; empty when it is not paired.
     pub fn of(&self, light: &str) -> String {
         let found = self.key.iter().find(|k| k.0 == light);
         found.map(|k| k.1.clone()).unwrap_or_default()
     }
 
-    /// Keeps `key` for `light`; an empty one forgets it.
+    /// Stores `key` for `light`; an empty one removes it.
     pub fn set(&mut self, light: &str, key: &str) {
         self.key.retain(|k| k.0 != light);
         if !key.is_empty() {
@@ -752,34 +738,34 @@ impl NetworkKeys {
 pub struct Setup {
     #[serde(default)]
     pub header: Vec<HeaderSetup>,
-    /// Name of the layout in use, whose places are the ones above; empty: "Desk".
+    /// Name of the layout in use, whose places are in `header`; empty: "Desk".
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub layout: String,
-    /// Every saved layout, the one in use as it was last stored (`store_layout`).
+    /// Every saved layout; the one in use as of the last `store_layout`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub layouts: Vec<SavedLayout>,
-    /// The last `BACKUPS` layouts as they were before Auto-arrange, an import or a restore
-    /// replaced them, newest first, each named for the menu.
+    /// The last `BACKUPS` layouts replaced by an arrange, import or restore, newest first, each
+    /// named with a label.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub backup: Vec<SavedLayout>,
 }
 
-/// How many layout backups are kept.
+/// The number of layout backups kept.
 pub const BACKUPS: usize = 10;
 
-/// One arrangement of the canvas: where each component sits.
+/// An arrangement of the canvases: where each component sits.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct SavedLayout {
     pub name: String,
     #[serde(default)]
     pub item: Vec<Placed>,
-    /// Canvases beside the main one, such as the case and the desk.
+    /// Canvases beside the main one.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub space: Vec<Space>,
     /// The main canvas's name; empty: "Main".
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub main: String,
-    /// The main canvas's place and size in mm, as `Space::rect`.
+    /// The main canvas's place and size, as `Space::rect`.
     #[serde(default = "canvas_rect", skip_serializing_if = "is_canvas_rect")]
     pub main_rect: [f32; 4],
 }
@@ -796,7 +782,7 @@ impl Default for SavedLayout {
     }
 }
 
-/// A canvas's place and size when nothing set them: 640 x 400 mm at the origin.
+/// A canvas's default place and size: 640 x 400 mm at the origin.
 fn canvas_rect() -> [f32; 4] {
     [0.0, 0.0, 640.0, 400.0]
 }
@@ -805,26 +791,24 @@ fn is_canvas_rect(r: &[f32; 4]) -> bool {
     *r == canvas_rect()
 }
 
-/// The smallest a canvas gets, each way in mm.
+/// The smallest width and height of a canvas, in mm.
 pub const MIN_CANVAS: f32 = 100.0;
 
-/// A canvas of a layout beside the main one, with components of its own and its own effect
-/// (none: the main canvas's). Components and scene layers keep its `id`, so they follow a
-/// rename.
+/// A canvas of a layout beside the main one. Components and scene layers refer to its `id`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Space {
     pub id: u16,
     pub name: String,
-    /// Its place beside the other canvases and its size: x, y, width, height in mm. Devices sit
-    /// on it in mm from its top left.
+    /// Its place beside the other canvases and its size: x, y, width, height in mm. Components on
+    /// it are placed from its top left.
     #[serde(default = "canvas_rect")]
     pub rect: [f32; 4],
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub effect: Option<shimmer_effects::Effect>,
 }
 
-/// A component's place in a saved layout, found again by its header and name (the n-th of that
-/// name on the header for identical names), so it survives changes to the chain.
+/// A component's place in a saved layout, identified by header and name; components of one header
+/// with the same name match in order.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Placed {
     pub header: u8,
@@ -902,7 +886,7 @@ impl Setup {
         self.layouts.iter().find(|l| l.name == name)
     }
 
-    /// The layout in use as saved, to change its canvases.
+    /// The layout in use, stored first, for changes to its canvases.
     fn saved_mut(&mut self) -> &mut SavedLayout {
         self.store_layout();
         let name = self.layout_name().to_string();
@@ -914,7 +898,6 @@ impl Setup {
         self.spaces_of("")
     }
 
-    /// The spaces of the layout in use, to change.
     pub fn spaces_mut(&mut self) -> &mut Vec<Space> {
         &mut self.saved_mut().space
     }
@@ -924,8 +907,8 @@ impl Setup {
         self.saved(name).map_or(&[], |l| &l.space)
     }
 
-    /// Every canvas of saved layout `name` (empty: the one in use) by id and name, the main one
-    /// (id 0) first.
+    /// Every canvas of saved layout `name` (empty: the one in use) as (id, name), the main one,
+    /// id 0, first.
     pub fn canvases_of(&self, name: &str) -> Vec<(u16, String)> {
         let main = self.saved(name).map_or("", |l| &l.main);
         let main = if main.is_empty() { "Main" } else { main };
@@ -934,8 +917,8 @@ impl Setup {
             .collect()
     }
 
-    /// Every canvas of saved layout `name` (empty: the one in use) by id with its place and size
-    /// in mm, the main one first.
+    /// Every canvas of saved layout `name` (empty: the one in use) as (id, `Space::rect`), the main
+    /// one first.
     pub fn canvas_rects(&self, name: &str) -> Vec<(u16, [f32; 4])> {
         let main = self.saved(name).map_or_else(canvas_rect, |l| l.main_rect);
         std::iter::once((0, main))
@@ -943,7 +926,7 @@ impl Setup {
             .collect()
     }
 
-    /// Canvas `id` of the layout in use: its width and height in mm.
+    /// The width and height in mm of canvas `id` of the layout in use.
     pub fn canvas_size(&self, id: u16) -> [f32; 2] {
         let r = self
             .canvas_rects("")
@@ -953,8 +936,8 @@ impl Setup {
         [r[2], r[3]]
     }
 
-    /// Where devices on each canvas of saved layout `name` land on the engine's canvas: each
-    /// canvas's tile (the whole canvas for one) and its size in mm (`HeaderSetup::points`).
+    /// The placing of each canvas of saved layout `name`; a single canvas fills the engine's
+    /// canvas.
     pub fn placing(&self, name: &str) -> Vec<Placing> {
         let tiles = self.tiles_of(name);
         self.canvas_rects(name)
@@ -975,10 +958,9 @@ impl Setup {
             .collect()
     }
 
-    /// Moves or resizes canvas `id` of the layout in use to `rect` (mm), at least `MIN_CANVAS`
-    /// each way. With `keep_devices` its devices stay where they are beside the other canvases
-    /// (a side or corner dragged); without, they move with it. Devices past a new edge are kept
-    /// on it.
+    /// Moves or resizes canvas `id` of the layout in use to `rect` (mm), at least `MIN_CANVAS` each
+    /// way. With `keep_devices` its components keep their place beside the other canvases;
+    /// otherwise they move with it. Components past an edge are moved onto it.
     pub fn set_canvas_rect(&mut self, id: u16, rect: [f32; 4], keep_devices: bool) {
         let rect = [
             rect[0],
@@ -991,7 +973,6 @@ impl Setup {
             .into_iter()
             .find(|c| c.0 == id)
             .map_or_else(canvas_rect, |c| c.1);
-        // every device stays on the canvas
         let (dx, dy) = if keep_devices {
             (old[0] - rect[0], old[1] - rect[1])
         } else {
@@ -1014,9 +995,9 @@ impl Setup {
         }
     }
 
-    /// The canvas of the layout in use under a point given in mm from the top left of canvas
-    /// `space`, and the point in mm from that canvas's top left; off every canvas, `space` with
-    /// the point kept on it.
+    /// The canvas of the layout in use under a point, and the point on it. Points are in mm from
+    /// the canvas's top left, the given one on `space`. Off every canvas: `space`, the point moved
+    /// onto it.
     pub fn canvas_at(&self, space: u16, x: f32, y: f32) -> (u16, f32, f32) {
         let rects = self.canvas_rects("");
         let Some(&(_, own)) = rects.iter().find(|c| c.0 == space) else {
@@ -1032,14 +1013,13 @@ impl Setup {
         }
     }
 
-    /// Where each canvas of saved layout `name` sits on the engine's canvas
-    /// (`shimmer_scenes::tiles`).
+    /// The tile of each canvas of saved layout `name` (`shimmer_scenes::tiles`).
     pub fn tiles_of(&self, name: &str) -> Vec<(u16, [f32; 4])> {
         let ids: Vec<u16> = self.canvases_of(name).iter().map(|c| c.0).collect();
         shimmer_scenes::tiles(&ids)
     }
 
-    /// Adds a canvas named "Space <n>" and returns its id.
+    /// Adds a canvas named `Space <n>` and returns its id.
     pub fn add_space(&mut self) -> u16 {
         let names: Vec<String> = self.canvases_of("").into_iter().map(|c| c.1).collect();
         // to the right of the others
@@ -1063,7 +1043,7 @@ impl Setup {
         id
     }
 
-    /// Renames canvas `id` (0 the main one); false for an empty name or one another canvas has.
+    /// Renames canvas `id` (0: the main one); false for an empty or taken name.
     pub fn rename_space(&mut self, id: u16, name: &str) -> bool {
         let name = name.trim();
         if name.is_empty()
@@ -1087,7 +1067,7 @@ impl Setup {
             .is_some()
     }
 
-    /// Removes space `id`; its components move to the main canvas where they were.
+    /// Removes space `id`; its components move to the main canvas.
     pub fn remove_space(&mut self, id: u16) {
         self.spaces_mut().retain(|s| s.id != id);
         for c in self.header.iter_mut().flat_map(|h| &mut h.component) {
@@ -1098,7 +1078,7 @@ impl Setup {
         self.store_layout();
     }
 
-    /// The spaces of the layout in use that run an effect of their own, by id.
+    /// The spaces of the layout in use with an effect of their own, by id.
     pub fn space_effects(&self) -> Vec<(u16, shimmer_effects::Effect)> {
         self.spaces()
             .iter()
@@ -1106,8 +1086,7 @@ impl Setup {
             .collect()
     }
 
-    /// Puts every component where `name` has it (unplaced when it was not there); false when no
-    /// layout has that name.
+    /// Switches to layout `name`; components it lacks become unplaced. False when there is none.
     pub fn switch_layout(&mut self, name: &str) -> bool {
         self.store_layout();
         self.load_layout(name)
@@ -1122,7 +1101,7 @@ impl Setup {
         true
     }
 
-    /// Puts every component where `saved` has it (unplaced when it is not there).
+    /// Puts every component where `saved` has it; unplaced when it is not there.
     fn apply_layout(&mut self, saved: &SavedLayout) {
         for h in &mut self.header {
             for i in 0..h.component.len() {
@@ -1141,8 +1120,7 @@ impl Setup {
         }
     }
 
-    /// Keeps the layout in use as the newest backup, named `label`; the oldest past `BACKUPS`
-    /// goes.
+    /// Adds the layout in use as the newest backup, named `label`; keeps `BACKUPS` of them.
     pub fn back_up_layout(&mut self, label: String) {
         self.store_layout();
         let mut saved = self
@@ -1156,8 +1134,8 @@ impl Setup {
         self.backup.truncate(BACKUPS);
     }
 
-    /// Puts the layout in use back as backup `i` has it, first keeping it as a backup named
-    /// `label`; false when there is no such backup.
+    /// Restores backup `i` into the layout in use, which is backed up first as `label`; false when
+    /// there is no such backup.
     pub fn restore_backup(&mut self, i: usize, label: String) -> bool {
         let Some(saved) = self.backup.get(i).cloned() else {
             return false;
@@ -1168,9 +1146,9 @@ impl Setup {
         true
     }
 
-    /// Arranges the components of each lit output on each canvas: one output a row from top to
-    /// bottom, its components left to right, each centred in an equal share of the canvas; their
-    /// turn, size and LEDs stay. Returns whether there was one.
+    /// Arranges the components of the lit outputs on each canvas: one row per output, its
+    /// components left to right, each centred in an equal share; rotation, scale and LEDs stay.
+    /// Returns whether there was one.
     pub fn auto_arrange(&mut self) -> bool {
         let canvases = self.canvas_rects("");
         let mut any = false;
@@ -1202,8 +1180,8 @@ impl Setup {
         any
     }
 
-    /// A new layout, a copy of the one in use, named "Layout 2" (or the next free number); it is
-    /// then the one in use. Returns its name.
+    /// Copies the layout in use to a new one named `Layout <n>`, switches to it and returns its
+    /// name.
     pub fn new_layout(&mut self) -> String {
         self.store_layout();
         let names = self.layout_names();
@@ -1250,15 +1228,12 @@ impl Setup {
         self.load_layout(&next)
     }
 
-    /// Puts every component of a lit output that has no place on the canvas (and was not taken
-    /// off it), each new one a
-    /// step down and right of the last from the main canvas's centre so none hides another; returns whether
-    /// one was placed.
+    /// Places every unplaced component of the lit outputs, except those taken off the canvas, on a
+    /// free spot of the main canvas; returns whether one was placed.
     pub fn place_lit(&mut self) -> bool {
-        // each at the first height where it, its frame and its name below are clear of every other
-        // lit component, so devices that come one by one do not land on each other: across the
-        // middle first, then ever further to either side; none clear: rows 40 mm apart below the
-        // canvas name, in turn
+        // the first spot where the component with its frame and name clears every other: across the
+        // middle from top to bottom, then ever further to either side; with none clear, rows 40 mm
+        // apart in turn
         const ROW: f32 = 40.0;
         const NAME: f32 = 32.0;
         // half the width of a name below a component
@@ -1297,7 +1272,7 @@ impl Setup {
                 ..Place::CENTRE
             };
             if c.kind == backlight::KIND {
-                c.place = Some(at((w / 2.0, h / 2.0))); // it covers the canvas and hides nothing
+                c.place = Some(at((w / 2.0, h / 2.0))); // covers the canvas anywhere
                 continue;
             }
             let clear = |xy: &(f32, f32)| {
@@ -1308,7 +1283,7 @@ impl Setup {
                         .iter()
                         .all(|t| x1 <= t[0] || x0 >= t[1] || y1 <= t[2] || y0 >= t[3])
             };
-            // the middle, then 10 mm to the left, to the right, 20 mm to the left and so on
+            // the middle, then 10 mm left, 10 mm right, 20 mm left and so on
             let xs = (0..(w / 10.0) as usize).map(|i| {
                 let d = i.div_ceil(2) as f32 * 10.0;
                 w / 2.0 + if i % 2 == 1 { -d } else { d }
@@ -1324,8 +1299,8 @@ impl Setup {
         step > 0
     }
 
-    /// The outputs in the order the Devices page lists them: network devices, OpenRGB zones,
-    /// Dynamic Lighting arrays, then USB devices.
+    /// The output numbers in order: network devices, OpenRGB zones, Dynamic Lighting arrays, USB
+    /// devices.
     pub fn numbers(&self) -> Vec<u8> {
         self.header
             .iter()
@@ -1334,7 +1309,7 @@ impl Setup {
             .collect()
     }
 
-    /// Each network device's number and address, those turned off left out.
+    /// The number and address of each lit output from `FIRST_NETWORK` on.
     pub fn network(&self) -> Vec<(u8, String)> {
         self.header
             .iter()
@@ -1343,8 +1318,8 @@ impl Setup {
             .collect()
     }
 
-    /// Adds a network device named "New light" and returns its number; none when all
-    /// `MAX_NETWORK` are in use.
+    /// Adds a network device named "New light" and returns its number; None when `MAX_NETWORK` are
+    /// in use.
     pub fn add_network(&mut self) -> Option<u8> {
         let n = (FIRST_NETWORK..FIRST_NETWORK + MAX_NETWORK)
             .find(|&n| self.header.iter().all(|h| h.number != n))?;
@@ -1360,15 +1335,13 @@ impl Setup {
         Some(n)
     }
 
-    /// Adds an output for each OpenRGB zone, Dynamic Lighting array or USB device (key, name, LEDs,
-    /// spots), by its address `prefix` (`OPENRGB`, `LAMPS` or `USB`), not in the setup yet, holding
-    /// one component of its LEDs: a strip, or laid out on its spots when their places are known
-    /// (a grid in OpenRGB or on a USB device, the lamp positions an array reports); one already
-    /// there takes its new name. Returns whether any was added or renamed. A USB device starts
-    /// turned off. Outputs past each range's maximum
-    /// are left out. A zone that is gone keeps its output, so its place returns with it. A
-    /// Gigabyte board's ARGB header n (key "048D:PPPP:n") takes over output n below
-    /// `FIRST_NETWORK` with what is plugged into it and its places in every layout.
+    /// Adds an output for each zone (key, name, LEDs, spots) not in the setup, its address `prefix`
+    /// (`OPENRGB`, `LAMPS` or `USB`) and key, with one component of its LEDs, laid out on the spots
+    /// when given. A known one takes its new name. Returns whether anything changed.
+    ///
+    /// A new USB device starts turned off. Zones past the range's maximum are left out; outputs of
+    /// missing zones are kept. A Gigabyte board's ARGB header n (key "048D:PPPP:n") takes over
+    /// output n below `FIRST_NETWORK` with its components and its places in every layout.
     pub fn add_zones(
         &mut self,
         prefix: &str,
@@ -1377,7 +1350,6 @@ impl Setup {
         let mut added = false;
         for (key, name, leds, spots) in zones {
             let address = format!("{prefix}{key}");
-            // names come from the daemon: a known device takes its new one
             if let Some(h) = self.header.iter_mut().find(|h| h.address == address) {
                 if h.name != *name {
                     h.name.clone_from(name);
@@ -1417,7 +1389,7 @@ impl Setup {
             // a USB device is lit only once it is turned on
             h.off = prefix == USB;
             let kind = if spots.is_empty() { "Strip" } else { "Other" };
-            // an ARGB header (no LEDs given) starts empty: the user adds what is plugged in
+            // an ARGB header (0 LEDs) starts without components
             h.component = (*leds > 0)
                 .then(|| Component {
                     name: "Zone".into(),
@@ -1434,8 +1406,8 @@ impl Setup {
         added
     }
 
-    /// Marks the USB devices at `addresses` as untested and every other USB device as tested;
-    /// returns whether a mark changed.
+    /// Marks the USB devices at `addresses` as untested and all others as tested; returns whether a
+    /// mark changed.
     pub fn set_untested(&mut self, addresses: &[String]) -> bool {
         let mut changed = false;
         for h in self
@@ -1450,8 +1422,9 @@ impl Setup {
         changed
     }
 
-    /// Gives each USB output in `sources` its source rank (`HeaderSetup::source`); returns
-    /// whether one changed. An output that becomes experimental must be accepted again.
+    /// Sets the source rank of each USB output in `sources` (`HeaderSetup::source`); returns
+    /// whether one changed. An output that becomes experimental is turned off and must be accepted
+    /// again.
     pub fn set_sources(&mut self, sources: &[(String, u8)]) -> bool {
         let mut changed = false;
         for h in self.header.iter_mut() {
@@ -1468,9 +1441,9 @@ impl Setup {
         changed
     }
 
-    /// Tells each output in `saves` (address, whether an established lighting app sends the
-    /// write) whether it can write its memory; one that no longer can stops writing. Returns
-    /// whether one changed.
+    /// Sets `HeaderSetup::save` of each USB output from `saves` (address, whether an established
+    /// lighting app sends the write); one that cannot write stops writing. Returns whether one
+    /// changed.
     pub fn set_saves(&mut self, saves: &[(String, bool)]) -> bool {
         let mut changed = false;
         for h in self
@@ -1491,7 +1464,7 @@ impl Setup {
         changed
     }
 
-    /// Marks each USB output with no colour from `(address, Slash bar)`. Whether anything changed.
+    /// Sets `HeaderSetup::mono` from (address, whether a Slash bar); returns whether one changed.
     pub fn set_mono(&mut self, mono: &[(String, bool)]) -> bool {
         let mut changed = false;
         for h in self
@@ -1509,8 +1482,8 @@ impl Setup {
         changed
     }
 
-    /// Sets each USB device's models from `(address, names)`; a pick no longer among them is
-    /// dropped. Whether anything changed.
+    /// Sets each USB device's models from (address, names); a choice not among them is dropped.
+    /// Returns whether anything changed.
     pub fn set_models(&mut self, models: &[(String, Vec<String>)]) -> bool {
         let mut changed = false;
         for h in self
@@ -1532,7 +1505,7 @@ impl Setup {
         changed
     }
 
-    /// The model each USB device was picked as (`Command::Models`): its key and the name.
+    /// The chosen model of each USB device (`Command::Models`): its key and the name.
     pub fn models(&self) -> Vec<(String, String)> {
         self.header
             .iter()
@@ -1550,9 +1523,8 @@ impl Setup {
             .collect()
     }
 
-    /// Gives the USB outputs at the addresses of `risks` their warning and clears it on every
-    /// other USB output; returns whether one changed. A new or changed warning must be accepted
-    /// again.
+    /// Sets the warning of each USB output from `risks` (address, warning), clearing the others;
+    /// returns whether one changed. A new or changed warning must be accepted again.
     pub fn set_risks(&mut self, risks: &[(String, String)]) -> bool {
         let mut changed = false;
         for h in self
@@ -1584,8 +1556,8 @@ impl Setup {
     }
 }
 
-/// The colours set by hand on the network devices, OpenRGB zones or Dynamic Lighting arrays, one
-/// file for each (`network-lighting.toml`, `openrgb-lighting.toml`, `lamps-lighting.toml`).
+/// The colours set by hand on network devices, OpenRGB zones or Dynamic Lighting arrays, one file
+/// each (`network-lighting.toml`, `openrgb-lighting.toml`, `lamps-lighting.toml`).
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct NetworkLighting {
     #[serde(default)]
@@ -1604,74 +1576,73 @@ pub struct NetworkColours {
     pub fixed: bool,
 }
 
-/// The effect or scene set by hand, which every device follows (`lighting.toml`).
+/// The effect or scene set by hand (`lighting.toml`).
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Running {
     #[serde(default)]
     pub effect: Option<shimmer_effects::Effect>,
-    /// The scene running in place of the effect.
+    /// Runs in place of the effect.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scene: Option<shimmer_scenes::Scene>,
 }
 
-/// The settings each effect last ran with by hand, one per kind (`effect-settings.toml`, kept
-/// by the daemon), so picking an effect again brings them back.
+/// The settings each effect last ran with by hand, one per kind (`effect-settings.toml`).
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct EffectSettings {
     #[serde(default)]
     pub effect: Vec<shimmer_effects::Effect>,
 }
 
-/// The user's scenes (`scenes.toml`, kept by the daemon, which runs them for the schedule).
+/// The user's scenes (`scenes.toml`).
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Scenes {
     #[serde(default)]
     pub scene: Vec<shimmer_scenes::Scene>,
 }
 
-/// Settings kept by the daemon for every device (`preferences.toml`).
+/// Settings for every device (`preferences.toml`).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Preferences {
     /// 0 to 100, over everything shown on every device.
     #[serde(default = "full")]
     pub brightness: u8,
-    /// Every device dark while the display is off.
+    /// Every device is dark while the display is off.
     #[serde(default)]
     pub off_with_display: bool,
     /// At most one flash a second instead of three.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub reduce_flashing: bool,
-    /// The newest version a notification told of, so each is told once.
+    /// The newest version a notification was shown for.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub update_told: String,
     /// No Windows notifications while the window is closed.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub quiet: bool,
-    /// RAM lighting over the SMBus (needs the daemon started with administrator rights).
+    /// RAM lighting over the SMBus; needs administrator rights.
     #[serde(default)]
     pub ram_lighting: bool,
-    /// Also look for memory with ENE controllers (Risky: detection moves the modules).
+    /// Also detect memory with ENE controllers (Risky: detection changes the modules' addresses).
     #[serde(default)]
     pub ene_memory: bool,
     /// Effect frames a second on the motherboard headers (10 to 60).
     #[serde(default = "thirty")]
     pub frame_rate: u8,
-    /// Global hotkeys by action (`shimmer_api::HOTKEY_ACTIONS`), as "Ctrl+Alt+L"; empty is none.
+    /// Global hotkeys by action (`shimmer_api::HOTKEY_ACTIONS`), keys joined by "+"; empty: none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub hotkeys: Vec<String>,
-    /// The token Counter-Strike 2's posts carry (in the config file Set up wrote); empty until then.
+    /// The token game posts must carry, as in the games' config files; empty until one is set up.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub game_token: String,
-    /// Rocket League was set up: its Stats API is turned on again when a game update turns it off.
+    /// Rocket League is set up: its Stats API is turned on again when the game's ini loses it.
     #[serde(default)]
     pub rocket_league: bool,
-    /// The output the audio effects listen to, by its Windows endpoint id; empty: the default output.
+    /// The output the audio effects follow, by Windows endpoint id; empty: the default output.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub audio_output: String,
-    /// How strongly the audio effects react, in percent (50 to 200).
+    /// Strength of the audio effects, in percent (50 to 200).
     #[serde(default = "full")]
     pub sensitivity: u8,
-    /// The display the Screen effect follows, by its device name (`\\.\DISPLAY2`); empty: the main one.
+    /// The display the Screen effect follows, by device name; empty: the main one.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub display: String,
     /// Whether a picture sent to this PC is read as HDR: 0 as its sender says, 1 always, 2 never.
@@ -1681,19 +1652,19 @@ pub struct Preferences {
     pub shuffle: Shuffle,
 }
 
-/// Effects and scenes shown in turn (the Home page's Shuffle).
+/// Effects and scenes shown in turn.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Shuffle {
     pub on: bool,
     /// Minutes each one shows.
     pub every: u16,
-    /// Mixed, each once before any comes again; else in the list's order.
+    /// In random order, each once per round; else in list order.
     pub random: bool,
     pub effects: Vec<shimmer_effects::Kind>,
     /// By name.
     pub scenes: Vec<String>,
-    /// When the last turn came, in seconds since 1970, so the wait goes on over a restart.
+    /// When the last change came, in seconds since 1970.
     pub turned: u64,
 }
 
@@ -1710,8 +1681,7 @@ impl Default for Shuffle {
     }
 }
 
-/// Everything the user made, in one file (Settings, Backup): the components on each header with
-/// their places, the saved layouts, the scenes, the schedule and the brightness over every device.
+/// The user's setup, scenes, schedule and brightness in one file.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Backup {
     #[serde(default = "full")]
@@ -1724,7 +1694,7 @@ pub struct Backup {
     pub schedule: Schedule,
 }
 
-/// What the window remembers between runs (`window.toml`).
+/// The window's own settings (`window.toml`).
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct WindowState {
     /// The first-run steps are done; until then nothing touches a device.
@@ -1733,40 +1703,40 @@ pub struct WindowState {
     /// The note that closing the window keeps the lights running was shown.
     #[serde(default)]
     pub close_note_shown: bool,
-    /// Closing the window quits Shimmer RGB (lights off, mouse restored) instead of leaving it running.
+    /// Closing the window quits the app instead of leaving it running.
     #[serde(default)]
     pub quit_on_close: bool,
-    /// The window's colour by name (Settings, General); empty for the default.
+    /// The accent colour by name; empty: the default.
     #[serde(default)]
     pub theme: String,
-    /// The window's theme by name: the look of its surfaces; empty for the default.
+    /// The look of the surfaces by name; empty: the default.
     #[serde(default)]
     pub look: String,
-    /// The light variant of that colour.
+    /// The light variant.
     #[serde(default)]
     pub light: bool,
-    /// Lengths shown in inches instead of millimetres (Settings, General).
+    /// Lengths in inches instead of millimetres.
     #[serde(default)]
     pub inches: bool,
-    /// The window draws with the graphics card instead of the processor (Settings, Performance).
+    /// Draw the window with the graphics card instead of the processor.
     #[serde(default)]
     pub gpu: bool,
-    /// The navigation leaves out the background program's memory (Settings, Performance).
+    /// Hide the background program's memory in the navigation.
     #[serde(default)]
     pub hide_resources: bool,
-    /// Growing memory is not shown in orange (Settings, Performance).
+    /// Do not mark growing memory.
     #[serde(default)]
     pub quiet_growth: bool,
-    /// No daily look for a new version (Settings, Updates).
+    /// No daily check for a new version.
     #[serde(default)]
     pub no_update_check: bool,
-    /// Beta versions count as updates (Settings, Updates).
+    /// Beta versions count as updates.
     #[serde(default)]
     pub betas: bool,
-    /// When a new version was last looked for, in seconds since 1970.
+    /// The last check for a new version, in seconds since 1970.
     #[serde(default)]
     pub update_checked: u64,
-    /// Effects marked as favourites (Effects page star).
+    /// Favourite effects.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub favourites: Vec<shimmer_effects::Kind>,
 }
@@ -1802,41 +1772,41 @@ impl Default for Preferences {
     }
 }
 
-/// The week schedule (`schedule.toml`, kept by the daemon): which lighting runs when.
+/// The week schedule and the rules (`schedule.toml`).
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Schedule {
     pub on: bool,
-    /// A change by hand holds the period until the user goes back to the schedule (otherwise
-    /// only until the period ends).
+    /// A change by hand holds until the user returns to the schedule; otherwise until the period
+    /// ends.
     #[serde(default)]
     pub hold_until_back: bool,
     #[serde(default)]
     pub period: Vec<Period>,
-    /// Rules that switch the lighting by themselves (the Automatic page); the first one whose
-    /// condition holds wins over the periods. They apply whether the periods are on or not.
+    /// Rules that switch the lighting; the first whose condition holds wins over the periods. They
+    /// apply even while `on` is false.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub rule: Vec<Rule>,
-    /// The Automatic page's switch: while set no rule holds, and each keeps its own switch.
+    /// While set no rule holds; each keeps its own switch.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub rules_paused: bool,
 }
 
-/// A time that follows the sun.
+/// A time relative to the sun.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Sun {
     /// Sunset; else sunrise.
     pub set: bool,
-    /// Minutes after it (before, when negative).
+    /// Minutes after it; negative: before.
     pub minutes: i16,
 }
 
-/// Sunrise and sunset on `day` of the year (1 on) at `place` (latitude, longitude in degrees), in
-/// minutes after local midnight with local time `ahead` minutes of UTC; none where the sun stays up
-/// or down all day. Within a few minutes, by the usual approximation of the sun's path.
+/// Sunrise and sunset on `day` of the year (from 1) at `place` (latitude, longitude in degrees), in
+/// minutes after local midnight, local time being `ahead` minutes of UTC; None when the sun stays
+/// up or down all day. Accurate to a few minutes.
 pub fn sun_times(day: u16, ahead: i16, place: [f32; 2]) -> Option<[f64; 2]> {
     let year = std::f64::consts::TAU / 365.0 * (f64::from(day) - 0.5);
     let (s, c) = (|n: f64| (n * year).sin(), |n: f64| (n * year).cos());
-    // minutes the sun runs ahead of the clock, and its height over the equator
+    // the equation of time in minutes, and the sun's declination
     let ahead_of_clock = 229.18
         * (0.000075 + 0.001868 * c(1.0)
             - 0.032077 * s(1.0)
@@ -1848,7 +1818,7 @@ pub fn sun_times(day: u16, ahead: i16, place: [f32; 2]) -> Option<[f64; 2]> {
         + 0.00148 * s(3.0);
     let [lat, lon] = place.map(f64::from);
     let lat = lat.to_radians();
-    // the edge of the sun on the horizon, bent by the air
+    // the sun's upper edge on the horizon, with refraction
     let half = (90.833f64.to_radians().cos() / (lat.cos() * tilt.cos()) - lat.tan() * tilt.tan())
         .acos()
         .to_degrees();
@@ -1858,12 +1828,12 @@ pub fn sun_times(day: u16, ahead: i16, place: [f32; 2]) -> Option<[f64; 2]> {
 }
 
 impl Schedule {
-    /// Whether any rule can hold: the rules are not paused and one is on.
+    /// Whether any rule can hold.
     pub fn rules_on(&self) -> bool {
         !self.rules_paused && self.rule.iter().any(|r| r.on)
     }
 
-    /// Moves every time that follows the sun to where the sun is today; whether one moved.
+    /// Sets every time that follows the sun to today's; returns whether one changed.
     pub fn follow_sun(&mut self) -> bool {
         if (self.period.iter()).all(|p| p.start_sun.is_none() && p.end_sun.is_none()) {
             return false;
@@ -1899,34 +1869,33 @@ pub struct Rule {
     pub lighting: Lighting,
     /// 0 to 100, applied to every LED.
     pub brightness: u8,
-    /// Seconds over which the brightness rises from dark after the rule begins to hold.
+    /// Seconds over which the brightness rises from dark.
     #[serde(default)]
     pub fade: u32,
 }
 
-/// What a rule waits for.
+/// The condition of a rule.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum When {
-    /// The window in front belongs to this program file ("RocketLeague.exe", any case).
+    /// The window in front belongs to this program file (any case).
     App(String),
     /// No mouse or keyboard input for this many minutes.
     Idle(u16),
-    /// The session is locked.
     Locked,
     /// This program file runs, in front or not.
     Running(String),
-    /// A game or another program fills the screen.
+    /// A program fills the screen.
     FullScreen,
     /// The PC runs on its battery.
     Battery,
     /// The microphone or the camera is in use.
     Call,
-    /// Windows shows a picture on the display of this name ("LG TV"), as while a TV is connected.
+    /// A display of this name is active.
     Display(String),
 }
 
 impl When {
-    /// Whether it holds while the user does `a`. No app is in front while the PC is locked.
+    /// Whether it holds during `a`. No app is in front while the PC is locked.
     pub fn holds(&self, a: &shimmer_platform::Activity) -> bool {
         match self {
             When::App(app) => !a.locked && !app.is_empty() && app.eq_ignore_ascii_case(&a.app),
@@ -1942,8 +1911,8 @@ impl When {
 }
 
 impl Rule {
-    /// The brightness `seconds` after the rule began to hold, rising evenly from dark during
-    /// the fade; lights off has no fade.
+    /// The brightness `seconds` after the rule began to hold, rising evenly during the fade; lights
+    /// off has no fade.
     pub fn brightness_after(&self, seconds: u32) -> u8 {
         if self.lighting == Lighting::Off {
             self.brightness
@@ -1961,8 +1930,8 @@ fn faded(brightness: u8, fade: u32, seconds: u32) -> u8 {
     }
 }
 
-/// From `start` to `end` (minutes since midnight, end up to 1440) on each day in `days` (Monday
-/// first). An `end` before `start` runs past midnight into the next day.
+/// Lighting from `start` to `end` (minutes since midnight, end up to 1440) on each day in `days`
+/// (Monday first). An `end` before `start` runs into the next day.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Period {
     pub name: String,
@@ -1971,14 +1940,14 @@ pub struct Period {
     pub end: u16,
     /// 0 to 100, applied to every LED.
     pub brightness: u8,
-    /// Seconds over which the brightness rises from dark after `start`; 0 is at once.
+    /// Seconds over which the brightness rises from dark; 0: at once.
     #[serde(default, rename = "fade_seconds")]
     pub fade: u32,
-    /// A fade in minutes, as older files give it; read only, added to `fade`.
+    /// A fade in minutes, added to `fade`; read for older files, never written.
     #[serde(default, rename = "fade", skip_serializing)]
     pub fade_minutes: u16,
     pub lighting: Lighting,
-    /// The start or the end follows the sun: `start` and `end` hold today's times
+    /// Set when the start or the end follows the sun; `start` and `end` then hold today's times
     /// (`Schedule::follow_sun`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub start_sun: Option<Sun>,
@@ -1987,7 +1956,7 @@ pub struct Period {
 }
 
 impl Period {
-    /// Minutes since the period began on `day` or the day before, if it covers `minute` of `day`.
+    /// Minutes since the period began, if it covers `minute` of `day`.
     pub fn since(&self, day: u8, minute: u16) -> Option<u16> {
         let (today, yesterday) = (usize::from(day) % 7, (usize::from(day) + 6) % 7);
         let past_midnight = self.end < self.start;
@@ -2005,7 +1974,7 @@ impl Period {
         self.fade + u32::from(self.fade_minutes) * 60
     }
 
-    /// The brightness `seconds` after the period began: rising evenly from dark during the fade.
+    /// The brightness `seconds` after the period began, rising evenly during the fade.
     pub fn brightness_after(&self, seconds: u32) -> u8 {
         faded(self.brightness, self.fade_seconds(), seconds)
     }
@@ -2014,15 +1983,15 @@ impl Period {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Lighting {
     Off,
-    /// The colours and effect the user set by hand.
+    /// The lighting set by hand.
     Own,
     Effect(shimmer_effects::Effect),
-    /// One of the user's scenes, by name; a scene that no longer exists shows the own lighting.
+    /// A scene by name; a missing one shows the lighting set by hand.
     Scene(String),
 }
 
 impl Schedule {
-    /// The period on at `minute` of `day`: of those covering it, the one that started last.
+    /// The period active at `minute` of `day`: of those covering it, the last to start.
     pub fn active(&self, day: u8, minute: u16) -> Option<usize> {
         let on = self
             .period
@@ -2033,8 +2002,8 @@ impl Schedule {
             .map(|(i, _)| i)
     }
 
-    /// The next period to start after `minute` of `day`, within a week: its index and the days
-    /// from `day` (0 today) on which it starts.
+    /// The next period to start after `minute` of `day`, within a week: its index and the days from
+    /// `day` until it starts.
     pub fn next(&self, day: u8, minute: u16) -> Option<(usize, u8)> {
         let starts = self.period.iter().enumerate().flat_map(|(i, p)| {
             (0..8u8)
@@ -2046,7 +2015,7 @@ impl Schedule {
     }
 }
 
-/// Reads a settings file, with the user's own file access; a missing file gives the defaults.
+/// Reads a settings file with the user's file access; a missing file gives the defaults.
 pub fn load<T: DeserializeOwned + Default>(path: &Path) -> io::Result<T> {
     match shimmer_platform::as_user(|| fs::read_to_string(path)) {
         Ok(text) => toml::from_str(&text).map_err(io::Error::other),
@@ -2055,9 +2024,8 @@ pub fn load<T: DeserializeOwned + Default>(path: &Path) -> io::Result<T> {
     }
 }
 
-/// Reads one of the app's own settings files (`what`, as "the scenes"). One that cannot be read gives
-/// the defaults and a problem to show, and is copied to `<file>.damaged` first, since the next
-/// `save` writes over it.
+/// Reads a settings file, called `what` in messages. An unreadable one gives the defaults, is
+/// copied to `<file>.damaged` and reported to `problem`.
 pub fn load_or_default<T: DeserializeOwned + Default>(
     path: &Path,
     what: &str,
@@ -2081,8 +2049,8 @@ pub fn load_or_default<T: DeserializeOwned + Default>(
     })
 }
 
-/// Copies the settings files of `dir` to `backups/<version>` there the first time another version
-/// than the one that wrote them runs, before it writes any; the newest `COPIES` stay.
+/// On the first run of a new version, copies the settings files of `dir` to its
+/// `backups/<last version>`; the newest `COPIES` are kept.
 pub fn copy_for_update(dir: &Path, version: &str) -> io::Result<()> {
     const COPIES: usize = 5;
     shimmer_platform::as_user(|| {
@@ -2092,7 +2060,7 @@ pub fn copy_for_update(dir: &Path, version: &str) -> io::Result<()> {
         if was == version {
             return Ok(());
         }
-        // only what a folder name may hold; none before versions were noted
+        // only characters a folder name may hold; empty when no version was recorded
         let name: String = (was.chars())
             .filter(|c| c.is_ascii_alphanumeric() || ".-".contains(*c))
             .collect();
@@ -2125,8 +2093,8 @@ pub fn copy_for_update(dir: &Path, version: &str) -> io::Result<()> {
     })
 }
 
-/// Writes a settings file through a temporary file, so a crash mid-write never leaves a broken
-/// file, with the user's own file access.
+/// Writes a settings file with the user's file access, through a temporary file so that a crash
+/// never leaves a partial one.
 pub fn save<T: Serialize>(path: &Path, value: &T) -> io::Result<()> {
     let text = toml::to_string(value).map_err(io::Error::other)?;
     shimmer_platform::as_user(|| {
@@ -2143,8 +2111,7 @@ pub fn save<T: Serialize>(path: &Path, value: &T) -> io::Result<()> {
 mod tests {
     use super::*;
 
-    /// Whether `new` holds every value of `old` (a list may have grown); the path of the first
-    /// one it lost.
+    /// The path of the first value of `old` missing or different in `new`; lists may grow.
     fn lost(old: &toml::Value, new: &toml::Value, at: String) -> Option<String> {
         match (old, new) {
             (toml::Value::Table(o), toml::Value::Table(n)) => o.iter().find_map(|(k, v)| {
@@ -2159,7 +2126,7 @@ mod tests {
                 .zip(n)
                 .enumerate()
                 .find_map(|(i, (v, w))| lost(v, w, format!("{at}[{i}]"))),
-            // a file has fewer digits than the f32 it is read into
+            // f32 values are written with more digits
             (toml::Value::Float(o), toml::Value::Float(n)) => ((o - n).abs() > 1e-4).then_some(at),
             _ => (old != new).then_some(at),
         }
@@ -2465,7 +2432,7 @@ mod tests {
         }];
         assert_eq!(s.header_mut(1).starts(), vec![0, 8]);
         assert_eq!(s.header_mut(1).total(), 16);
-        // the second fan placed: its ring replaces its LEDs in the default row; the first keeps it
+        // the second fan is placed; the first stays in the default row
         s.header_mut(1).component[1].place = Some(Place {
             x: 100.0,
             y: 100.0,
@@ -2506,7 +2473,7 @@ mod tests {
         assert_eq!(s.layout_names(), ["Desk"]);
         assert!(!s.delete_layout(), "the last layout stays");
         assert_eq!(s.new_layout(), "Layout 2");
-        // move the second fan in the copy, then add a strip that only the copy has
+        // the second fan moved, and a strip only the copy has
         s.header_mut(1).component[1].place = Some(Place {
             x: 99.0,
             ..Place::CENTRE
@@ -2618,9 +2585,9 @@ mod tests {
         let all = boxes(&mut s);
         assert!(all[12..].iter().all(Option::is_none));
         assert!(all[..12].iter().all(Option::is_some));
-        // zone 3, the first along the top: a quarter of the canvas wide
+        // the first zone along the top: a quarter of the canvas wide
         assert_eq!(all[2], Some(Zone::Box([0.0, 0.0, 80.0, 0.17 * 200.0])));
-        // moving it changes nothing; on another canvas it covers that one's tile
+        // its place does not matter; on another canvas it covers that one's tile
         s.header_mut(n).component[0].place.as_mut().unwrap().x = 5.0;
         assert_eq!(boxes(&mut s), all);
         let desk = s.add_space();
@@ -2637,7 +2604,7 @@ mod tests {
         let kept = |t: &str| t.matches("depth").count();
         assert_eq!((kept(&text), kept(&text2)), (1, 2));
         assert_eq!(toml::from_str::<Setup>(&text2).unwrap(), s);
-        // taken off the canvas, it has no boxes
+        // not placed: no boxes
         s.header_mut(n).component[0].place = None;
         assert!(boxes(&mut s)[..12].iter().all(Option::is_none));
     }
@@ -2666,21 +2633,21 @@ mod tests {
         assert_eq!(names, ["Tower", "Case", "Desk"]);
         s.spaces_mut()[0].effect = Some(shimmer_effects::Kind::Fire.defaults());
         assert_eq!(s.space_effects().len(), 1);
-        // the fan on the desk lands in the middle of the desk's tile (bottom left quarter)
+        // the middle of the third tile
         s.header_mut(n).component[0].space = desk;
         s.store_layout();
         let placing = s.placing("");
         let p = s.header_mut(n).points(&placing);
         assert_eq!(p, [[80.0, 150.0]]);
-        // a desk twice as wide: the fan at its 320 mm is a quarter across the tile
+        // a canvas twice as wide: 320 mm is a quarter across the tile
         s.set_canvas_rect(desk, [700.0, 0.0, 1280.0, 400.0], false);
         let placing = s.placing("");
         assert_eq!(s.header_mut(n).points(&placing), [[40.0, 150.0]]);
-        // its left side dragged 100 mm right: the fan stays where it is beside the others
+        // the left side moved 100 mm right: the fan keeps its place beside the others
         s.set_canvas_rect(desk, [800.0, 0.0, 1180.0, 400.0], true);
         assert_eq!(s.header_mut(n).component[0].place.unwrap().x, 220.0);
-        // with the desk under the main canvas, a point below the main canvas is on the desk; one
-        // off every canvas stays on its own
+        // a point below the main canvas is on the one under it; one off every canvas stays on its
+        // own
         s.set_canvas_rect(desk, [0.0, 500.0, 600.0, 400.0], false);
         assert_eq!(s.canvas_at(0, 20.0, 520.0), (desk, 20.0, 20.0));
         assert_eq!(s.canvas_at(0, -50.0, 450.0), (0, 0.0, 400.0));
@@ -2741,7 +2708,7 @@ mod tests {
             Some((1, 1)),
             "Saturday evening: Evening on Sunday"
         );
-        // Friday 22:00 to 02:00: on late Friday and early Saturday, not early Friday
+        // Friday 22:00 to 02:00 covers late Friday and early Saturday, not early Friday
         let mut night = s.clone();
         night.period.push(p(
             "Night",
@@ -2765,7 +2732,7 @@ mod tests {
         with_effect.period[1].lighting = Lighting::Effect(shimmer_effects::Kind::Spiral.defaults());
         with_effect.period[0].lighting = Lighting::Scene("Evening".into());
         with_effect.period[0].fade = 900;
-        // a 15 minute fade: dark at the start, half way after 7.5 minutes, full from then on
+        // a 15 minute fade: dark at the start, half at 7.5 minutes, then full
         assert_eq!(
             [0, 450, 900, 5000].map(|s| with_effect.period[0].brightness_after(s)),
             [0, 40, 80, 80]
@@ -2788,7 +2755,7 @@ mod tests {
             let [r, s] = got.unwrap();
             assert!((r - rise).abs() < 6.0 && (s - set).abs() < 6.0, "{r} {s}");
         };
-        // Greenwich at the June solstice (summer time) and in December; Sydney in December
+        // 51.48 N at the June solstice (summer time) and in December; 33.87 S in December
         near(sun_times(172, 60, [51.48, 0.0]), 283.0, 1282.0);
         near(sun_times(355, 0, [51.48, 0.0]), 484.0, 954.0);
         near(sun_times(355, 660, [-33.87, 151.21]), 341.0, 1205.0);
@@ -2903,7 +2870,7 @@ mod tests {
         save(&path, &s).unwrap();
         assert_eq!(load::<Schedule>(&path).unwrap(), s);
         fs::remove_file(&path).unwrap();
-        // a rule typed by hand at the end of the file
+        // a rule without a fade
         let typed: Schedule = toml::from_str("on = true\nhold_until_back = false\n\n[[rule]]\non = true\nwhen = { App = \"Notepad.exe\" }\nlighting = \"Off\"\nbrightness = 100\n").unwrap();
         assert_eq!(
             typed.rule,
@@ -2989,7 +2956,7 @@ mod tests {
             "outputs placed one by one get rows of their own"
         );
         assert!(!s.place_lit(), "a placed component keeps its place");
-        // a tall one (a keyboard of 6 rows 20 mm apart) lands clear of both
+        // a tall component lands clear of both
         let rows: Vec<_> = (0..6).map(|i| [0.0, i as f32 * 20.0]).collect();
         s.header[0].component.push(Component {
             leds: 6,
@@ -3015,7 +2982,7 @@ mod tests {
                 "{tall:?} overlaps {lo}..{hi}"
             );
         }
-        // with no room left across the middle, another lands to one side, clear of all three
+        // with no room across the middle, the next lands to one side, clear of all three
         let tall = s.header[0].component[1].clone();
         s.header[0].component.push(tall);
         s.header[0].component[2].place = None;

@@ -1,6 +1,5 @@
-# ASUS ROG Throne headset stands: 18 LEDs. Two output reports of 65 bytes per frame: report ID
-# 0, C0 81, the report's number, 00, then 15 (then 3) LEDs as 00 and the colour. Volatile:
-# effects and the save command are never sent.
+# ASUS ROG Throne headset stands: C0 81, the report's number, 00, then each LED as 00 and its
+# colour. Volatile: effects and the save command are never sent.
 report = "output"
 length = 65
 per_packet = 15

@@ -1,8 +1,6 @@
-# AMD Wraith Prism cooler: the logo, the ring and the fan's LEDs (lighting only; the fan speed is
-# not touched). Output reports of 65 bytes, report ID 0. Start: 41 80, then 51 A0 01 00 00 03 00
-# 00 05 06 (the zones). Each frame: per zone 51 2C 01 00, the zone (05 logo, 00 ring, 06 fan
-# LEDs), FF 00 01 FF FF, the colour, 00 00 00 and FF to the end; then the commit 51 28 00 00
-# E0. Volatile: effects and the save command are never sent.
+# AMD Wraith Prism cooler, lighting only. Per zone: 51 2C 01 00, the zone (05 logo, 00 ring, 06 fan
+# LEDs), FF 00 01 FF FF, the colour; then the commit. Volatile: fan speed, effects and the save
+# command are never sent.
 report = "output"
 length = 65
 per_packet = 1

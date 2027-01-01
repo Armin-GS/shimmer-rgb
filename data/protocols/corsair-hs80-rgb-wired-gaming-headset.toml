@@ -1,4 +1,5 @@
-# Corsair HS80 RGB Wired Gaming Headset. Output reports of 16 bytes. Each frame: 1 report carrying the colours. Volatile: DPI, profiles, hardware lighting and the save command are never sent.
+# Corsair HS80 RGB headset (cable). Volatile: profiles, hardware lighting and the save command are
+# never sent.
 report = "output"
 length = 16
 per_packet = 1

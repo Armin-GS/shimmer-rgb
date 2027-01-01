@@ -1,17 +1,17 @@
-//! User effects compiled to WebAssembly, run in a sandbox. An effect is a module with no
-//! imports (it can only compute) that exports:
+//! Runs user effects compiled to WebAssembly in a sandbox. An effect is a module without imports
+//! that exports:
 //!
 //! - `memory`, its linear memory;
-//! - `pixels() -> i32`, where in that memory its frame buffer starts: `WIDTH * HEIGHT` pixels,
-//!   row by row, three bytes each (red, green, blue);
+//! - `pixels() -> i32`, the address of its frame buffer: `WIDTH * HEIGHT` pixels, row by row,
+//!   three bytes each (red, green, blue);
 //! - `frame(t: f32)`, which draws the frame at `t` seconds into that buffer;
 //! - optionally `set(index: i32, value: f32)`, which changes one of its settings;
-//! - optionally `inputs() -> i32`, where in that memory the host writes the input block given to
+//! - optionally `inputs() -> i32`, the address where the host writes the input block given to
 //!   `Effect::render` before each frame.
 //!
-//! Each effect's memory is capped at `MEMORY` and each frame at `FUEL` instructions. An effect
-//! that traps, runs out of fuel or fills most of its memory is recycled: its instance is dropped
-//! (the memory goes back to the pool, emptied) and a fresh one starts with the same settings.
+//! Memory is capped at `MEMORY` and each frame at `FUEL` instructions. An effect that traps, runs
+//! out of fuel or fills most of its memory is recycled: its instance is dropped and a fresh one
+//! starts with the same settings.
 
 use shimmer_canvas::{Canvas, HEIGHT, WIDTH};
 use wasmtime::{
@@ -19,17 +19,16 @@ use wasmtime::{
     Result, Store, TypedFunc, bail,
 };
 
-/// Most memory one effect may use.
+/// Most memory one effect may use, in bytes.
 pub const MEMORY: usize = 16 << 20;
-/// Instructions one frame may run: about 1,500 per pixel of the canvas, some 6 ms of work, so a
-/// runaway effect is stopped within one frame at 60 frames a second.
+/// Instructions one frame may run: about 1,500 per canvas pixel, some 6 ms of work.
 pub const FUEL: u64 = 100_000_000;
-/// Instances the pool holds: one for each loaded effect (at most 32) and a few to restart with.
-/// Each reserves `MEMORY` of address space; memory is only committed as an effect uses it.
+/// Instances the pool holds: 32 effects and spares for restarts. Each reserves `MEMORY` of address
+/// space, committed only as it is used.
 const SLOTS: u32 = 40;
 const BUFFER: usize = WIDTH * HEIGHT * 3;
 
-/// The compiler and the pool every effect runs in; one per process.
+/// The compiler and the instance pool; one per process.
 pub struct Host {
     engine: Engine,
 }
@@ -72,9 +71,9 @@ impl Host {
 pub struct Effect {
     engine: Engine,
     module: Module,
-    /// None after a failed restart; the next frame tries again.
+    /// None after a failure or a recycle; the next frame starts a fresh one.
     running: Option<Running>,
-    /// Every setting given, so a fresh instance gets them all again.
+    /// Every setting given, for fresh instances.
     settings: Vec<(i32, f32)>,
     recycled: u32,
 }
@@ -118,7 +117,7 @@ impl Running {
 }
 
 impl Effect {
-    /// Changes setting `index`; kept for every fresh instance.
+    /// Changes setting `index`, also for every fresh instance.
     pub fn set(&mut self, index: i32, value: f32) {
         match self.settings.iter_mut().find(|s| s.0 == index) {
             Some(s) => s.1 = value,
@@ -134,9 +133,8 @@ impl Effect {
         }
     }
 
-    /// Draws the frame at `t` seconds onto `c`, with `input` copied to where the effect's `inputs`
-    /// points (when it exports one). On a failure the canvas keeps what it had and the effect is
-    /// recycled; the error says what happened.
+    /// Draws the frame at `t` seconds onto `c`, with `input` copied to the effect's `inputs`
+    /// address when it exports one. On an error the canvas keeps what it had.
     pub fn render(&mut self, t: f32, input: &[u8], c: &mut Canvas) -> Result<()> {
         if self.running.is_none() {
             self.restart()?;
@@ -165,7 +163,7 @@ impl Effect {
         for (px, rgb) in c.px.iter_mut().zip(buffer.chunks_exact(3)) {
             *px = [rgb[0], rgb[1], rgb[2]];
         }
-        // most of the memory in use: the effect keeps what it should free, so start afresh
+        // most of the memory in use: recycle
         if data.len() > MEMORY / 4 * 3 {
             self.running = None;
             self.recycled += 1;
@@ -173,7 +171,7 @@ impl Effect {
         Ok(())
     }
 
-    /// What an error from `render` means, in one short line.
+    /// An error from `render` in one short line.
     pub fn describe(e: &wasmtime::Error) -> String {
         use wasmtime::Trap;
         match e.downcast_ref::<Trap>() {
@@ -186,7 +184,7 @@ impl Effect {
         }
     }
 
-    /// How many times the effect was started afresh after a failure or a full memory.
+    /// How many times the effect was recycled.
     pub fn recycled(&self) -> u32 {
         self.recycled
     }
@@ -211,8 +209,8 @@ mod tests {
     #[global_allocator]
     static A: shimmer_diag::CountingAlloc = shimmer_diag::CountingAlloc;
 
-    /// A frame buffer at 1024, filled with one colour whose red is setting 0 and green the
-    /// frame's time; `leak` adds a memory.grow of one page every frame, `spin` an endless loop.
+    /// A frame buffer at 1024 filled with one colour: red is setting 0, green the frame's time.
+    /// `extra` runs at the start of each frame.
     fn effect(extra: &str) -> Vec<u8> {
         wat::parse_str(format!(
             r#"(module
@@ -262,7 +260,7 @@ mod tests {
                 .is_err()
         );
 
-        // the input block lands where `inputs` points: here the first pixel copies its first bytes
+        // the input block lands where `inputs` points
         let reader = wat::parse_str(
             r#"(module (memory (export "memory") 4)
                 (func (export "pixels") (result i32) (i32.const 1024))
@@ -287,7 +285,7 @@ mod tests {
             .load(&effect("(drop (memory.grow (i32.const 1)))"))
             .unwrap();
         let mut c = Canvas::default();
-        // 16 MB is 256 pages: the effect fills three quarters within about 190 frames
+        // 16 MB is 256 pages: three quarters fill within about 190 frames
         for i in 0..600 {
             leaky.render(i as f32, &[], &mut c).unwrap();
         }
@@ -300,7 +298,7 @@ mod tests {
             size <= MEMORY / 4 * 3,
             "memory stays under the threshold: {size}"
         );
-        // recycling hands the memory back: the host's commit stays where it was
+        // recycling returns the memory
         let commit = shimmer_diag::private_bytes().unwrap();
         for i in 0..3000 {
             leaky.render(i as f32, &[], &mut c).unwrap();

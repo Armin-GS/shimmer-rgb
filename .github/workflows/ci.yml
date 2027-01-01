@@ -1,8 +1,6 @@
-# Checks every push to main and every pull request that changes more than the website or the
-# docs: build, tests, the UI renders, lints, and the dependency policy (deny.toml). A push to main
-# also makes the packages, beside the tests, and tries the installer; the release workflow
-# publishes those very files. Uses the same toolchain as a local build: Rust for
-# x86_64-pc-windows-gnullvm with llvm-mingw's clang and lld.
+# Build, tests, page renders, lints and the dependency policy (deny.toml) for every push to main and
+# pull request that changes more than the website or documents. A push to main also makes the
+# packages, which the release workflow publishes, and tests the installer.
 name: CI
 
 on:
@@ -32,7 +30,7 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 60
     env:
-      CARGO_PROFILE_DEV_DEBUG: 0 # no debugger here: quicker to build, less to cache
+      CARGO_PROFILE_DEV_DEBUG: 0 # no debug info
     steps:
       - uses: actions/checkout@v7
 
@@ -65,7 +63,6 @@ jobs:
       - name: Formatting
         run: cargo fmt --all --check
 
-      # a new Cargo.lock or Rust version, or a cache unused for 7 days, starts a fresh one
       - uses: Swatinem/rust-cache@v2
         with:
           shared-key: test
@@ -81,14 +78,14 @@ jobs:
           cargo run -p shimmer-devices --example compatibility
           git diff --exit-code -- docs/compatibility site/devices.json
 
-      # the program the build made, a quarter of the pages to a run
+      # four runs of the built program, a quarter of the pages each
       - name: Render every page
         shell: pwsh
         run: |
           $runs = 0..3 | ForEach-Object {
             $env:AUDIT_PART = "$_/4"
             $run = Start-Process target/debug/examples/screens.exe -NoNewWindow -PassThru
-            $null = $run.Handle # or its exit code is lost
+            $null = $run.Handle # keeps ExitCode readable
             $run
           }
           $runs | ForEach-Object { $_.WaitForExit() }
@@ -101,11 +98,11 @@ jobs:
           path: target/screens/*.png
           retention-days: 7
 
-      # reported as annotations; not a gate yet
+      # warnings do not fail the job
       - name: Clippy
         run: cargo clippy --workspace --all-targets
 
-  # the installer and the portable zip, each with its SHA-256; not for pull requests
+  # the installer and the portable zip, each with its SHA-256
   package:
     name: Package
     if: github.event_name != 'pull_request'
@@ -149,7 +146,6 @@ jobs:
           dotnet tool install --global wix --version 5.0.2
           wix extension add --global WixToolset.UI.wixext/5.0.2
 
-      # with PawnIO's latest signed installer
       - name: Package
         shell: pwsh
         env:
@@ -160,7 +156,6 @@ jobs:
             (Get-FileHash "dist/$file" -Algorithm SHA256).Hash.ToLower() + "  $file" | Out-File "dist/$file.sha256" -Encoding ascii
           }
 
-      # the folder and shortcuts chosen are used, and kept by an update
       - name: Try the installer
         shell: pwsh
         run: ./tools/test-installer.ps1
@@ -173,7 +168,7 @@ jobs:
             dist/*.zip*
             dist/*.msi*
           if-no-files-found: error
-          compression-level: 0 # compressed already
+          compression-level: 0 # already compressed
           retention-days: 14
 
   deny:
@@ -184,7 +179,7 @@ jobs:
       fail-fast: false
       matrix:
         checks: [advisories, bans licenses sources]
-    # a new advisory should be seen, not block unrelated work
+    # advisories do not fail the run
     continue-on-error: ${{ matrix.checks == 'advisories' }}
     steps:
       - uses: actions/checkout@v7

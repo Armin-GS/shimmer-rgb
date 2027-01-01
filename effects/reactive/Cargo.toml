@@ -15,5 +15,5 @@ lto = true
 panic = "abort"
 strip = true
 
-# built on its own, outside the Shimmer RGB workspace
+# not part of the Shimmer RGB workspace
 [workspace]

@@ -1,14 +1,12 @@
-//! Writes `docs/compatibility/`: an index, one page per brand with every known model and its
-//! status, and one page for brands with few models; and `site/devices.json`, the same rows for
-//! the website's device search. Run after changing `data/devices`,
-//! `data/protocols` or a driver: `cargo run -p shimmer-devices --example compatibility`.
+//! Writes `docs/compatibility/` (an index, a page per brand and one for brands with few models)
+//! and `site/devices.json` (the same rows) from `data/devices`, `data/protocols` and the drivers:
+//! `cargo run -p shimmer-devices --example compatibility`.
 
 use shimmer_devices::{VendorFile, protocols, vendors};
 use std::collections::{BTreeMap, HashSet};
 use std::fmt::Write;
 
-/// Devices driven by a board or hub family and confirmed on real hardware (protocol files say so
-/// per entry).
+/// Devices of the board and hub drivers confirmed on hardware; protocol files mark their own.
 const TESTED: [(u16, u16); 1] = [(vendors::gigabyte_fusion2::VID, 0x5711)];
 
 /// Brands with fewer models than this share one page.
@@ -59,7 +57,7 @@ fn status(vid: u16, pid: u16) -> Status {
     }
 }
 
-/// Brand title of a database file, from the first word most of its names start with.
+/// Brand title of a database file; by default the most common first word of its names.
 fn brand(stem: &str, names: &[String]) -> String {
     let fixed = match stem {
         "cooler" | "coolermaster" => "Cooler Master",
@@ -164,11 +162,10 @@ fn main() -> std::io::Result<()> {
             }
             rows.push(Row {
                 brand: brand.clone(),
-                // the ID column already shows a "(PID 0x....)" suffix some names carry
+                // some names carry a "(PID 0x...)" suffix; the ID column shows it
                 name: d.name.split(" (PID 0x").next().unwrap_or_default().into(),
                 kind: kind(&d.kind).into(),
                 id,
-                // memory, graphics cards and boards on SMBus or I2C get drivers later, opt-in
                 status: if usb {
                     status(vid, pid)
                 } else {
@@ -177,7 +174,7 @@ fn main() -> std::io::Result<()> {
             });
         }
     }
-    // driven devices the database does not list
+    // driven devices missing from the database
     let fusion = vendors::gigabyte_fusion2::PIDS.map(|p| {
         (
             vendors::gigabyte_fusion2::VID,
@@ -245,7 +242,7 @@ fn main() -> std::io::Result<()> {
         });
     }
 
-    // memory on the SMBus, opt-in: brand, model, ID
+    // memory on the SMBus: brand, model, ID
     let memory = [
         ("Corsair", "Vengeance RGB Pro (DDR4)", "SMBus 58 to 5F"),
         ("Corsair", "Vengeance RGB Pro SL (DDR4)", "SMBus 58 to 5F"),
@@ -279,8 +276,7 @@ fn main() -> std::io::Result<()> {
     for r in rows {
         brands.entry(r.brand.clone()).or_default().push(r);
     }
-    // site/devices.json: [brand, model, kind, ID, status] rows, status 0 works, 1 needs testing,
-    // 2 recognized
+    // [brand, model, kind, ID, status]; status 0 works, 1 needs testing, 2 recognized
     let rows: Vec<String> = brands
         .values()
         .flatten()
@@ -398,24 +394,23 @@ fn json(s: &str) -> String {
     format!("\"{}\"", s.replace('\\', "\\\\").replace('"', "\\\""))
 }
 
-/// A model name safe inside a table cell.
+/// Escapes a model name for a table cell.
 fn cell(s: &str) -> String {
     s.replace('|', "/")
 }
 
 const INDEX_HEAD: &str = "# Device compatibility
 
-Every model Shimmer RGB knows, by brand. This list is generated from the device data in the
-repository, so it changes with each release.
+Every model Shimmer RGB knows, by brand, generated from the device data.
 
 | Status | Meaning |
 |---|---|
 | Works | Driven by Shimmer RGB and confirmed on the device itself. |
-| Needs testing | Driven from a documented protocol that has not been confirmed on the device yet. It shows a \"needs testing\" mark and starts turned off; turning it on sends colours only, nothing the device stores. If you have one, please [report how it went](https://github.com/Armin-GS/shimmer-rgb/issues/new?template=1-device-report.yml). |
-| Recognized | Identified by its ID, but Shimmer RGB has no driver for it yet. It can still be lit through OpenRGB or Windows Dynamic Lighting where those support it. Graphics cards and other devices on SMBus or I2C stay here until opt-in drivers for them arrive; the memory listed as needing testing is lit once RAM lighting is turned on in Settings. |
+| Needs testing | Driven from a documented protocol that is not confirmed on the device. It shows a \"needs testing\" mark and starts turned off; turning it on sends colours only, nothing the device stores. [Report how it went](https://github.com/Armin-GS/shimmer-rgb/issues/new?template=1-device-report.yml). |
+| Recognized | Identified by its ID, but Shimmer RGB has no driver for it. It can be lit through OpenRGB or Windows Dynamic Lighting where those support it. Memory needs RAM lighting turned on in Settings. |
 
 Devices on your network running WLED, and any device that supports Windows Dynamic Lighting,
-work without being listed here. A device you would like added: [ask for it](https://github.com/Armin-GS/shimmer-rgb/issues/new?template=4-device-request.yml).
+work without being listed here. To request a device: [device request](https://github.com/Armin-GS/shimmer-rgb/issues/new?template=4-device-request.yml).
 
 | Brand | Models | Works | Needs testing | Recognized |
 |---|---|---|---|---|

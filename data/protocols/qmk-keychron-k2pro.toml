@@ -1,7 +1,5 @@
-# Keychron K2 Pro with QMK firmware that carries the lighting stream commands. Output reports of 33
-# bytes on the raw HID collection. Start: 00 25 (stream mode on). Each frame: 10 reports of up to 9
-# LEDs (24, first LED, count, colours). The version and identifier queries are not sent. Volatile:
-# nothing is saved to the keyboard.
+# Keychron K2 Pro on QMK firmware with the lighting stream commands: 24, the first LED, the count,
+# the colours. The version and identifier queries are not sent. Volatile: nothing is saved.
 report = "output"
 length = 33
 per_packet = 83

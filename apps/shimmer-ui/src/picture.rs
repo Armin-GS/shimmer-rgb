@@ -1,5 +1,5 @@
-//! Makes a picture or an animated GIF into one of the user's effects: a folder with its frames,
-//! scaled to the canvas, and a player for them (`shimmer_api::picture_module`).
+//! Makes a picture or an animated GIF into a user effect: a folder with its frames, scaled to the
+//! canvas, and a player for them (`shimmer_api::picture_module`).
 
 use image::codecs::gif::GifDecoder;
 use image::imageops::FilterType::Triangle;
@@ -10,9 +10,9 @@ use std::fs::File;
 use std::io::BufReader;
 use std::path::{Path, PathBuf};
 
-/// The file types read, as the file dialog takes them.
+/// The file types read: name and patterns, as the file dialog takes them.
 pub const FILES: (&str, &str) = ("Pictures", "png;*.jpg;*.jpeg;*.gif;*.bmp");
-/// A longer animation shows its first so many frames.
+/// Frames read of an animation; the rest is left out.
 const MOST_READ: usize = 3000;
 
 fn limits() -> Limits {
@@ -23,7 +23,7 @@ fn limits() -> Limits {
     l
 }
 
-/// The picture filling the canvas, its sides cut where its shape differs; see-through is black.
+/// The picture filling the canvas, cropped where its shape differs, over black.
 fn scaled(mut p: RgbaImage) -> Vec<Rgb> {
     for px in p.pixels_mut() {
         let a = u16::from(px[3]);
@@ -41,7 +41,7 @@ fn gif_frames(path: &Path) -> image::ImageResult<impl Iterator<Item = Frame>> {
     Ok(d.into_frames().take(MOST_READ).map_while(Result::ok))
 }
 
-/// How long a frame shows, in ms; players take a delay too short to be meant as a tenth of a second.
+/// How long a frame shows, in ms; a delay up to 10 ms counts as 100.
 fn delay(f: &Frame) -> u32 {
     let (n, d) = f.delay().numer_denom_ms();
     match n / d.max(1) {
@@ -51,7 +51,7 @@ fn delay(f: &Frame) -> u32 {
 }
 
 /// The frames of the picture at `path`, at most `PICTURE_FRAMES` spread evenly over its time, and
-/// how many seconds they last.
+/// their length in seconds.
 fn read(path: &Path) -> image::ImageResult<(Vec<Vec<Rgb>>, f32)> {
     let mut reader = ImageReader::open(path)?.with_guessed_format()?;
     if reader.format() != Some(image::ImageFormat::Gif) {
@@ -70,7 +70,6 @@ fn read(path: &Path) -> image::ImageResult<(Vec<Vec<Rgb>>, f32)> {
     let mut ends = 0;
     for f in gif_frames(path)? {
         ends += delay(&f);
-        // every shown moment that falls within this frame
         let moment = |n: usize| n as u32 * whole / count;
         if frames.len() < count as usize && moment(frames.len()) < ends {
             let p = scaled(f.into_buffer());
@@ -80,7 +79,7 @@ fn read(path: &Path) -> image::ImageResult<(Vec<Vec<Rgb>>, f32)> {
         }
     }
     if frames.is_empty() {
-        // no frame could be read: say why
+        // no frame could be read: return the decoder's error
         GifDecoder::new(BufReader::new(File::open(path)?))?
             .into_frames()
             .next()
@@ -89,7 +88,7 @@ fn read(path: &Path) -> image::ImageResult<(Vec<Vec<Rgb>>, f32)> {
     Ok((frames, whole as f32 / 1000.0))
 }
 
-/// Adds the picture at `path` to the effects folder `dir` under its own name; returns its folder.
+/// Adds the picture at `path` to the effects folder `dir` and returns its folder.
 pub fn add(path: &Path, dir: &Path) -> Result<PathBuf, String> {
     let (frames, seconds) = read(path).map_err(|e| e.to_string())?;
     if frames.is_empty() {
@@ -117,7 +116,7 @@ pub fn add(path: &Path, dir: &Path) -> Result<PathBuf, String> {
     if frames.len() > 1 {
         toml += "\n[[setting]]\nkind = \"number\"\nlabel = \"Speed\"\nmin = 0\nmax = 200\ndefault = 100\nunit = \"%\"\n";
     }
-    // made beside the folder and moved in whole, so no half-written effect is ever loaded
+    // written beside the effects folder and renamed, so no half-written effect is loaded
     let new = dir.with_file_name("effects-new");
     let made = std::fs::create_dir_all(dir)
         .and_then(|()| std::fs::create_dir_all(&new))

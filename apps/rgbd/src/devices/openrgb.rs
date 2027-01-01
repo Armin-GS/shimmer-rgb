@@ -1,7 +1,6 @@
-//! The link to OpenRGB's SDK server on this PC, used while OpenRGB runs (Shimmer RGB then opens no
-//! device itself). It reads the device list, puts a device in its direct mode before its first
-//! colours, and sends each zone's colours; it reconnects every few seconds while the server does
-//! not answer (`docs/hardware/openrgb.md`).
+//! The link to OpenRGB's SDK server on this PC, used while OpenRGB runs. It reads the device list,
+//! puts a device in direct mode before its first colours, sends each zone's colours, and reconnects
+//! while the server does not answer (`docs/hardware/openrgb.md`).
 
 use shimmer_api::Event;
 use shimmer_devices::providers::openrgb::{self as sdk, ZoneAt};
@@ -13,11 +12,11 @@ use std::time::{Duration, Instant};
 const WAIT: Duration = Duration::from_secs(2);
 /// Time between attempts to reach the server.
 const RETRY: Duration = Duration::from_secs(5);
-/// Time between looks for a changed device list while nothing is drawn.
+/// Time between checks for a changed device list.
 const LOOK: Duration = Duration::from_secs(1);
-/// Largest reply read; anything larger means the stream is not OpenRGB's.
+/// Largest reply read.
 const MAX_REPLY: u32 = 1 << 20;
-/// Most devices read from OpenRGB's list.
+/// Most devices read.
 const MAX_DEVICES: u32 = 256;
 
 fn bad() -> io::Error {
@@ -28,9 +27,9 @@ struct Session {
     stream: TcpStream,
     version: u32,
     zones: Vec<ZoneAt>,
-    /// Devices put in their direct mode.
+    /// The devices already in direct mode.
     custom: Vec<bool>,
-    /// The last packet sent to each zone; the same colours again are not sent.
+    /// The last packet sent to each zone; an equal one is not sent.
     last: Vec<Vec<u8>>,
     out: Vec<u8>,
     /// Bytes the server sent on its own, kept until they make a whole packet.
@@ -90,7 +89,7 @@ impl Session {
         }
     }
 
-    /// Reads the device list again.
+    /// Reads the device list.
     fn list(&mut self) -> io::Result<()> {
         sdk::controller_count(&mut self.out);
         self.flush()?;
@@ -109,7 +108,7 @@ impl Session {
         Ok(())
     }
 
-    /// Whether OpenRGB's device list changed since the last look; the zones are then read again.
+    /// Whether OpenRGB's device list changed since the last call; the zones are then read again.
     fn poll(&mut self) -> io::Result<bool> {
         let mut buf = [0; 64];
         loop {
@@ -140,8 +139,7 @@ impl Session {
         Ok(changed)
     }
 
-    /// Sends zone `i` its colours, unless they are the ones it shows: as many as it has LEDs, those
-    /// past `colours` dark.
+    /// Sends zone `i` its colours unless it shows them; LEDs past `colours` are dark.
     fn send(&mut self, i: usize, colours: &[[u8; 3]]) -> io::Result<()> {
         let z = &self.zones[i];
         sdk::zone_leds(
@@ -165,10 +163,10 @@ impl Session {
     }
 }
 
-/// Distance between grid cells, a keyboard's key pitch (mm).
+/// Distance between grid cells in mm.
 const PITCH: f32 = 19.0;
 
-/// Each LED in mm from the centre of its grid, from its row and column.
+/// Each LED in mm from the centre of its grid.
 fn spots(cells: &[[u16; 2]]) -> Vec<[f32; 2]> {
     let span = |i: usize| cells.iter().map(|c| f32::from(c[i])).fold(0.0, f32::max);
     let (rows, cols) = (span(0), span(1));
@@ -187,13 +185,12 @@ fn spots(cells: &[[u16; 2]]) -> Vec<[f32; 2]> {
 pub(super) struct Link {
     session: Option<Session>,
     retry: Instant,
-    /// Whether the UI was told the server does not answer.
+    /// The UI was told the server does not answer.
     told: bool,
 }
 
 impl Link {
-    /// Tells the UI that devices go through OpenRGB; the first attempt to connect is at the
-    /// first `upkeep`.
+    /// The first connection is tried at the first `upkeep`.
     pub fn new(on_event: &impl Fn(Event)) -> Self {
         on_event(Event::OpenRgb(Vec::new()));
         Self {
@@ -231,8 +228,7 @@ impl Link {
         }
     }
 
-    /// Connects when due, and reads the device list again when OpenRGB changed it; returns when
-    /// to look again.
+    /// Connects when due, or checks for a changed device list; returns when to look again.
     pub fn upkeep(&mut self, now: Instant, on_event: &impl Fn(Event)) -> Instant {
         match &mut self.session {
             Some(s) => match s.poll() {
@@ -245,7 +241,7 @@ impl Link {
                     Ok(s) => {
                         on_event(Self::zones(&s));
                         if self.told {
-                            // the notice that it does not answer no longer holds
+                            // clears the problem shown
                             on_event(Event::Problem(String::new()));
                         }
                         self.told = false;
@@ -263,16 +259,14 @@ impl Link {
         }
     }
 
-    /// Sends `colours` to the zone at `address` ("openrgb:" and its key), if OpenRGB has it.
-    /// Whether the zone at `address` got `colours`: `false` while the server does not answer,
-    /// `None` while the zone is not there.
+    /// Sends `colours` to the zone at `address` ("openrgb:" and its key). Returns whether it got
+    /// them, `None` while the zone is missing.
     pub fn send(
         &mut self,
         address: &str,
         colours: &[[u8; 3]],
         on_event: &impl Fn(Event),
     ) -> Option<bool> {
-        // while the server does not answer, every zone fails
         let Some(s) = self.session.as_mut() else {
             return self.told.then_some(false);
         };
@@ -376,7 +370,7 @@ mod tests {
             assert!(Instant::now() < deadline, "the list change never arrived");
         }
         s.send(0, &[[1, 2, 3]]).unwrap();
-        s.send(0, &[[1, 2, 3]]).unwrap(); // the same colours: nothing sent
+        s.send(0, &[[1, 2, 3]]).unwrap(); // unchanged: not sent
         s.send(0, &[[9, 9, 9]]).unwrap();
         let [mode, leds, next] = fake.join().unwrap();
         assert_eq!(mode, (0, sdk::SET_CUSTOM_MODE, Vec::new()));

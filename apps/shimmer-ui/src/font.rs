@@ -1,15 +1,13 @@
-//! The window's font: Windows' own, its line measurements corrected so that letters stand in the
-//! middle of their line. As shipped they stand below it, so text centred in a button or a row
-//! hangs lower than the icon or light beside it.
+//! The window's font: Segoe UI with its line metrics changed so that letters are centred in their
+//! line.
 
 use slint::fontique_012::{fontique, shared_collection};
 
-/// Loads the font under a name of its own and returns that name; `None` leaves the window with
-/// the font as Windows has it.
+/// Registers the font and returns its family name; `None` when it cannot be read.
 pub fn centred() -> Option<&'static str> {
     const NAME: &str = "Shimmer Text";
     let fonts = std::path::Path::new(&std::env::var_os("SystemRoot")?).join("Fonts");
-    // one file for every weight on Windows 11, one for each on Windows 10
+    // Windows 11 has one file for every weight, Windows 10 one for each
     let files: &[&str] = if fonts.join("SegUIVar.ttf").exists() {
         &["SegUIVar.ttf"]
     } else {
@@ -28,8 +26,8 @@ pub fn centred() -> Option<&'static str> {
     Some(NAME)
 }
 
-/// Moves the baseline in the line, whose height stays, so that the middle of the letters is the
-/// middle of the line: near that of the capitals, a little towards that of the small letters.
+/// Moves the baseline so that the middle of the letters, weighted towards the capitals, is the
+/// middle of the line; the line height stays.
 fn centre(font: &mut [u8]) -> Option<()> {
     let number = |font: &[u8], at: usize| {
         Some(i32::from(i16::from_be_bytes(

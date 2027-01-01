@@ -1,6 +1,5 @@
-# Corsair Void Pro and Void Elite headsets (wired, USB and wireless receivers). Output reports of 20
-# bytes. Start: C8 01. Each frame: CB 06 and each colour channel after its LED channel byte.
-# Volatile: the save command is never sent.
+# Corsair Void Pro and Void Elite headsets: CB 06, then each colour channel after its LED channel
+# byte. Volatile: the save command is never sent.
 report = "output"
 length = 20
 per_packet = 2

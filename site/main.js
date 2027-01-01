@@ -1,5 +1,5 @@
-// Shimmer RGB website: LED strip, screenshot slideshow, risk levels, scroll reveal, latest release
-// links and the device search over devices.json ([brand, model, kind, ID, status] rows).
+// Shimmer RGB website. devices.json holds [brand, model, kind, ID, status] rows, the status an index
+// into STATUS.
 document.documentElement.classList.add("js");
 
 const $ = (s, el = document) => el.querySelector(s);
@@ -25,8 +25,8 @@ function fillStrip() {
 new ResizeObserver(fillStrip).observe(strip);
 
 // ── Screenshot slideshow ──────────────────────────────────────────
-// The open tab's bar fills (style.css), then the next tab opens. Hovering pauses it; a click
-// stops it until the slideshow has been left alone for 4 s.
+// The next tab opens when the open tab's bar has filled (style.css). A click stops this until the
+// slideshow has had no hover or focus for 4 s.
 const show = $(".tabs");
 const tabs = $$('[role="tab"]');
 const shot = $("#tabshot img");

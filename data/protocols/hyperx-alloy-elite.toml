@@ -1,8 +1,7 @@
-# HyperX Alloy Elite RGB: every key, then the light bar and media keys. Three feature reports
-# of 264 bytes, 10 ms apart: 07 16, the channel (01 red, 02 green, 03 blue), A0, then that
-# channel of every key place; then 07 16 04 0A with each of the 22 bar and media LEDs' channels at
-# their own offsets (these LEDs are also in the key places). Volatile:
-# profiles, effects and the save command are never sent.
+# HyperX Alloy Elite RGB. 07 16, the channel (01 red, 02 green, 03 blue), A0, then that channel of
+# every key place; 07 16 04 0A, then the channels of each of the 22 light bar and media LEDs at its
+# own offset (these LEDs are also in the key places). Volatile: profiles, effects and the save
+# command are never sent.
 report = "feature"
 length = 264
 per_packet = 172

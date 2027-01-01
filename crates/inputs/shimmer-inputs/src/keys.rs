@@ -1,8 +1,6 @@
-//! Key presses for the Typing effect: Windows' raw keyboard input, received by a hidden
-//! message-only window while the effect runs (also when another program has the focus). Only
-//! the moment a key goes down and where that key sits on a standard keyboard (its spot, used for
-//! the ring's centre) are passed on; the key itself is never kept or logged, and the keys reach
-//! every other program as before.
+//! Key presses from Windows' raw keyboard input, received by a hidden message-only window while an
+//! effect asks. Only the moment and the key's position are passed on; the key itself is never kept
+//! or logged, and other programs still receive it.
 
 use shimmer_effects::key_pressed;
 use std::time::{Duration, Instant};
@@ -14,14 +12,14 @@ use windows::core::w;
 
 static LEASE: crate::Lease = crate::Lease::new(crate::KEYS);
 
-/// Keeps the key presses received for about the next second.
+/// Keeps key presses received for about a second.
 pub fn want() {
     LEASE.want("keys", || {
         crate::serve("Key presses for the Typing effect", &LEASE, capture, || {})
     });
 }
 
-/// The hidden window, destroyed (and the keyboard let go) when dropped.
+/// The hidden window; dropping it ends the raw input registration and destroys it.
 struct Window(HWND);
 
 impl Drop for Window {
@@ -40,12 +38,12 @@ impl Drop for Window {
     }
 }
 
-/// Receives key presses until no frame asked for a second.
+/// Receives key presses until nothing asked for a second.
 fn capture() -> windows::core::Result<()> {
     #[cfg(feature = "sim")]
     return crate::sim::keys(&LEASE);
-    // SAFETY: a window class and a message-only window on this thread, used only here; raw
-    // input is read into a RAWINPUT of the size given
+    // SAFETY: a window class and a message-only window used only on this thread; raw input is read
+    // into a RAWINPUT of the size given
     unsafe {
         let instance = GetModuleHandleW(None)?.into();
         let class = w!("ShimmerRgbKeys");
@@ -55,7 +53,7 @@ fn capture() -> windows::core::Result<()> {
             lpszClassName: class,
             ..Default::default()
         };
-        RegisterClassW(&wc); // already registered on a second run: the class stays usable
+        RegisterClassW(&wc); // fails harmlessly when already registered
         let window = Window(CreateWindowExW(
             WINDOW_EX_STYLE::default(),
             class,
@@ -70,7 +68,7 @@ fn capture() -> windows::core::Result<()> {
             Some(instance),
             None,
         )?);
-        // keyboard (generic desktop page 1, usage 6), also while another program has the focus
+        // keyboard: usage page 1, usage 6; RIDEV_INPUTSINK receives without the focus
         let on = RAWINPUTDEVICE {
             usUsagePage: 1,
             usUsage: 6,
@@ -102,12 +100,11 @@ fn capture() -> windows::core::Result<()> {
     }
 }
 
-/// For a raw input message that is a keyboard key going down (a repeat while held counts too):
-/// its scan code and whether it has the E0 prefix.
+/// The scan code and E0 prefix of a key going down (repeats included); None for other input.
 fn went_down(input: HRAWINPUT) -> Option<(u16, bool)> {
     let mut raw = RAWINPUT::default();
     let mut size = size_of::<RAWINPUT>() as u32;
-    // SAFETY: `raw` has the size passed; only the header type, the scan code and the flags are read
+    // SAFETY: `raw` has the size passed; only the header type, scan code and flags are read
     let read = unsafe {
         GetRawInputData(
             input,
@@ -124,8 +121,8 @@ fn went_down(input: HRAWINPUT) -> Option<(u16, bool)> {
     (k.Flags as u32 & RI_KEY_BREAK == 0).then_some((k.MakeCode, k.Flags as u32 & RI_KEY_E0 != 0))
 }
 
-/// Where a key sits on a full-size keyboard, across and down, each 0 to 1 (the middle for a
-/// key not in the table).
+/// A key's position on a full-size keyboard, across and down, 0 to 1; the middle for an unknown
+/// key.
 fn spot(code: u16, e0: bool) -> (f32, f32) {
     let (x, y) = KEYBOARD
         .iter()
@@ -134,8 +131,8 @@ fn spot(code: u16, e0: bool) -> (f32, f32) {
     ((x + 0.5) / 22.5, (y + 0.5) / 6.5)
 }
 
-/// Scan code (set 1), E0 prefix, column and row of a key's centre in key widths on a full-size
-/// keyboard (22.5 wide, 6.5 deep, the function row at 0).
+/// Scan code (set 1), E0 prefix, column and row of a key's centre, in key widths from the top left
+/// of a full-size keyboard (22.5 x 6.5).
 #[rustfmt::skip]
 const KEYBOARD: &[(u16, bool, f32, f32)] = &[
     (0x01, false, 0.0, 0.0), (0x3B, false, 2.0, 0.0), (0x3C, false, 3.0, 0.0), (0x3D, false, 4.0, 0.0),
@@ -201,6 +198,6 @@ mod tests {
 }
 
 extern "system" fn default_proc(window: HWND, message: u32, w: WPARAM, l: LPARAM) -> LRESULT {
-    // SAFETY: Windows' own handling of a message for this window
+    // SAFETY: the default handling of a message for this window
     unsafe { DefWindowProcW(window, message, w, l) }
 }

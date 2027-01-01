@@ -1,8 +1,6 @@
-# ASUS ROG Strix LC and Ryujin I liquid coolers: the pump cover's LEDs, through the Aura
-# commands. Output reports of 65 bytes with report ID EC: direct mode once at start (3B 00, then
-# FF on the Strix LC, E3 FF on the Ryujin), then each frame 40, the channel (80 with apply on the
-# Ryujin, 00 on the Strix LC), the first LED (00), the count and the colours. Volatile: pump and
-# fan settings and the save command are never sent.
+# ASUS ROG Strix LC and Ryujin I coolers: the pump cover's LEDs. Each frame: 40, the channel (00 on
+# the Strix LC, 80 with apply on the Ryujin), the first LED (00), the count, the colours. Volatile:
+# pump settings, fan settings and the save command are never sent.
 report = "output"
 length = 65
 per_packet = "count"

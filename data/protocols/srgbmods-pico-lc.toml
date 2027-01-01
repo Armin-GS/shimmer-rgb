@@ -1,6 +1,5 @@
-# SRGBmods Pico LED controller: two channels of up to 512 LEDs each, set up by the user. Output
-# reports of 65 bytes on interface 2. Start: 00 01. Each frame, per lit channel: reports of up to
-# 20 LEDs (report number from 1, 00, reports in the channel, channel number from 1, colours).
+# SRGBmods Pico LC: two channels of up to 512 LEDs, set by the user. Reports: their number from 1,
+# 00, the reports in the channel, the channel from 1, up to 20 colours.
 report = "output"
 length = 65
 per_packet = 20

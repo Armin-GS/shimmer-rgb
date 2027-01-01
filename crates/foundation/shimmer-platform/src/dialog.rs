@@ -6,8 +6,8 @@ use std::os::windows::ffi::OsStringExt;
 use std::path::PathBuf;
 use windows_sys::Win32::UI::Controls::Dialogs::*;
 
-/// Asks for a file to save (with `name` suggested) or to open, of the type `kind` (its name and
-/// extension, such as `("Shimmer RGB backup", "toml")`); none when the user cancels. Blocks until the
+/// Asks for a file to save, with `name` suggested, or to open. `kind` is the type's name and
+/// extension; several extensions are joined as "png;*.jpg". None when cancelled. Blocks until the
 /// dialog closes.
 pub fn pick_file(save: bool, name: &str, kind: (&str, &str)) -> Option<PathBuf> {
     #[cfg(feature = "sim")]
@@ -23,10 +23,10 @@ pub fn pick_file(save: bool, name: &str, kind: (&str, &str)) -> Option<PathBuf> 
         .encode_utf16()
         .chain([0])
         .collect();
-    // several types come as "png;*.jpg"; the first is the one added to a bare name
+    // the first extension is added to a bare name
     let first = kind.1.split(';').next().unwrap_or_default();
     let ext: Vec<u16> = first.encode_utf16().chain([0]).collect();
-    // shortcut: no owner window, so the main window does not dim behind the dialog; pass its HWND if that matters
+    // shortcut: no owner window, so the main window does not dim behind the dialog
     // SAFETY: every pointer refers to a buffer that outlives the call; the struct is zeroed first
     let ok = unsafe {
         let mut ofn: OPENFILENAMEW = zeroed();

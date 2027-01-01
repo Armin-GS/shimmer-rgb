@@ -1,7 +1,5 @@
-# ROCCAT Sense AIMO XXL (AIMO Pad Wide). Feature reports. Start, on interface 0 (usage page FF01):
-# 01 FF (5 bytes). Each frame, on interface 3 (usage page 0001, usage 0000): 03 and two colours,
-# each followed by FF (9 bytes). Volatile: DPI, polling rate, profiles and the save command are
-# never sent.
+# ROCCAT Sense AIMO XXL (AIMO Pad Wide): 03 and two colours, each followed by FF. Volatile: profiles
+# and the save command are never sent.
 report = "feature"
 length = 9
 per_packet = 2

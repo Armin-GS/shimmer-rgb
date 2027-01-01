@@ -1,7 +1,6 @@
-# MSI motherboards with the 162-byte lighting controller. One feature report of 162 bytes (52) sets
-# every zone to a static colour: the ten board zones, then JRGB1, JRGB2 and JRAINBOW1, one colour
-# each. The save flag (byte A1) stays 00. Before anything is sent, report 52 is read and must be 162
-# bytes; a board with another controller is not driven. Volatile.
+# MSI motherboards with the 162-byte lighting controller. One report sets every zone to a static
+# colour: the ten board zones, JRGB1, JRGB2 and JRAINBOW1. The save flag (byte A1) stays 00. Report
+# 52 must read back 162 bytes long; a board with another controller is not driven. Volatile.
 report = "feature"
 length = 162
 per_packet = 13

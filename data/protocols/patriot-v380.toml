@@ -1,7 +1,5 @@
-# Patriot Viper V380 headset. Output reports of 16 bytes, report ID FF, on HID interface 3.
-# Start: FF 02 00 00 01 00 01; FF 03 01 01 00 0A 00; FF 04 00 00 FF 00 FF; FF 01. Each frame:
-# FF 03 01 01 00 0A 00, then FF 04 00 00 and the colour as green, blue, red. Volatile: the save
-# command is never sent.
+# Patriot Viper V380 headset, one colour as green, blue, red. Volatile: the save command is never
+# sent.
 report = "output"
 length = 16
 per_packet = 1

@@ -1,8 +1,5 @@
-# Builds Shimmer RGB for a simulated PC (docs/simulation.md) and runs its checks:
-#   powershell -ExecutionPolicy Bypass -File tools\sim.ps1           every check
-#   powershell -ExecutionPolicy Bypass -File tools\sim.ps1 smoke     one check
-#   powershell -ExecutionPolicy Bypass -File tools\sim.ps1 play      the window, to try by hand
-# It builds the project as it is now into target\sim, apart from the real program's builds.
+# Builds the simulation (docs/simulation.md) into target\sim and runs every check, or the one named
+# by -Check; "play" opens the window instead.
 param([string]$Check = "")
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot

@@ -1,12 +1,12 @@
-//! The inputs of a simulation (`docs/simulation.md`): sound, screen and key presses come from the
-//! world file, so nothing on the real PC is listened to or looked at.
+//! Inputs of a simulated build (`docs/simulation.md`): sound, screen and key presses from the
+//! world file.
 
 use crate::Lease;
 use shimmer_effects::{Audio, BANDS, SCREEN, key_pressed, set_audio, set_screen};
 use shimmer_platform::sim;
 use std::time::{Duration, Instant};
 
-/// Calls `each` every 20 ms until no frame asked for a second.
+/// Calls `each` every 20 ms until nothing asked for a second.
 fn while_asked(lease: &Lease, mut each: impl FnMut()) {
     let mut asked = Instant::now();
     while asked.elapsed() <= Duration::from_secs(1) {
@@ -18,7 +18,7 @@ fn while_asked(lease: &Lease, mut each: impl FnMut()) {
     }
 }
 
-/// `sound`: loudness, bass, middle and treble, 0 to 1; the narrow bands follow the three.
+/// `sound`: loudness, bass, mid and treble, 0 to 1; the narrow bands repeat the last three.
 pub fn audio(lease: &Lease) -> windows::core::Result<()> {
     while_asked(lease, || {
         let w = sim::world();
@@ -35,8 +35,8 @@ pub fn audio(lease: &Lease) -> windows::core::Result<()> {
     Ok(())
 }
 
-/// `screen`: columns of colours [r, g, b], left to right, each the full height but for the
-/// `film_bars` black rows of the grid above and below.
+/// `screen`: columns of colours [r, g, b], left to right; `film_bars`: black grid rows above and
+/// below them.
 pub fn screen(lease: &Lease) -> windows::core::Result<()> {
     let mut cells = [[0u32; 4]; SCREEN.0 * SCREEN.1];
     let mut shown = [[0u8; 3]; SCREEN.0 * SCREEN.1];
@@ -59,7 +59,7 @@ pub fn screen(lease: &Lease) -> windows::core::Result<()> {
     Ok(())
 }
 
-/// The events "key <across> <down>", each 0 to 1 over the keyboard.
+/// Events "key <across> <down>", each 0 to 1 over the keyboard.
 pub fn keys(lease: &Lease) -> windows::core::Result<()> {
     let mut events = sim::Events::default();
     while_asked(lease, || {

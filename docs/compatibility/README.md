@@ -1,16 +1,15 @@
 # Device compatibility
 
-Every model Shimmer RGB knows, by brand. This list is generated from the device data in the
-repository, so it changes with each release.
+Every model Shimmer RGB knows, by brand, generated from the device data.
 
 | Status | Meaning |
 |---|---|
 | Works | Driven by Shimmer RGB and confirmed on the device itself. |
-| Needs testing | Driven from a documented protocol that has not been confirmed on the device yet. It shows a "needs testing" mark and starts turned off; turning it on sends colours only, nothing the device stores. If you have one, please [report how it went](https://github.com/Armin-GS/shimmer-rgb/issues/new?template=1-device-report.yml). |
-| Recognized | Identified by its ID, but Shimmer RGB has no driver for it yet. It can still be lit through OpenRGB or Windows Dynamic Lighting where those support it. Graphics cards and other devices on SMBus or I2C stay here until opt-in drivers for them arrive; the memory listed as needing testing is lit once RAM lighting is turned on in Settings. |
+| Needs testing | Driven from a documented protocol that is not confirmed on the device. It shows a "needs testing" mark and starts turned off; turning it on sends colours only, nothing the device stores. [Report how it went](https://github.com/Armin-GS/shimmer-rgb/issues/new?template=1-device-report.yml). |
+| Recognized | Identified by its ID, but Shimmer RGB has no driver for it. It can be lit through OpenRGB or Windows Dynamic Lighting where those support it. Memory needs RAM lighting turned on in Settings. |
 
 Devices on your network running WLED, and any device that supports Windows Dynamic Lighting,
-work without being listed here. A device you would like added: [ask for it](https://github.com/Armin-GS/shimmer-rgb/issues/new?template=4-device-request.yml).
+work without being listed here. To request a device: [device request](https://github.com/Armin-GS/shimmer-rgb/issues/new?template=4-device-request.yml).
 
 | Brand | Models | Works | Needs testing | Recognized |
 |---|---|---|---|---|

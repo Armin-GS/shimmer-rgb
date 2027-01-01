@@ -1,5 +1,4 @@
-# Logitech G19 keyboard: one colour. Feature report 07 of 4 bytes on HID interface 1 (usage 0). The
-# screen is not written. Volatile.
+# Logitech G19 keyboard, one colour. Volatile; the screen is not written.
 report = "feature"
 length = 4
 per_packet = 1

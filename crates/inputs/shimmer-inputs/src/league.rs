@@ -1,7 +1,5 @@
-//! League of Legends' live client data: while a match runs, the game itself serves the player's
-//! stats as JSON on https://127.0.0.1:2999 for other programs. Read four times a second while
-//! an effect follows it; only the health and resource (mana, energy) are read, nothing is sent
-//! to the game and no game process is touched.
+//! League of Legends' live client data: JSON the game serves on https://127.0.0.1:2999 during a
+//! match. Health, resource and level are read four times a second while an effect asks.
 
 use serde_json::Value;
 use shimmer_effects::{Game, Kind, clock, posted, set_game};
@@ -13,7 +11,7 @@ use windows::core::{Error, PCWSTR, w};
 
 static LEASE: crate::Lease = crate::Lease::new(crate::GAMES);
 
-/// Where the game answers; a simulated game answers without TLS.
+/// The game's port; a simulated game answers without TLS.
 const PORT: u16 = if cfg!(feature = "sim") { 32999 } else { 2999 };
 const FLAGS: WINHTTP_OPEN_REQUEST_FLAGS = if cfg!(feature = "sim") {
     WINHTTP_OPEN_REQUEST_FLAGS(0)
@@ -21,10 +19,10 @@ const FLAGS: WINHTTP_OPEN_REQUEST_FLAGS = if cfg!(feature = "sim") {
     WINHTTP_FLAG_SECURE
 };
 
-/// Largest answer read; the active player's data is a few kilobytes.
+/// Largest answer read, in bytes.
 const MAX_ANSWER: usize = 256 * 1024;
 
-/// Keeps the game's data read for about the next second.
+/// Keeps the data read for about a second.
 pub fn want() {
     LEASE.want("league", || {
         crate::serve("League of Legends' live data", &LEASE, capture, || {
@@ -53,8 +51,7 @@ impl Drop for Handle {
     }
 }
 
-/// Reads the game's data until no frame asked for a second. With no match running the game
-/// does not answer, which is not a failure: the effect shows its idle look.
+/// Reads the data until nothing asked for a second. No answer means no match, not a failure.
 fn capture() -> windows::core::Result<()> {
     // SAFETY: plain WinHTTP calls on handles this function owns
     let connection = unsafe {
@@ -79,7 +76,7 @@ fn capture() -> windows::core::Result<()> {
             set_game(Kind::League, Game::default());
             return Ok(());
         }
-        // a closed port on 127.0.0.1 takes WinHTTP about 2 s to give up on, whatever its timeouts
+        // WinHTTP takes about 2 s to give up on a closed port, whatever its timeouts
         let open = TcpStream::connect_timeout(
             &(Ipv4Addr::LOCALHOST, PORT).into(),
             Duration::from_millis(300),
@@ -102,7 +99,7 @@ fn capture() -> windows::core::Result<()> {
     }
 }
 
-/// One answer from `/liveclientdata/activeplayer`, or None when the game does not answer.
+/// The answer of `/liveclientdata/activeplayer`; None when the game does not answer.
 fn fetch(connection: *mut c_void) -> Option<Vec<u8>> {
     // SAFETY: the request handle is this function's; reads go into `chunk` within its length
     unsafe {
@@ -116,8 +113,7 @@ fn fetch(connection: *mut c_void) -> Option<Vec<u8>> {
             FLAGS,
         ))
         .ok()?;
-        // shortcut: the game's own certificate is not checked (only 127.0.0.1 is asked, and only
-        // the lights depend on the answer); pin Riot's published root if the data ever matters more
+        // shortcut: the game's certificate is not checked; only 127.0.0.1 is asked
         let flags = SECURITY_FLAG_IGNORE_UNKNOWN_CA
             | SECURITY_FLAG_IGNORE_CERT_CN_INVALID
             | SECURITY_FLAG_IGNORE_CERT_DATE_INVALID;
@@ -150,8 +146,8 @@ fn fetch(connection: *mut c_void) -> Option<Vec<u8>> {
     }
 }
 
-/// The player's health and resource as shares; not live while loading (the answer then is an
-/// error without `championStats`). Health 0 is dead.
+/// Parses an answer: health and resource as shares of their maximum. Live only with
+/// `championStats`, which is missing while loading. Health 0 is dead.
 fn state(body: &[u8]) -> Game {
     let Ok(v) = serde_json::from_slice::<Value>(body) else {
         return Game::default();

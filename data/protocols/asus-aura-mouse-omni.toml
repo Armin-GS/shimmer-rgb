@@ -1,8 +1,7 @@
-# ASUS ROG mice through the ROG Omni receiver: the mouse's own commands with report ID 03, on the
-# receiver's mouse channel (usage page FF01). Each colour sets every zone (03) to static mode at
-# full brightness (64); the mouse answers each report, and the next waits for that answer. The
-# mouse keeps its colour, so one that did not change is sent again only every 30 s.
-# Volatile: the mouse keeps its stored lighting until a save, which is never sent.
+# ASUS ROG mice through the ROG Omni receiver: the mouse's commands with report ID 03. Each colour
+# sets every zone (03) to static mode at full brightness (64); the next report waits for the mouse's
+# answer. The mouse keeps its colour, so an unchanged one is sent again only every 30 s. Volatile:
+# the save command is never sent.
 source = 3
 report = "output"
 length = 64

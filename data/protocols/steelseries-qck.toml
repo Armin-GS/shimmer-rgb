@@ -1,7 +1,6 @@
-# SteelSeries QcK Prism mats with two zones (top and bottom). One feature report of 525 bytes
-# per frame: report ID 0, 0E, 02 at byte 3, then 12 bytes per zone from byte 5: its colour,
-# FF 32 C8, 01 at its tenth byte (the second zone also at its ninth) and its number at its
-# twelfth; then output report 0D. Volatile: effects and the save command are never sent.
+# SteelSeries QcK Prism mats with two zones (top and bottom): 0E, the zone count at byte 3, then 12
+# bytes per zone from byte 5: its colour, FF 32 C8, 01 at the tenth (the second zone also at the
+# ninth), its number at the twelfth. Volatile: effects and the save command are never sent.
 report = "feature"
 length = 525
 per_packet = 2

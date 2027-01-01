@@ -1,7 +1,6 @@
-# SRGBmods Wifi LC for Nanoleaf: one channel of up to 100 panels, set up by the user. Output
-# reports of 65 bytes on interface 2. Each frame: reports of up to 20 panels (report number from
-# 1, EE, reports in the frame, 01, colours), then 75 ms (ten frames a second, which every panel
-# takes). The firmware version query is not sent.
+# SRGBmods Wifi LC for Nanoleaf: one channel of up to 100 panels, set by the user. Reports: their
+# number from 1, EE, the reports in the frame, 01, up to 20 colours. rest_ms limits it to the ten
+# frames a second the panels take. The firmware query is not sent.
 report = "output"
 length = 65
 per_packet = 20

@@ -1,5 +1,4 @@
-//! Lists HID interfaces of one vendor ID from Windows' device records: usage page, usage, interface
-//! and product ID. Opens nothing. Usage: `hid_list <vid hex>`.
+//! Lists the HID interfaces of one vendor ID. Opens nothing. Usage: `hid_list <vid hex>`.
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let vid = u16::from_str_radix(

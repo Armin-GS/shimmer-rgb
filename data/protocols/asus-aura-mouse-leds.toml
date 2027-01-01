@@ -1,6 +1,5 @@
-# ASUS Aura mice with per-LED colours. Output reports of 65 bytes: report ID 0, command 51 29,
-# the number of LEDs in the packet (at most 5), 0, the index of the first one, then their
-# colours. Volatile: the mouse keeps its stored lighting until a save, which is never sent.
+# ASUS Aura mice with per-LED colours: 51 29, the LEDs in the packet (at most 5), 00, the index of
+# the first, the colours. Volatile: the save command is never sent.
 report = "output"
 length = 65
 per_packet = 5

@@ -1,9 +1,4 @@
-// Layout page: where each header component sits on
-// the 640 x 400 mm canvas the effects draw on, over the effect running now. Drag to move; the
-// handles of the selected component turn it and stretch it along its own width or height; the
-// panel sets the same by number, the shape and the LED direction; Delete or the panel's Remove
-// takes it off the canvas, back to the tray. The bar picks, makes, renames
-// and deletes saved layouts and has Undo and Redo. Auto-arrange and zoom come later.
+// Layout page: canvases and components, edited by dragging or by number.
 import { Button, CheckBox, LineEdit, ComboBox, ScrollView, ScrollList } from "../components/glass.slint";
 import { Theme } from "../theme/steel.slint";
 import { Space } from "../theme/space.slint";
@@ -14,10 +9,9 @@ import { BacklightFrame, BacklightPanel } from "backlight.slint";
 export { LayoutState, LayoutItem, LayoutDot, LayoutZone, SpaceView }
 import { Floating, Plate, Tag, SectionTitle, ItemText, BodyText, Emphasis, Caption, Hint, Tiny, OnPicture } from "../components/classes.slint";
 
-// A component's LEDs as the Layout page draws them, in a box reaching `hw` and `hh` mm from the
-// component's centre, the shape turned (`c`, `s`: cosine and sine) and stretched (`sx`, `sy`);
-// `mm` is one millimetre on screen. While `previewing`, each LED is filled with the colour it
-// gets; `chosen` numbers the LEDs.
+// LEDs of a component, in a box reaching `hw` and `hh` mm from its centre. `c`, `s`: cosine and
+// sine of its rotation; `sx`, `sy`: its scale; `mm`: one millimetre on screen; `chosen` numbers the
+// LEDs.
 export component LedDots inherits Rectangle {
     in property <LayoutItem> item;
     in property <length> mm;
@@ -29,10 +23,10 @@ export component LedDots inherits Rectangle {
     in property <float> hh;
     in property <bool> chosen;
     in property <bool> previewing;
-    // a handle is dragged: the shape follows it, so slice zones (drawn as placed) show as dots
+    // a handle is dragged: slice zones show as dots
     in property <bool> editing;
     property <bool> zones: root.item.slices && !root.editing;
-    // second spots: a ring in the colour of their LED
+    // second spots, ringed in the colour of their LED
     for spot in root.item.extra: Rectangle {
         property <float> lx: spot.x * root.sx;
         property <float> ly: spot.y * root.sy;
@@ -44,8 +38,7 @@ export component LedDots inherits Rectangle {
         border-width: 2px;
         border-color: root.previewing ? spot.colour : Theme.text-mid;
     }
-    // sampling by slice: each LED's zone in place of its dot and drawn as the dot is (LED 1
-    // marked, the LED's colour over the effect), numbered in its middle on the chosen component
+    // sampling by slice: each LED's zone in place of its dot
     if root.zones: Rectangle {
         x: (root.hw - root.item.reach) * root.mm;
         y: (root.hh - root.item.reach) * root.mm;
@@ -79,7 +72,7 @@ export component LedDots inherits Rectangle {
         visible: !root.zones;
         property <float> lx: dot.x * root.sx;
         property <float> ly: dot.y * root.sy;
-        // the LED in mm from the centre, turned
+        // the LED in mm from the centre, rotated
         property <float> px: self.lx * root.c - self.ly * root.s;
         property <float> py: self.lx * root.s + self.ly * root.c;
         property <length> size: k == 0 ? 11px : 8px;
@@ -88,14 +81,12 @@ export component LedDots inherits Rectangle {
         width: self.size;
         height: self.size;
         border-radius: self.size / 2;
-        // over the effect each LED is filled with the colour it gets (layers on one header
-        // included) and glows in it; a dark rim keeps it apart from the plate and the picture
         background: root.previewing ? dot.colour : k == 0 ? Theme.accent-text : Theme.text-mid;
         border-width: 1.5px;
         border-color: k == 0 ? Theme.accent-text : #000000B0;
         drop-shadow-color: root.previewing ? dot.colour.with-alpha(0.9) : transparent;
         drop-shadow-blur: 7px;
-        // the patch the LED averages, when it is wider than the dot
+        // area the LED averages, when wider than the dot
         if root.item.led-size * root.mm > (k == 0 ? 11px : 8px): Rectangle {
             width: root.item.led-size * root.mm;
             height: self.width;
@@ -106,7 +97,7 @@ export component LedDots inherits Rectangle {
             border-color: Theme.text-low;
             background: Theme.text-low.with-alpha(0.12);
         }
-        // LED numbers on the selected component: inside a ring (the handles are outside), beside a line
+        // LED numbers: inside a ring, beside a line
         if root.chosen: OnPicture {
             property <float> len: Math.sqrt(parent.px * parent.px + parent.py * parent.py);
             property <float> ox: root.item.shape == 0 && self.len > 1 ? -parent.px / self.len : -root.s;
@@ -120,10 +111,8 @@ export component LedDots inherits Rectangle {
     }
 }
 
-// A canvas of the layout, `mm` one millimetre on screen: the effect it shows (its part of the
-// preview picture), its name and size on a tag. Dragging the tag moves it, its sides and corners
-// resize it; while dragging only an outline moves, and the change is made on letting go. A click
-// on it chooses it.
+// Canvas of the layout. Its tag moves it, its sides and corners resize it; the change applies on
+// release. `mm`: one millimetre on screen.
 component CanvasPanel inherits Rectangle {
     in property <SpaceView> c;
     in property <length> mm;
@@ -133,7 +122,7 @@ component CanvasPanel inherits Rectangle {
     in property <image> preview;
     callback pick();
     callback changed(float, float, float, float, bool);
-    // the drag in progress, in mm: each edge's move, and whether the devices stay put
+    // current drag in mm: shift of each edge, and whether the devices stay put
     property <float> dl;
     property <float> dt;
     property <float> dr;
@@ -177,7 +166,7 @@ component CanvasPanel inherits Rectangle {
         }
     }
     TouchArea { clicked => { root.pick(); } }
-    // the name tag, dragged to move the canvas; clear of a backlight's zones
+    // name tag, clear of a backlight's zones
     Tag {
         x: 8px + root.c.inset * root.height;
         y: self.x;
@@ -207,7 +196,7 @@ component CanvasPanel inherits Rectangle {
             }
         }
     }
-    // the sides and corners: column 0 left, 2 right; row 0 top, 2 bottom
+    // sides and corners: column 0 left, 2 right; row 0 top, 2 bottom
     for g in [{ gx: 0, gy: 0 }, { gx: 1, gy: 0 }, { gx: 2, gy: 0 }, { gx: 0, gy: 1 }, { gx: 2, gy: 1 }, { gx: 0, gy: 2 }, { gx: 1, gy: 2 }, { gx: 2, gy: 2 }]: Rectangle {
         x: g.gx * parent.width / 2 - 6px;
         y: g.gy * parent.height / 2 - 6px;
@@ -235,7 +224,7 @@ component CanvasPanel inherits Rectangle {
             }
         }
     }
-    // where it goes on letting go
+    // new place while dragging
     if root.dragging: Rectangle {
         x: root.dl * root.mm;
         y: root.dt * root.mm;
@@ -254,7 +243,7 @@ component CanvasPanel inherits Rectangle {
     }
 }
 
-// A round handle centred on (`cx`, `cy`) of its parent.
+// Handle centred on (`cx`, `cy`) of its parent.
 component Handle inherits Rectangle {
     in property <length> cx;
     in property <length> cy;
@@ -285,17 +274,17 @@ component Handle inherits Rectangle {
     }
 }
 
-// A focus scope, so Ctrl+Z and Ctrl+Y reach Undo and Redo while the page has focus.
+// Focus scope for Ctrl+Z and Ctrl+Y.
 export component LayoutPage inherits FocusScope {
     // an output is turned on
     in property <bool> devices-found;
     property <LayoutItem> current: LayoutState.selected >= 0 ? LayoutState.items[LayoutState.selected] : { placed: false };
-    // the Effects page shows the effect running now, so its settings are the running ones
+    // `EffectState.params` holds the running effect's settings
     property <bool> effect-shown: EffectState.running >= 0 && EffectState.running == EffectState.selected;
     callback open-effects();
-    // the layout name is being typed, or the shown canvas's
+    // the layout name is being typed
     property <bool> renaming;
-    // the component blinking from Identify (header -1: none); the blinks last 8 s
+    // component blinking from Identify (header -1: none); the blinks last 8 s
     property <int> blink-header: -1;
     property <int> blink-first;
     property <int> blink-leds;
@@ -304,9 +293,8 @@ export component LayoutPage inherits FocusScope {
         running: root.blink-header >= 0;
         triggered => { root.blink-header = -1; }
     }
-    // the page takes the keys whenever it is shown, so Ctrl+Z works before any click
     changed visible => { if self.visible { self.focus(); } else { LayoutState.end-back-light(); } }
-    // a backlight's test lights end with its panel
+    // test lights end when the selection changes
     property <int> selected: LayoutState.selected;
     changed selected => {
         LayoutState.end-back-light();
@@ -467,10 +455,9 @@ export component LayoutPage inherits FocusScope {
             // ── Canvas ───────────────────────────────────────────
             area := Rectangle {
                 vertical-stretch: 1;
-                // a component stretched past the canvas never paints over the bars and panels
+                // clips components stretched past the canvas
                 clip: true;
-                // one millimetre on screen: every canvas fits the space, room for the hint above
-                // and a backlight's strip around its canvas
+                // one millimetre on screen, with room for the hint and a backlight's strip
                 property <length> strip: LayoutState.framed ? 28px : 0px;
                 property <length> mm: min((self.width - 32px - 2 * self.strip) / LayoutState.world-w, (self.height - 84px - self.strip) / LayoutState.world-h);
                 property <length> left: (self.width - LayoutState.world-w * self.mm) / 2 - LayoutState.world-x * self.mm;
@@ -518,7 +505,7 @@ export component LayoutPage inherits FocusScope {
                     through: item.through;
                     property <length> drag-x;
                     property <length> drag-y;
-                    // while a handle is dragged, the shape follows it before it is saved
+                    // values while a handle is dragged
                     property <bool> editing;
                     property <float> p-rot;
                     property <float> p-sx;
@@ -528,7 +515,7 @@ export component LayoutPage inherits FocusScope {
                     property <float> sy: self.editing ? self.p-sy : item.scale-y;
                     property <float> c: Math.cos(self.rot * 1deg);
                     property <float> s: Math.sin(self.rot * 1deg);
-                    // half the box around the turned and stretched shape, 10 mm wider on every side
+                    // half the box around the shape, 10 mm wider on every side
                     property <float> hw: abs(item.half-w * self.sx * self.c) + abs(item.half-h * self.sy * self.s) + 10;
                     property <float> hh: abs(item.half-w * self.sx * self.s) + abs(item.half-h * self.sy * self.c) + 10;
                     chosen: LayoutState.selected == i;
@@ -545,7 +532,6 @@ export component LayoutPage inherits FocusScope {
                         self.editing = false;
                         LayoutState.set(item.header, item.index, item.x, item.y, self.p-rot, self.p-sx, self.p-sy);
                     }
-                    // on its canvas, which sits where it does beside the others
                     property <SpaceView> on: LayoutState.canvases[item.space];
                     visible: item.placed && !item.back.on;
                     x: area.left + (self.on.x + item.x - self.hw) * area.mm + self.drag-x;
@@ -567,7 +553,7 @@ export component LayoutPage inherits FocusScope {
                                 it.drag-y = 0;
                             }
                         }
-                        // the box moves with the pointer, so each event adds only the new movement
+                        // the box moves with the pointer: each event adds only the new movement
                         moved => {
                             it.drag-x += self.mouse-x - self.pressed-x;
                             it.drag-y += self.mouse-y - self.pressed-y;
@@ -588,11 +574,10 @@ export component LayoutPage inherits FocusScope {
                         previewing: LayoutState.previewing;
                         editing: it.editing;
                     }
-                    // its name on a small glass tag under the plate
                     Tag {
                         // below the stretch handle while chosen
                         y: parent.height + (it.chosen ? 26px : 4px);
-                        // no wider than a little past its box, so neighbours' names stay apart
+                        // keeps the names of neighbours apart
                         width: min(name-text.preferred-width + 14px, parent.width + 24px);
                         height: 18px;
                         x: (parent.width - self.width) / 2;
@@ -645,7 +630,7 @@ export component LayoutPage inherits FocusScope {
                         release => { it.release(); }
                     }
                 }
-                // a backlight carried to another canvas: the one it would land on, and its name
+                // canvas under a carried backlight, and the backlight's name
                 if LayoutState.back-carried != "": Rectangle {
                     for c in LayoutState.canvases: Rectangle {
                         visible: LayoutState.back-x >= c.x && LayoutState.back-x <= c.x + c.w && LayoutState.back-y >= c.y && LayoutState.back-y <= c.y + c.h;
@@ -670,7 +655,6 @@ export component LayoutPage inherits FocusScope {
             }
 
             // ── Not placed yet ───────────────────────────────────
-            // shown only while something is left to place
             if LayoutState.unplaced.length > 0: HorizontalLayout {
                 padding-left: 16px;
                 padding-right: 16px;
@@ -686,8 +670,7 @@ export component LayoutPage inherits FocusScope {
                         padding-bottom: 14px;
                         spacing: 10px;
                         BodyText { text: "Not placed yet, click to place:"; vertical-alignment: center; horizontal-stretch: 0; }
-                        // scrolls sideways when the buttons are wider than the page, the plain
-                        // mouse wheel included
+                        // the mouse wheel scrolls it sideways
                         TouchArea {
                             horizontal-stretch: 1;
                             scroll-event(e) => {
@@ -695,7 +678,7 @@ export component LayoutPage inherits FocusScope {
                                 tray.content-x = Math.clamp(tray.content-x + e.delta-y, Math.min(0, tray.visible-width - tray.content-width), 0);
                                 accept
                             }
-                            // wider than its place, so the buttons' shadows are not cut off
+                            // wider than its place, so shadows are not clipped
                             tray := ScrollView {
                                 x: -Space.shade;
                                 y: -Space.shade;
@@ -725,7 +708,7 @@ export component LayoutPage inherits FocusScope {
         Rectangle {
             width: 300px;
             background: Theme.card;
-            // no device chosen: the chosen canvas, its name and the effect it shows
+            // no device chosen: the chosen canvas
             if !root.current.placed: canvas-panel := VerticalLayout {
                 property <SpaceView> sp: LayoutState.canvases[LayoutState.canvas];
                 property <bool> main: LayoutState.canvas == 0;
@@ -814,7 +797,7 @@ export component LayoutPage inherits FocusScope {
                     ComboBox {
                         model: ["Ring (fan, pump)", "Line (strip)", "LED by LED"];
                         current-index: root.current.shape;
-                        // follows the selected item even after a choice here
+                        // follows the selected item after a choice here
                         property <int> want: root.current.shape;
                         changed want => { self.current-index = self.want; }
                         selected => {

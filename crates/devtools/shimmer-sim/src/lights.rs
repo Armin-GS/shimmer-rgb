@@ -1,5 +1,5 @@
-//! Lights that stand in for a WLED device and for OpenRGB's server, on this PC only, and keep the
-//! colours they were sent.
+//! Stand-ins for a WLED device and OpenRGB's server on 127.0.0.1 that keep the colours they
+//! receive.
 
 use crate::app::Outcome;
 use shimmer_devices::providers::openrgb as sdk;
@@ -9,23 +9,23 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
-/// The frames a light was sent: when, and its colours.
+/// The frames received: time and colours.
 type Frames = Arc<Mutex<Vec<(Instant, Vec<[u8; 3]>)>>>;
 
 /// A WLED device of `leds` LEDs.
 pub struct Wled {
-    /// What to type as its address.
+    /// The address to set up.
     pub address: String,
     pub frames: Frames,
     ends: Arc<AtomicBool>,
     thread: Option<std::thread::JoinHandle<()>>,
 }
 
-/// Its port is free again for the next light.
+/// Ends the thread, which frees the port.
 impl Drop for Wled {
     fn drop(&mut self) {
         self.ends.store(true, Ordering::Relaxed);
-        // a packet wakes it
+        // an empty packet ends its wait
         let woken = UdpSocket::bind(("127.0.0.1", 0)).and_then(|s| s.send_to(&[], &self.address));
         if let (Ok(_), Some(t)) = (woken, self.thread.take()) {
             let _ = t.join();
@@ -35,7 +35,7 @@ impl Drop for Wled {
 
 impl Wled {
     pub fn start(leds: usize) -> Outcome<Self> {
-        // WLED's own port when free, so a saved address still reaches it in the next run
+        // WLED's port when free, so a saved address still works in the next run
         let socket = UdpSocket::bind(("127.0.0.1", 21324))
             .or_else(|_| UdpSocket::bind(("127.0.0.1", 0)))
             .map_err(|e| e.to_string())?;
@@ -50,7 +50,7 @@ impl Wled {
                 if end.load(Ordering::Relaxed) {
                     return;
                 }
-                // DNRGB: 4, seconds, first LED (high byte first), then the colours
+                // DNRGB: 4, seconds, first LED (big-endian), then the colours
                 if n < 4 || buf[0] != 4 {
                     continue;
                 }
@@ -71,8 +71,8 @@ impl Wled {
         })
     }
 
-    /// Answers whoever looks for WLED lights at the address returned, and says on its own page
-    /// that it is `name` with `leds` LEDs.
+    /// Answers the search for WLED lights at the returned address, and serves `/json/info` with
+    /// `name` and `leds`.
     pub fn findable(name: &str, leds: u32) -> Outcome<String> {
         let text = |e: std::io::Error| e.to_string();
         let ask = UdpSocket::bind(("127.0.0.1", 0)).map_err(text)?;
@@ -102,24 +102,24 @@ impl Wled {
         Ok(address)
     }
 
-    /// What it shows now.
+    /// The newest colours.
     pub fn shown(&self) -> Vec<[u8; 3]> {
         let f = self.frames.lock().unwrap();
         f.last().map(|f| f.1.clone()).unwrap_or_default()
     }
 }
 
-/// OpenRGB's SDK server with devices of one zone each: (name, LEDs, grid columns or 0).
+/// OpenRGB's SDK server; each device has one zone: (name, LEDs, grid columns or 0).
 pub struct OpenRgb {
     zones: Arc<Mutex<Vec<(String, u32, u32)>>>,
     clients: Arc<Mutex<Vec<TcpStream>>>,
-    /// The server is stopped: its port refuses connections (`close`, `open`).
+    /// While set, the port refuses connections.
     pub closed: Arc<AtomicBool>,
-    /// Every colour packet: its device and colours.
+    /// Every colour packet: device and colours.
     pub sent: Arc<Mutex<Vec<(u32, Vec<[u8; 3]>)>>>,
 }
 
-/// The answer to the service question `q`: `name` offers it on this PC at `port`.
+/// The mDNS answer to question `q`: service `name` at `port` of localhost.
 pub fn offer(q: &[u8], name: &str, port: u16) -> Vec<u8> {
     let mut a = q.to_vec();
     (a[2], a[7], a[11]) = (0x84, 1, 1);
@@ -143,8 +143,8 @@ fn packet(id: u32, payload: &[u8]) -> Vec<u8> {
     b
 }
 
-/// A device's description, at protocol version 4; with `columns`, its zone is a grid of them
-/// holding the LEDs row by row.
+/// A device's description at protocol version 4; `columns` above 0 makes its zone a grid filled row
+/// by row.
 fn controller(name: &str, leds: u32, columns: u32) -> Vec<u8> {
     let text = |b: &mut Vec<u8>, s: &str| {
         b.extend((s.len() as u16 + 1).to_le_bytes());
@@ -176,7 +176,7 @@ fn controller(name: &str, leds: u32, columns: u32) -> Vec<u8> {
 }
 
 impl OpenRgb {
-    /// Starts the server, stopped when `closed`; what it lists can change (`list`).
+    /// Starts the server, refusing connections when `closed`.
     pub fn start(zones: &[(&str, u32, u32)], closed: bool) -> Outcome<Self> {
         let me = Self {
             zones: Arc::new(Mutex::new(owned(zones))),
@@ -215,7 +215,7 @@ impl OpenRgb {
         Ok(me)
     }
 
-    /// Changes the list and tells the clients, as OpenRGB does.
+    /// Changes the devices and tells the clients.
     pub fn list(&self, zones: &[(&str, u32, u32)]) {
         *self.zones.lock().unwrap() = owned(zones);
         for c in self.clients.lock().unwrap().iter_mut() {
@@ -223,7 +223,7 @@ impl OpenRgb {
         }
     }
 
-    /// Drops every client.
+    /// Disconnects every client.
     pub fn hang_up(&self) {
         for c in self.clients.lock().unwrap().drain(..) {
             let _ = c.shutdown(std::net::Shutdown::Both);

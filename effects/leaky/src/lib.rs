@@ -1,14 +1,14 @@
-//! A test effect that keeps a block of memory every frame and never frees it. Shimmer RGB restarts
-//! an effect that fills most of its memory, so this one starts over every few seconds. The
-//! canvas shows how full it is: a bar filling from the left, amber turning red, with a white
-//! flash after each restart.
+//! A test effect that keeps a block of memory every frame and never frees it, so the host restarts
+//! it. A bar filling from the left shows how full its memory is, with a white flash after each
+//! restart.
 
 const WIDTH: usize = 320;
 const HEIGHT: usize = 200;
-/// Memory an effect may use (`docs/effects-sdk.md`), and the share at which it is restarted.
+/// Bytes in use at which an effect is restarted: three quarters of its limit
+/// (`docs/effects-sdk.md`).
 const LIMIT: f32 = 16.0 * 1024.0 * 1024.0 * 0.75;
 
-// all zeros, so it takes no room in the module file
+// zeroed, so it takes no room in the module file
 static mut PIXELS: [u8; WIDTH * HEIGHT * 3] = [0; WIDTH * HEIGHT * 3];
 static mut KEPT_EACH: usize = 32 * 1024;
 static mut KEPT: usize = 0;
@@ -32,7 +32,7 @@ pub extern "C" fn set(index: i32, value: f32) {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn frame(_t: f32) {
-    // filled with ones so the memory is really used, then forgotten on purpose
+    // written, so the memory is committed, and never freed
     let block = vec![1u8; unsafe { KEPT_EACH }];
     std::mem::forget(block);
     let (kept, frames) = unsafe {
@@ -42,7 +42,7 @@ pub extern "C" fn frame(_t: f32) {
     };
     let full = (kept as f32 / LIMIT).min(1.0);
     let fill = (full * WIDTH as f32) as usize;
-    // a fresh start shows as a white flash fading over the first half second
+    // a flash fading over the first 15 frames
     let flash = (1.0 - frames as f32 / 15.0).max(0.0);
     let bar = [255.0, 190.0 * (1.0 - full), 0.0];
     for y in 0..HEIGHT {

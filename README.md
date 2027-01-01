@@ -27,41 +27,36 @@
 
 ## Why
 
-Lighting software should be the lightest thing on a PC, and it often is not: some lighting apps
-grow by gigabytes after a few days of uptime, keep the processor busy for a handful of LEDs, or
-fight each other over the same controller. Shimmer RGB keeps four promises instead.
-
-- **Leave it running.** The background program uses about 10 MB of memory, and that number does
-  not climb after days or weeks of uptime.
-- **One device cannot take the rest down.** A device that stops answering is let go of on its
-  own, and every other device keeps its lighting.
-- **Your hardware comes first.** Untested devices start turned off, effects never write to a
-  device's memory, and fans, pumps and firmware are never touched.
-- **It stays yours.** Open source under the MIT licence and no account. The only thing it asks
-  the internet for is the list of Shimmer RGB releases, once a day (you can turn that off), and
-  it sends nothing about you or your devices.
+- **Small.** The background program uses about 10 MB of memory and does not grow with uptime.
+- **Isolated devices.** A device that stops answering is let go of on its own; every other device
+  keeps its lighting.
+- **Hardware first.** Untested devices start turned off, effects never write to a device's
+  memory, and fans, pumps and firmware are never touched.
+- **Private.** Open source under the MIT licence, with no account. Its only internet request is
+  the list of Shimmer RGB releases, once a day, which you can turn off. It sends nothing about you
+  or your devices.
 
 ## Features
 
 | Feature | What it does |
 |---|---|
-| **One canvas** | Place, turn and stretch every device on a canvas, so an effect flows across the whole desk instead of playing on each device separately. |
+| **One canvas** | Place, turn and stretch every device on a canvas, so an effect flows across all of them. |
 | **Known parts** | Pick a fan, pump head or strip from about 300 known models and it takes that part's LED layout. Fans and pumps can read each LED's slice of the circle for smoother rings. |
-| **TV and monitor backlights** | Mark a light as a backlight, set its zones on each side, and drag their ends and borders to where the lights really are: each zone copies the picture right beside it and allows for the light its neighbours add. Four test colours, made alike on the screen and the wall by eye, set its colours, balance and gamma. HDR displays keep their true colours, and a film's black bars are left out. |
-| **33 effects** | Twelve react to something: sound, the screen, processor or graphics load, typing, or a game. Each comes back with the settings you last ran it with; a scene keeps its own. |
-| **Games** | Counter-Strike 2, Dota 2, League of Legends, Forza, Rocket League and Microsoft Flight Simulator, from the data each game publishes for this purpose. Health, cooldowns, stuns, bombs and goals each get their own look, so a keyboard shows more than one colour wave. Game memory is never read. |
-| **Pictures and GIFs** | Add your own; they play across the desk as on a screen. |
+| **TV and monitor backlights** | Set a backlight's zones on each side and drag their ends and borders into place: each zone copies the picture beside it and allows for the light its neighbours add. Four test colours matched by eye set its colours, balance and gamma. HDR displays keep their true colours, and black bars are left out. The picture comes from the PC's screen or from an LG TV running PicCap. |
+| **33 effects** | Twelve react to sound, the screen, processor or graphics load, typing or a game. Each comes back with its last settings; a scene keeps its own. |
+| **Games** | Counter-Strike 2, Dota 2, League of Legends, Forza, Rocket League and Microsoft Flight Simulator, from the data each game publishes for this purpose. Each game event has its own look. Game memory is never read. |
+| **Pictures and GIFs** | Add your own; they play across the devices as on a screen. |
 | **Scenes** | Stack effects as layers; a layer's opacity can follow the music or a load. Every change can be undone. |
 | **Shuffle** | Chosen effects and scenes take turns, mixed or in order, every few minutes to once a day. |
-| **Schedule and rules** | A weekly schedule that can follow sunrise and sunset, a timer that turns the lights off, and rules that switch the lighting when an app runs or fills the screen, when a TV or other display is connected, when you are in a call, step away or lock the PC, or when it runs on battery. |
-| **Your own effects** | Write effects in Rust (or anything that compiles to WebAssembly). They run in a sandbox with a memory cap and are reloaded as you rebuild them. |
+| **Schedule and rules** | A weekly schedule that can follow sunrise and sunset, a timer that turns the lights off, and rules that switch the lighting when an app runs or fills the screen, when a display is connected, when you are in a call, step away or lock the PC, or when it runs on battery. |
+| **Your own effects** | Write effects in Rust, or anything that compiles to WebAssembly. They run in a sandbox with a memory cap and are reloaded as you rebuild them. |
 | **Control from anywhere** | A tray menu, global shortcuts and `shimmerctl` for scripts and stream decks. |
 
 ![The Effects page: Rainbow wave running, with its settings beside the effects](docs/images/effects.png)
 
 ## Devices
 
-Shimmer RGB drives more than 1,400 models and recognizes about 5,900, by brand in the
+Shimmer RGB drives more than 1,400 models and recognizes about 5,900, listed by brand in the
 [compatibility list](docs/compatibility/README.md). Among them:
 
 - Motherboard headers: Gigabyte, ASUS Aura, MSI Mystic Light, ASRock Polychrome.
@@ -73,35 +68,34 @@ Shimmer RGB drives more than 1,400 models and recognizes about 5,900, by brand i
 - Keyboards, mice, headsets and mats from Razer, SteelSeries, HyperX, Logitech, Corsair, ASUS and
   many more, plus QMK keyboards with an RGB matrix.
 - Lights on your network, found for you: WLED, Govee, Nanoleaf, Philips Hue, LIFX, WiZ, Elgato and
-  TP-Link Kasa. All but WLED still need testing on real lights.
-- Windows Dynamic Lighting devices, and anything a running OpenRGB can light. Network and OpenRGB devices have a tinted background wherever devices are
-  shown, and a device that cannot be reached carries the problem mark until it answers again.
+  TP-Link Kasa. All but WLED need testing.
+- Windows Dynamic Lighting devices, and anything a running OpenRGB can light.
 
 Most devices are driven from documented protocols that have not been confirmed on the device
-itself yet. They show a "needs testing" mark and start turned off. If you own one, turning it
-on and [reporting how it went](https://github.com/Armin-GS/shimmer-rgb/issues/new?template=1-device-report.yml)
-helps more than anything else: the check mark (on devices not yet verified) and the flag on its
-panel on the Devices page open the report form on GitHub with the device filled in.
+itself. They show a "needs testing" mark and start turned off. If you own one,
+[report how it went](https://github.com/Armin-GS/shimmer-rgb/issues/new?template=1-device-report.yml):
+the check mark and the flag on its panel on the Devices page open the report form with the device
+filled in.
 
 ![The Layout page: two canvases, each with its own effect, and the devices placed on them](docs/images/layout.png)
 
 ## Install
 
 Download from [Releases](https://github.com/Armin-GS/shimmer-rgb/releases): the installer
-(`Shimmer-RGB-<version>-setup.msi`, which asks for the folder and shortcuts) or the portable zip (`Shimmer-RGB-<version>-portable.zip`, unzip
-anywhere and start `shimmer-ui.exe`). Versions marked "Pre-release" (`-beta.N`, `-rc.N`) are test
-builds. Releases are not code-signed yet: on the first start Windows shows "Windows protected
-your PC"; choose "More info", then "Run anyway".
+(`Shimmer-RGB-<version>-setup.msi`, which asks for the folder and shortcuts) or the portable zip
+(`Shimmer-RGB-<version>-portable.zip`, unzip anywhere and start `shimmer-ui.exe`). Versions marked
+"Pre-release" (`-beta.N`, `-rc.N`) are test builds. Releases are not code-signed: on the first
+start Windows shows "Windows protected your PC"; choose "More info", then "Run anyway".
 
 1. Quit other lighting apps first. Shimmer RGB will not start next to most of them, and says which
    one it found. Next to OpenRGB, it lights everything through OpenRGB's SDK server instead.
 2. Start Shimmer RGB, read the short notice, and press **Scan** on the Devices page.
 3. Turn devices on, and for motherboard headers and hubs say what is plugged in.
 
-The window is only the front end. The background program (`rgbd.exe`) owns the devices and keeps
-the lighting running after you close the window; its tray icon has scenes, effects, brightness,
-lights off and Quit. Settings live in `%APPDATA%\Shimmer RGB`; Settings › About saves them to one
-file, opens that folder, and copies a problem report for the bug form.
+The background program (`rgbd.exe`) owns the devices and keeps the lighting running after you
+close the window; its tray icon has scenes, effects, brightness, lights off and Quit. Settings live
+in `%APPDATA%\Shimmer RGB`; Settings › About saves them to one file, opens that folder, and copies
+a problem report for the bug form.
 
 ```powershell
 shimmerctl scene Evening
@@ -117,9 +111,6 @@ shimmerctl toggle
 ![The Scenes page: a Dota 2 scene with its parts placed on the canvas](docs/images/scenes.png)
 
 ## Safety
-
-Lighting software has bricked controllers and corrupted memory before, so Shimmer RGB keeps to a
-few rules:
 
 - It only talks to devices it has identified, and only sends packets that are known.
 - Effects never write to device memory. A device that can store its lighting has its own switch,
@@ -155,7 +146,7 @@ How the code is organized: [`docs/structure.md`](docs/structure.md). All referen
 
 ## Contributing
 
-Bug reports, device test reports and pull requests are welcome. Start with
+Bug reports, device test reports and pull requests are welcome: see
 [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
 ## Licence

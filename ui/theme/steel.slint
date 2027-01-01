@@ -1,9 +1,8 @@
-// The window's colour roles, filled with Steel, the default colour; Settings swaps in another, its
-// light variant or another theme (`apps/shimmer-ui/src/themes.rs`).
+// Colour roles, filled with the default palette; `apps/shimmer-ui/src/themes.rs` sets the others.
 import { Palette } from "std-widgets.slint";
 
 export global Theme {
-    // the light variant of the palette: the roles below that are not set by the glue follow it
+    // whether the palette is light; the roles the glue does not set follow it
     in-out property <bool> light;
     changed light => { Palette.color-scheme = self.light ? ColorScheme.light : ColorScheme.dark; }
     in-out property <color> window: #07070A;
@@ -21,77 +20,70 @@ export global Theme {
     in-out property <color> attention: #F2B544;
     in-out property <color> attention-fill: #2A2614;
     in-out property <color> danger: #F06A6A;
-    // a lamp that is lit
+    // a lit lamp
     out property <color> lamp: root.light ? #F2A500 : #FFCB66;
     // risk levels 1 to 5: green, blue, yellow, orange, red
     out property <[color]> levels: root.light ? [#0E8F76, #2F6FB5, #B79A00, #D06A10, #C2302C] : [#4FD1B4, #7DA9DA, #EADB6A, #E8913A, #D8433F];
-    // the look of the surfaces (`components/surfaces.slint`): false glass, true soft. Each role
-    // below has a value for glass dark and light, then soft dark and light.
+    // look of the surfaces: false glass, true soft
     in-out property <bool> soft;
     pure function of(glass-dark: color, glass-light: color, soft-dark: color, soft-light: color) -> color {
         return root.soft ? (root.light ? soft-light : soft-dark) : root.light ? glass-light : glass-dark;
     }
-    // a control: resting, under the mouse, chosen, and one that is off
+    // control fills: resting, hovered, chosen, disabled
     out property <brush> key: @linear-gradient(180deg, root.of(#FFFFFF16, #FFFFFFF0, #FFFFFF10, #FFFFFF8C) 0%, root.of(#FFFFFF0A, #FFFFFFC4, #FFFFFF04, #FFFFFF40) 100%);
     out property <brush> key-hover: @linear-gradient(180deg, root.of(#FFFFFF26, #FFFFFFFF, #FFFFFF1E, #FFFFFFD0) 0%, root.of(#FFFFFF16, #FFFFFFF0, #FFFFFF0E, #FFFFFF90) 100%);
     out property <brush> key-on: @linear-gradient(180deg, root.of(#FFFFFF33, #FFFFFFFF, #FFFFFF22, #FFFFFFB0) 0%, root.of(#FFFFFF1E, #FFFFFFE6, #FFFFFF10, #FFFFFF60) 100%);
     out property <brush> key-off: root.of(#FFFFFF10, #FFFFFF80, #FFFFFF0C, #FFFFFF59);
     out property <brush> card-body: @linear-gradient(160deg, root.of(#FFFFFF0F, #FFFFFFCC, #FFFFFF00, #FFFFFF00) 0%, root.of(#FFFFFF05, #FFFFFF88, #FFFFFF00, #FFFFFF00) 100%);
-    // flat fills inside a card or a list: a row under the mouse, a bar, the chosen row
+    // flat fills in a card or list: resting, hovered, chosen
     out property <color> glass: root.of(#FFFFFF0C, #FFFFFF80, #FFFFFF0A, #FFFFFF66);
     out property <color> glass-hover: root.of(#FFFFFF16, #FFFFFFC0, #FFFFFF14, #FFFFFFA0);
     out property <color> glass-on: root.of(#FFFFFF26, #FFFFFFF0, #FFFFFF20, #FFFFFFD0);
     out property <color> card: root.of(#FFFFFF08, #FFFFFF80, #FFFFFF00, #FFFFFF00);
-    // the light on a top edge and the line around a raised shape
+    // highlight of a top edge, and outline of a raised shape
     out property <color> edge: root.of(#FFFFFF1C, #FFFFFFFF, #FFFFFF14, #FFFFFFC0);
     out property <color> rim: root.of(#FFFFFF08, #FFFFFFB0, #FFFFFF06, #FFFFFF30);
-    // a hollow, the line around it, and its shading: the near edge's shadow, the far edge's light
+    // hollow: fill, outline, shade of the near edge, light of the far edge
     out property <color> well: root.of(#00000052, #1428460C, #00000038, #14284610);
     out property <color> well-edge: root.of(#FFFFFF0A, #14284626, #FFFFFF12, #14284622);
     out property <color> sunk-shade: root.of(#00000000, #1428461C, #00000098, #14284652);
     out property <color> sunk-light: root.of(#00000000, #00000000, #FFFFFF14, #FFFFFFD8);
-    // under a raised shape, and the highlight on the side the light comes from
+    // shadow under a raised shape
     out property <color> shadow: root.of(#0000008C, #14284633, #0000008C, #14284640);
-    // soft: the two sides of what is raised, mixed from the page's colour and solid: a faint
-    // see-through colour leaves the renderer few steps between it and the page, seen as bands
+    // soft: lit and shaded side of a raised shape; opaque, because translucent colours show bands
     out property <color> lit-side: root.light ? #FFFFFF : root.window.mix(#FFFFFF, 0.9);
     out property <color> shade-side: root.light ? root.window.mix(#142846, 0.76) : root.window.mix(#000000, 0.3);
-    // a row in a list or one of a set of segments: under the mouse, and the chosen one; the line
-    // around an empty box or switch
+    // list row or segment: hovered, chosen; then the outline of an empty box or switch
     out property <color> row-hover: root.of(#FFFFFF16, #1428460F, #FFFFFF0E, #1428460C);
     out property <color> row-on: root.of(#FFFFFF26, #14284620, #FFFFFF1C, #1428461C);
     out property <color> box-edge: root.of(#FFFFFF1C, #14284666, #FFFFFF30, #14284666);
-    // the name of what is chosen
+    // name of the chosen item
     out property <color> chosen: root.soft ? root.accent-text : root.text-high;
-    // the soft light behind the pages: more of it on a light page, where it shows less
+    // strength of the lights behind the pages
     out property <float> glow: root.soft ? 0 : root.light ? 1.5 : 1;
-    // drawn over the page (popups, menus, lists, sheets): a rim, then a body nearly solid (nothing
-    // behind it is blurred, so what shows through would fight the text), lighter at the top, with
-    // a sheen
+    // surfaces over the page: rim, body top and bottom, sheen
     out property <color> frost-rim: root.of(#2A303980, #FFFFFFA0, root.window, root.window);
     out property <color> frost-top: root.of(#2A3039F7, #FFFFFFFA, root.window, root.window);
     out property <color> frost-bottom: root.of(#171A20FB, #EEF3FAFB, root.window, root.window);
     out property <color> sheen: root.of(#FFFFFF12, #FFFFFFFF, #FFFFFF0A, #FFFFFF40);
     out property <color> scrim: root.light ? #1E263460 : #04060AB0;
-    // glass on a canvas, over the effect: device plates and name tags
+    // plates and name tags on a canvas
     out property <color> plate: root.light ? #FFFFFFB8 : #0C0F14A0;
     out property <color> plate-hover: root.light ? #FFFFFFD0 : #1A1E26B0;
     out property <color> plate-on: root.light ? #DCE9FAE0 : #16243AB8;
     out property <color> plate-edge: root.light ? #0A142840 : #FFFFFF30;
     out property <color> tag: root.light ? #FFFFFFD8 : #0C0F14C0;
-    // where a device's lighting goes through, by `through`: 0 Shimmer RGB itself (no tint),
-    // 1 the network, 2 OpenRGB. Violet and plum: apart from the status colours, the accent and
-    // the risk levels, so they say nothing but "another way in". A tint over rows and tiles, and
-    // the plate on a canvas.
+    // by lighting route: 0 Shimmer RGB, 1 the network, 2 OpenRGB; tints over rows and tiles, then
+    // plates on a canvas
     out property <[color]> source-tints: root.light ? [transparent, #7A62E024, #C05AB824] : [transparent, #7A62E038, #C05AB838];
     out property <[color]> source-plates: root.light ? [#FFFFFFB8, #E6E0FAD0, #F6E0F4D0] : [#0C0F14A0, #1C1736B8, #2C172EB8];
-    // text over the canvas picture with its dark outline, the knob of a switch or slider, and a
-    // scheduled dark period
+    // text over the canvas picture, and its backing
     out property <color> on-picture: #E9ECEF;
     out property <color> under-picture-text: root.light ? #07070AC0 : root.window.with-alpha(0.75);
     out property <color> track: root.of(#00000052, #14284638, #00000060, #14284630);
     out property <color> accent-on-picture: root.light ? #7DA9DA : root.accent-text;
     out property <color> knob: root.light ? #FFFFFF : root.text-high;
+    // scheduled period with the lights off
     out property <color> dark-period: root.light ? #0A142838 : #0E0F11;
     out property <length> radius: 10px;
     out property <length> card-radius: 18px;

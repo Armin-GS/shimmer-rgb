@@ -1,13 +1,13 @@
 //! Soft waves of one colour over a background, moving across or down the canvas.
 //!
-//! A Shimmer RGB effect is a WebAssembly module that imports nothing and exports `memory`,
-//! `pixels`, `frame` and `set` (see `docs/effects-sdk.md`). The canvas is 320 by 200 pixels,
-//! three bytes each (red, green, blue), row by row.
+//! An effect is a WebAssembly module that imports nothing and exports `memory`, `pixels`, `frame`
+//! and `set` (`docs/effects-sdk.md`). The canvas is 320 by 200 pixels, three bytes each (red,
+//! green, blue), row by row.
 
 const WIDTH: usize = 320;
 const HEIGHT: usize = 200;
 
-// all zeros, so it takes no room in the module file
+// zeroed, so it takes no room in the module file
 static mut PIXELS: [u8; WIDTH * HEIGHT * 3] = [0; WIDTH * HEIGHT * 3];
 
 struct State {
@@ -33,13 +33,13 @@ fn buffer() -> &'static mut [u8; WIDTH * HEIGHT * 3] {
     unsafe { &mut *&raw mut PIXELS }
 }
 
-/// Where the frame buffer starts in this module's memory.
+/// The address of the frame buffer.
 #[unsafe(no_mangle)]
 pub extern "C" fn pixels() -> i32 {
     buffer().as_ptr() as i32
 }
 
-/// Setting `index` (its place in `effect.toml`) changed to `value`.
+/// Sets setting `index` (its place in `effect.toml`) to `value`.
 #[unsafe(no_mangle)]
 pub extern "C" fn set(index: i32, value: f32) {
     let s = state();
@@ -61,7 +61,7 @@ pub extern "C" fn set(index: i32, value: f32) {
 pub extern "C" fn frame(t: f32) {
     let (s, pixels) = (state(), buffer());
     let shift = t * s.speed / 100.0 * 2.0;
-    // one row (or column) of brightness, then copied to the rest
+    // the brightness of one row or column, shared by the rest
     let length = if s.down { HEIGHT } else { WIDTH };
     let mut wave = [0.0f32; WIDTH];
     for (i, w) in wave[..length].iter_mut().enumerate() {

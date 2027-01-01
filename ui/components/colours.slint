@@ -1,19 +1,18 @@
-// Colour choice: preset bars and a round swatch of the colour now, which opens a colour wheel
-// with red, green, blue and hex fields beside it; the check mark sends the colour made there.
+// Colour choice: preset swatches and a colour wheel.
 import { LineEdit, Slider } from "glass.slint";
 import { Theme } from "../theme/steel.slint";
 import { Space } from "../theme/space.slint";
 import { IconButton, Swatch, Tips } from "basics.slint";
 import { Floating, Caption } from "classes.slint";
 
-// Hex text of a colour and back, done by the glue.
+// Colour to hex text and back, done by the glue.
 export global ColourText {
     pure callback hex(color) -> string;
-    // the colour a typed hex code names, or `old` when it names none
+    // `old` when the text names no colour
     pure callback parse(string, color) -> color;
 }
 
-// A labelled number field of the picker, one row high.
+// Labelled number field of the wheel.
 component Channel inherits HorizontalLayout {
     in property <string> label;
     in property <int> value;
@@ -30,9 +29,7 @@ component Channel inherits HorizontalLayout {
     changed value => { edit.text = self.value; }
 }
 
-// Hue around the wheel and saturation out from its centre, the channels and the hex code beside
-// it, brightness under both. The wheel stays at full brightness; the colour made shows beside the
-// colour now and is sent only by the check mark.
+// Colour wheel: hue by angle, saturation by distance from the centre. `apply` gets the colour made.
 component Wheel inherits VerticalLayout {
     in property <color> colour;
     callback apply(color);
@@ -41,7 +38,7 @@ component Wheel inherits VerticalLayout {
     property <float> sat;
     property <float> val;
     property <color> made: hsv(root.hue, root.sat, root.val);
-    // as tall as the four fields beside it
+    // height of the four fields beside it
     property <length> size: 4 * Space.control + 3 * 6px;
     function load(c: color) {
         root.hue = c.to-hsv().hue;
@@ -53,7 +50,7 @@ component Wheel inherits VerticalLayout {
         let dy = py - root.size / 2;
         root.hue = Math.mod(Math.atan2(dx / 1px, -dy / 1px) / 1deg + 360, 360);
         root.sat = Math.min(1, Math.sqrt(dx * dx / 1px / 1px + dy * dy / 1px / 1px) / (root.size / 2 / 1px));
-        // a hue picked while the colour is black shows at full brightness
+        // a hue picked while the colour is black gets full brightness
         if root.val == 0 { root.val = 1; }
     }
     init => { root.load(root.colour); }
@@ -70,7 +67,7 @@ component Wheel inherits VerticalLayout {
                 border-radius: root.size / 2;
                 background: @conic-gradient(#FF0000 0deg, #FFFF00 60deg, #00FF00 120deg, #00FFFF 180deg, #0000FF 240deg, #FF00FF 300deg, #FF0000 360deg);
             }
-            // white at the centre, none at the rim (the gradient reaches the box corner)
+            // white at the centre, none at the rim; the gradient reaches the box corner
             Rectangle {
                 border-radius: root.size / 2;
                 background: @radial-gradient(circle, #FFFFFF 0%, #FFFFFF00 70.71%);
@@ -127,7 +124,7 @@ component Wheel inherits VerticalLayout {
         }
         Caption { text: Math.round(root.val * 100) + "%"; width: 34px; vertical-alignment: center; horizontal-alignment: right; }
     }
-    // the colour now and the one made, side by side, then the buttons
+    // current colour and new colour, then the buttons
     HorizontalLayout {
         spacing: 6px;
         Rectangle {
@@ -151,8 +148,7 @@ component Wheel inherits VerticalLayout {
 
 
 
-// The preset bars, then the colour now as a round swatch in a rainbow ring that opens the
-// wheel under the row, its right edge on the row's.
+// Preset swatches, then a swatch of the current colour that opens the wheel.
 export component ColourChoice inherits HorizontalLayout {
     in property <color> colour;
     in property <[{name: string, colour: color}]> presets: [
@@ -199,7 +195,7 @@ export component ColourChoice inherits HorizontalLayout {
             }
         }
     }
-    // stays open while its own controls are used; a click outside or Cancel drops the change
+    // a click outside or Cancel drops the change
     popup := PopupWindow {
         close-policy: close-on-click-outside;
         x: root.width - self.width;

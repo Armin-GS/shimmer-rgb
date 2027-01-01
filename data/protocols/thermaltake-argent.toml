@@ -1,7 +1,5 @@
-# Thermaltake Argent accessories: MP1 mat, E1 and HS1 headphone stands, mouse bungee. Start:
-# output reports 41 03 and 12 22 of 64 bytes. Each frame: output reports of 65 bytes, report ID
-# 0, C0 01, the number of LEDs in the report, 00, then up to 15 LEDs as their ID and colour; 1 ms
-# apart. Volatile: effects and the save command are never sent.
+# Thermaltake Argent accessories: C0 01, the LEDs in the report, 00, up to 15 LEDs' IDs and colours.
+# Volatile: effects and the save command are never sent.
 report = "output"
 length = 65
 per_packet = 15

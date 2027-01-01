@@ -1,6 +1,4 @@
-// Devices page: every output (network devices, OpenRGB zones, Dynamic Lighting arrays, USB
-// devices and their ARGB headers) with what is plugged into it, and the other lighting devices
-// plugged in (Other devices), with the device report.
+// Devices page: every output with its components, and the other lighting devices plugged in.
 import { Theme } from "../theme/steel.slint";
 import { Space } from "../theme/space.slint";
 import { Row, StatusDot, GroupLabel, ListItem, Card, HoldButton, TimedButton, IconButton, Chip } from "../components/basics.slint";
@@ -20,12 +18,11 @@ export struct ComponentRow {
     red: int,
     green: int,
     blue: int,
-    // colour order: an index into the orders the Colour calibration card lists (0: as the header)
+    // colour order: index in the Colour calibration card's list (0: as the device)
     order: int,
     // gamma, 1 to 3
     gamma: float,
-    // a light behind a screen, and whether its colours follow matches made by eye instead of gamma
-    // and white balance
+    // a light behind a screen, and whether a match to the screen replaces gamma and white balance
     backlight: bool,
     matched: bool,
 }
@@ -38,85 +35,83 @@ export struct HeaderView {
     components: [ComponentRow],
     names: [string],
     identifying: bool,
-    // every output has a name and an address
+    // has a name and an address
     network: bool,
     name: string,
-    // the name in tight places, and the device it is part of (empty: a device of its own)
+    // short name, and the device it is part of (empty: none)
     title: string,
-    // where its lighting goes through: 0 Shimmer RGB itself, 1 the network, 2 OpenRGB
-    // (Theme.source-tints)
+    // lighting route: 0 Shimmer RGB, 1 the network, 2 OpenRGB (Theme.source-tints)
     through: int,
-    // what fails now, in a few words (empty: nothing)
+    // current failure (empty: none)
     problem: string,
     device: string,
     address: string,
-    // a smart light on the network (also `network`): who makes it (empty: WLED or another output),
-    // and its address without the parts only Shimmer RGB needs
+    // smart light (also `network`): its maker (empty: WLED or another output), and the address to
+    // show
     maker: string,
     host: string,
-    // brightness of everything it shows, in percent, and whether it is on
+    // brightness in percent, and whether it is on
     brightness: int,
     on: bool,
-    // an OpenRGB zone (also `network`): lit through OpenRGB, its name and LED count from OpenRGB
+    // OpenRGB zone (also `network`)
     openrgb: bool,
-    // a Windows Dynamic Lighting array (also `network`): its name, lamps and their places from Windows
+    // Windows Dynamic Lighting array (also `network`)
     lamps: bool,
-    // a USB device driven from a protocol file (also `network`), and whether no test on the
-    // device has confirmed the protocol yet
+    // USB device driven from a protocol file (also `network`)
     usb: bool,
-    // a memory stick, lit over SMBus (its address is "usb:0000:0001:stick<n>")
+    // memory stick, lit over SMBus (address "usb:0000:0001:stick<n>")
     memory: bool,
+    // no test on the device has confirmed the protocol
     untested: bool,
-    // a Risky output (docs/safety.md rule 13): the warning naming its known case, empty for
-    // others, and whether the user ticked "I understand"; until then it cannot be turned on
+    // Risky output (docs/safety.md rule 13): its known case (empty: none), and whether the user
+    // accepted it; it cannot be turned on before
     risk: string,
     accepted: bool,
-    // an ARGB header of a USB lighting controller (also `usb`): its LEDs are set up here
+    // ARGB header of a USB controller (also `usb`)
     argb: bool,
-    // where its packets come from (1 the maker's software to 5 a distant match; 4 and 5 are
-    // experimental) and the colour level shown (the source, one higher with a known failure case)
+    // source of its packets, 1 (the maker's software) to 5 (a distant match), 4 and 5 experimental;
+    // and the level shown (the source, one higher with a known failure case)
     source: int,
     level: int,
-    // a USB device that can write its memory apart from its colours: 0 no, 1 an established
-    // lighting app sends that write, 2 none is known to send it safely; and whether it is on
+    // memory write apart from the colours: 0 none, 1 sent by an established lighting app, 2 not
+    // known safe; and whether it is on
     save: int,
     write: bool,
-    // a USB device whose product ID several models share: their names and the one it is driven as
+    // models that share its product ID, and the one it is driven as
     models: [string],
     model: int,
-    // untested, and its question (does it work?) neither answered nor hidden since the start
+    // untested, and its question neither answered nor hidden
     ask: bool,
-    // no colour, one brightness per LED: 0 no, 1 yes, 2 a Slash bar
+    // 0 colours, 1 one brightness per LED, 2 a Slash bar
     mono: int,
-    // a Slash bar's own settings as last sent from here (on battery, lid closed, dim on low
-    // battery; unticked when never sent), the dimming's level (an index into its list) and
-    // whether changing them is turned on
+    // Slash bar settings as last sent (on battery, lid closed, dim on low battery), index of the
+    // dimming level, and whether changes are turned on
     kept: [bool],
     dim-level: int,
     kept-open: bool,
 }
 
-// A device plugged in that has or may have lighting.
+// Plugged-in device that has or may have lighting.
 export struct FoundView {
     name: string,
     detail: string,
 }
 
-// The devices of one kind: 0 Shimmer RGB drives them, 1 in the device list, 2 Windows Dynamic
-// Lighting devices, 3 not in the device list. Only kinds with a device are sent.
+// Devices of one status: 0 driven by Shimmer RGB, 1 in the device list, 2 Windows Dynamic Lighting,
+// 3 not in the device list.
 export struct FoundGroup {
     status: int,
     devices: [FoundView],
 }
 
-// A known part in the model list: its LEDs as dots in a square, 0 to 1 each way, LED 1 first.
+// LED of a known part, 0 to 1 each way; LED 1 comes first.
 export struct ModelDot {
     x: float,
     y: float,
 }
 
 export struct ModelView {
-    // its place in the full list of known parts
+    // index in the full list of known parts
     index: int,
     name: string,
     // brand, type and LED count
@@ -124,10 +119,9 @@ export struct ModelView {
     dots: [ModelDot],
 }
 
-// The list of known parts a component's row opens: searching narrows it, and choosing one gives
-// the component that part's name, type, LED count and LED positions.
+// List of known parts; the one chosen sets a component's name, type, LED count and LED positions.
 export global ModelPicker {
-    // the output and the component it sets; `component` is -1 while the list is closed
+    // output and component to set (`component` -1: closed)
     in-out property <int> number;
     in-out property <int> component: -1;
     in property <[ModelView]> models;
@@ -136,7 +130,7 @@ export global ModelPicker {
     callback choose(int);
 }
 
-// One part in the model list: its LED layout, name and details.
+// A part in the model list.
 component ModelRow inherits Rectangle {
     in property <ModelView> model;
     callback clicked;
@@ -180,26 +174,25 @@ component ModelRow inherits Rectangle {
 export global FoundState {
     in property <[FoundGroup]> groups;
     in property <int> total;
-    // false until the first answer comes
+    // the first answer has come
     in property <bool> scanned;
-    // what the last report export did
+    // result of the last report export
     in property <string> note;
     callback detect();
     callback export-report();
-    // reports: the Shimmer RGB and Windows versions they give; a device report as sent (kind 0 it
-    // works, 1 wrong LEDs, 2 no change, 3 stopped answering, 4 something else), opened on
-    // GitHub or copied; hiding a device's question until the next start (by output number); and
-    // the form for a device Shimmer RGB does not know
+    // versions given in the reports
     in property <string> version;
     in property <string> windows;
+    // report kind: 0 works, 1 wrong LEDs, 2 no change, 3 stopped answering, 4 something else
     pure callback report-text(HeaderView, int) -> string;
     callback open-report(HeaderView, int);
     callback copy-report(HeaderView, int);
+    // output number; hidden until the next start
     callback hide-question(int);
     callback request-device();
 }
 
-// One device of Other devices: a lit dot when Shimmer RGB drives it, a ring otherwise.
+// A device in Other devices; lit when Shimmer RGB drives it.
 component FoundRow inherits Rectangle {
     in property <FoundView> item;
     in property <int> status;
@@ -219,9 +212,8 @@ component FoundRow inherits Rectangle {
     }
 }
 
-// Reports on a device: a check (it works, on a device not yet verified) and a flag (a problem),
-// each opening a panel with the report as it will be sent, to open on GitHub or copy. Setting
-// `ask` to a kind opens it too.
+// Buttons that open a report panel: kind 0 it works, 1 to 4 a problem. Setting `ask` to a kind
+// opens it.
 component ReportButtons inherits Rectangle {
     in property <HeaderView> header;
     in-out property <int> ask: -1;
@@ -320,7 +312,7 @@ component ReportButtons inherits Rectangle {
 
 
 
-// One setting a Slash bar keeps: its switch and any control after it.
+// A setting the Slash bar keeps; children follow its switch.
 component KeptRow inherits HorizontalLayout {
     in property <string> text;
     in property <bool> checked;
@@ -338,16 +330,16 @@ component KeptRow inherits HorizontalLayout {
     @children
 }
 
-// White balance (red, green and blue in percent of full), colour order and gamma of one component.
+// White balance (percent of full), colour order and gamma of one component.
 component ByHand inherits VerticalLayout {
     in property <bool> enabled;
     in property <ComponentRow> item;
     callback set(int, int, int);
     callback order(int);
     callback gamma(float);
-    // a dragged slider keeps its own value: set them from the item when it changes
+    // a dragged slider keeps its own value: set it when the item changes
     function sync() {
-        // no component: the neutral balance, not a colour turned all the way down
+        // no component: neutral balance
         red.value = root.enabled ? root.item.red : 100;
         green.value = root.enabled ? root.item.green : 100;
         blue.value = root.enabled ? root.item.blue : 100;
@@ -396,7 +388,7 @@ component ByHand inherits VerticalLayout {
     Caption { wrap: word-wrap; text: "Above 1, dim colours get dimmer and mixed colours look deeper. 1 sends colours as drawn."; }
 }
 
-// Colour calibration of one component: by hand, or for a backlight matched to the screen.
+// Colour calibration of one component: by hand, or matched to the screen for a backlight.
 component BalanceCard inherits Card {
     in property <[string]> names;
     in property <ComponentRow> item;
@@ -428,7 +420,6 @@ component BalanceCard inherits Card {
             Button { text: root.item.matched ? "Match again" : "Match to the screen"; primary: !root.item.matched; horizontal-stretch: 1; clicked => { root.match(); } }
             if root.item.matched: Button { text: "Set by hand"; horizontal-stretch: 1; clicked => { root.forget(); } }
         }
-        // the test colour line
         @children
         if !root.item.matched: ByHand {
             enabled: root.names.length > 0;
@@ -440,7 +431,7 @@ component BalanceCard inherits Card {
     }
 }
 
-// Brightness of one output; a dragged slider keeps its own value, set again when the output changes.
+// Brightness of one output; the slider is set again when the output changes.
 component OutputLevel inherits HorizontalLayout {
     in property <int> number;
     in property <int> level;
@@ -461,11 +452,10 @@ component OutputLevel inherits HorizontalLayout {
     Caption { text: round(slider.value) + "%"; min-width: 36px; horizontal-alignment: right; vertical-alignment: center; }
 }
 
-// The first line of the Colour calibration card: a colour to light the whole output in, and its
-// brightness.
+// Test colour for the whole output, and its brightness.
 component TestColours inherits HorizontalLayout {
     in-out property <float> brightness: 25;
-    // the last colour picked, re-sent while the brightness slider moves
+    // last colour picked, sent again when the brightness changes
     property <color> last;
     property <bool> picked;
     callback pick(color, float);
@@ -496,36 +486,35 @@ component TestColours inherits HorizontalLayout {
 // A light found on the network.
 export struct NetworkLight {
     name: string,
-    // "WLED · 60 LEDs", "Nanoleaf"
+    // maker, and LED count when known
     detail: string,
 }
 
-// Looking for lights on the network, for a network device without an address yet, and pairing
-// with one that gives its key only after a button on it is pressed.
+// Search for network lights, and pairing with one.
 export global NetworkState {
     in-out property <bool> searching;
-    // a search has ended: an empty list says none answered
+    // a search has ended
     in-out property <bool> searched;
     in property <[NetworkLight]> found;
     callback find();
-    // list what was found again, without those set up since
+    // list the lights found again, without those set up since
     callback show();
-    // output number, index in `found`: the output becomes that light
+    // output number, index in `found`
     callback use(int, int);
-    // what to press on the light being paired; empty: none is
+    // what to press on the light being paired (empty: none)
     in-out property <string> pairing;
     callback stop-pairing();
-    // the last pairing ran out of time
+    // the last pairing timed out
     in-out property <bool> unpaired;
 }
 
 export component DevicesPage inherits Rectangle {
     in property <[HeaderView]> headers;
-    // output k is selected as 10 + k, Other devices as 4
+    // 4: Other devices, 10 + k: output k
     in-out property <int> selected: 4;
     in-out property <int> from-led: 0;
     in-out property <int> one-led: 0;
-    // LED test lights show; they end 10 s after the last change (the daemon's `TEST`)
+    // LED test lights are on; they end 10 s after the last change (the daemon's `TEST`)
     property <bool> testing;
     property <int> test-round;
     test-timer := Timer {
@@ -563,31 +552,30 @@ export component DevicesPage inherits Rectangle {
     callback set-output-write(int, bool);
     // header number, index in its `models`
     callback set-output-model(int, int);
-    // a Slash bar's setting (0 on battery, 1 lid closed, 2 dim switch: value 1 on; 3 the dimming
-    // level's index; 4 changing them turned on)
+    // output number, setting, value: 0 on battery, 1 lid closed, 2 dimming (value 1: on), 3 index
+    // of the dimming level, 4 changes turned on (value 1: on)
     callback set-output-kept(int, int, int);
-    // network devices before the OpenRGB zones in `headers`
+    // network devices, first in `headers`
     in property <int> network-count;
-    // 0 OpenRGB was not running when Shimmer RGB started, 1 waiting for its SDK server, 2 connected
+    // 0 not running at startup, 1 waiting for its SDK server, 2 connected
     in property <int> openrgb-state;
-    // Dynamic Lighting arrays, listed after the OpenRGB zones in `headers`
+    // Dynamic Lighting arrays, after the OpenRGB zones in `headers`
     in property <int> lamps-count;
-    // 0 another app owns the devices, 1 Windows does not let Shimmer RGB light the arrays now, 2 it does
+    // 0 another app owns the devices, 1 Windows holds the arrays, 2 lit by Shimmer RGB
     in property <int> lamps-state;
-    // USB devices, listed after the Dynamic Lighting arrays in `headers`
+    // USB devices, after the Dynamic Lighting arrays in `headers`
     in property <int> usb-count;
-    // the lighting app that owns the devices now ("" none: Shimmer RGB drives them)
+    // lighting app that owns the devices (empty: Shimmer RGB)
     in property <string> owner;
-    // a network device whose light is still to be chosen: only the search is shown
+    // network device with no light chosen: only the search shows
     property <bool> unchosen: root.header.network && root.header.address == "" && !root.header.openrgb && !root.header.lamps && !root.header.usb;
     property <int> openrgb-count: max(0, root.headers.length - root.network-count - root.lamps-count - root.usb-count);
-    // the component the Colour calibration card shows
+    // component shown in the Colour calibration card
     property <int> balanced: 0;
     changed number => { self.balanced = 0; }
 
     property <HeaderView> header: root.headers[max(0, root.selected - 10)];
-    // the list's search and filter (0 all, 1 on, 2 off, 3 needs testing, 4 problems: held back), and how
-    // many devices each filter shows, in that order
+    // devices by filter: 0 all, 1 on, 2 off, 3 needs testing, 4 problems
     in property <[int]> filter-counts: [0, 0, 0, 0, 0];
     property <string> query;
     property <int> filter;
@@ -599,18 +587,17 @@ export component DevicesPage inherits Rectangle {
             && (root.filter == 0 || (root.filter == 1 && h.on) || (root.filter == 2 && !h.on)
                 || (root.filter == 3 && h.untested) || (root.filter == 4 && (held || h.problem != "")));
     }
-    // a row's mark: the problem mark while it fails or waits for "I understand", else a flask
-    // while it is not confirmed on a device yet
     pure function leds(n: int) -> string {
         return n == 1 ? "1 LED" : n + " LEDs";
     }
+    // mark of a row: a problem, not yet confirmed, or none
     pure function mark(h: HeaderView) -> string {
         return h.problem != "" || (h.risk != "" && !h.accepted) ? Marks.problem : h.untested ? Marks.testing : "";
     }
     pure function mark-label(h: HeaderView) -> string {
         return h.problem != "" ? h.problem : h.risk != "" && !h.accepted ? "risky, off until accepted" : "needs testing";
     }
-    // what each source rank means, 1 to 5
+    // by source, 1 to 5
     property <[string]> source-texts: [
         "Shimmer RGB sends what the maker's own software sends to this device.",
         "Shimmer RGB sends what an established lighting app sends to this device.",
@@ -618,10 +605,10 @@ export component DevicesPage inherits Rectangle {
         "Experimental: no source drives this exact device, so Shimmer RGB drives it like a close match of the same maker and command set.",
         "Experimental: no source drives this exact device, so Shimmer RGB drives it like a device of another maker or command set.",
     ];
-    // the last LED the LED finder reaches
+    // last LED the LED finder reaches
     property <int> finder-max: 199;
     property <int> number: root.header.number;
-    // a kind of report to open on the device panel (ReportButtons), -1 for none
+    // report kind to open in ReportButtons (-1: none)
     property <int> report-ask: -1;
     property <int> span: root.header.total > 0 ? root.header.total : 32;
 
@@ -638,7 +625,6 @@ export component DevicesPage inherits Rectangle {
                     value: root.query;
                     edited(t) => { root.query = t; }
                 }
-                // the filters, two rows to fit the list's width
                 for row in [[0, 1, 2], [3, 4]]: HorizontalLayout {
                     spacing: 6px;
                     alignment: start;
@@ -652,10 +638,9 @@ export component DevicesPage inherits Rectangle {
                 ScrollList {
                         spacing: 6px;
                         GroupLabel { text: "Network devices"; }
-                        // one block, so hidden devices leave no gaps
+                        // one block: hidden devices leave no gap
                         VerticalLayout {
                             for i in root.network-count: network-item := VerticalLayout {
-                                // hidden by the search or filter: no room and no gap
                                 property <bool> on: root.shown(root.headers[i]);
                                 padding-top: self.on && i > 0 ? 6px : 0px;
                                 if network-item.on: ListItem {
@@ -679,7 +664,6 @@ export component DevicesPage inherits Rectangle {
                                 NetworkState.find();
                             }
                         }
-                        // connected: steady; waiting for its SDK server: pulsing; not running: a ring
                         if root.openrgb-state > 0 || root.openrgb-count > 0: GroupLabel {
                             text: "Through OpenRGB";
                             StatusDot {
@@ -694,10 +678,9 @@ export component DevicesPage inherits Rectangle {
  
  wrap: word-wrap;
  }
-                        // one block, so hidden devices leave no gaps
+                        // one block: hidden devices leave no gap
                         VerticalLayout {
                             for i in root.openrgb-count: openrgb-item := VerticalLayout {
-                                // hidden by the search or filter: no room and no gap
                                 property <bool> on: root.shown(root.headers[root.network-count + i]);
                                 padding-top: self.on && i > 0 ? 6px : 0px;
                                 if openrgb-item.on: ListItem {
@@ -713,7 +696,6 @@ export component DevicesPage inherits Rectangle {
                                 }
                             }
                         }
-                        // lit: steady; Windows keeps them from Shimmer RGB: pulsing; another app has the devices: a ring
                         if root.lamps-count > 0: GroupLabel {
                             text: "Windows Dynamic Lighting";
                             StatusDot {
@@ -728,10 +710,9 @@ export component DevicesPage inherits Rectangle {
  
  wrap: word-wrap;
  }
-                        // one block, so hidden devices leave no gaps
+                        // one block: hidden devices leave no gap
                         VerticalLayout {
                             for i in root.lamps-count: lamps-item := VerticalLayout {
-                                // hidden by the search or filter: no room and no gap
                                 property <bool> on: root.shown(root.headers[root.network-count + root.openrgb-count + i]);
                                 padding-top: self.on && i > 0 ? 6px : 0px;
                                 if lamps-item.on: ListItem {
@@ -748,10 +729,9 @@ export component DevicesPage inherits Rectangle {
                             }
                         }
                         if root.usb-count > 0: GroupLabel { text: "Connected to this PC"; }
-                        // one block, so hidden devices leave no gaps
+                        // one block: hidden devices leave no gap
                         VerticalLayout {
                             for i in root.usb-count: usb-item := VerticalLayout {
-                                // hidden by the search or filter: no room and no gap
                                 property <bool> on: root.shown(root.headers[root.network-count + root.openrgb-count + root.lamps-count + i]);
                                 padding-top: self.on && i > 0 ? 6px : 0px;
                                 if usb-item.on: ListItem {
@@ -782,7 +762,7 @@ export component DevicesPage inherits Rectangle {
         Rectangle { width: 1px; background: Theme.well-edge; }
 
         // ── An output ────────────────────────────────────────────
-        // The page never gets narrower than its widest row, so nothing is cut off; the window minimum follows.
+        // at least as wide as its widest row
         if root.selected >= 10: scroll := ScrollView {
             min-width: max(800px, panel.min-width);
             horizontal-stretch: 1;
@@ -818,7 +798,6 @@ export component DevicesPage inherits Rectangle {
  text: root.header.usb ? root.leds(root.header.total) + " set up · " + (root.header.memory ? "memory over SMBus" : "USB " + root.header.address) + (root.owner == "" ? "" : " while Shimmer RGB drives the devices") : root.header.lamps ? root.leds(root.header.total) + " set up · Windows Dynamic Lighting" + (root.lamps-state == 2 ? "" : root.lamps-state == 1 ? ", waiting for Windows" : " while Shimmer RGB drives the devices") : root.header.openrgb ? root.leds(root.header.total) + " set up · through OpenRGB" + (root.openrgb-state == 2 ? "" : root.openrgb-state == 1 ? ", waiting for its SDK server" : " while it runs") : root.header.network ? (root.header.address == "" ? "No address yet" : root.leds(root.header.total) + " set up · " + (root.header.maker == "" ? "WLED" : root.header.maker) + " at " + root.header.host) : "";
  
  }
-                        // where its packets come from, as a colour and what it means
                         HorizontalLayout {
                             spacing: 8px;
                             VerticalLayout {
@@ -842,7 +821,7 @@ export component DevicesPage inherits Rectangle {
  color: Theme.attention;
  wrap: word-wrap;
  }
-                        // Risky tier: the known case, and the switch that must be ticked before On
+                        // Risky tier (docs/safety.md rule 13): must be ticked before On
                         if root.header.risk != "": VerticalLayout {
                             spacing: 4px;
                             Caption {
@@ -859,7 +838,7 @@ export component DevicesPage inherits Rectangle {
                                 }
                             }
                         }
-                        // the current limit (docs/safety.md rule 9): 3 A a header, 2.4 A used
+                        // current limit (docs/safety.md rule 9): 3 A a header, 2.4 A used
                         if root.header.full-white-ma > 0: Caption {
  property <string> amps: Math.round(root.header.full-white-ma / 100) / 10;
  text: root.header.full-white-ma > 2400 ? "Full white would draw about " + self.amps + " A; Shimmer RGB dims this header to stay under 2.4 A." : "Full white draws about " + self.amps + " A; Shimmer RGB keeps each header under 2.4 A.";
@@ -902,7 +881,6 @@ export component DevicesPage inherits Rectangle {
                     }
                 }
 
-                // the question for a device that needs testing, once it is on
                 if root.header.ask && root.header.on: Card {
                     HorizontalLayout {
                         padding: 12px;
@@ -940,7 +918,6 @@ export component DevicesPage inherits Rectangle {
                     }
                 }
 
-                // a product ID several models share: which one this device is
                 if root.header.models.length > 1: Card {
                     VerticalLayout {
                         padding: Space.card;
@@ -959,7 +936,7 @@ export component DevicesPage inherits Rectangle {
                     }
                 }
 
-                // a Slash bar: the settings it keeps itself, each sent once when changed here
+                // kept by the Slash bar; each is sent once, when changed here
                 if root.header.mono == 2: Card {
                     VerticalLayout {
                         padding: Space.card;
@@ -1001,7 +978,7 @@ export component DevicesPage inherits Rectangle {
                     }
                 }
 
-                // a device that can write its memory: off unless turned on here, with what is known
+                // memory write: off unless turned on here
                 if root.header.save > 0: Card {
                     VerticalLayout {
                         padding: Space.card;
@@ -1196,7 +1173,7 @@ export component DevicesPage inherits Rectangle {
                                 value: root.header.name;
                                 accepted(t) => { root.edit-network(root.number, t, root.header.address); }
                             }
-                            // a found light keeps the address it was found at
+                            // a found light keeps its address
                             if root.header.maker == "": BodyText { text: "Address"; width: 64px; vertical-alignment: center; horizontal-alignment: right; }
                             if root.header.maker == "": LineEdit {
                                 min-width: 200px;
@@ -1218,7 +1195,7 @@ export component DevicesPage inherits Rectangle {
                     }
                 }
 
-                // a Govee light does not tell how many zones it has, and ignores a frame with too many
+                // a Govee light does not report its zone count, and ignores a frame with too many
                 if root.header.maker == "Govee" && root.header.total > 1 && root.header.components.length == 1: Card {
                     HorizontalLayout {
                         padding: Space.card;
@@ -1249,7 +1226,7 @@ export component DevicesPage inherits Rectangle {
                     }
                 }
 
-                // the LED finder, on an ARGB header; other devices know their LED count and order
+                // LED finder, for ARGB headers only
                 if root.header.argb: HorizontalLayout {
                     spacing: 16px;
                     Card {
@@ -1318,7 +1295,7 @@ export component DevicesPage inherits Rectangle {
                     }
                 }
 
-                // colour only: a device with no colour has nothing to calibrate or try
+                // only for a device with colour
                 if root.header.mono == 0 && !root.unchosen: BalanceCard {
                     names: root.header.names;
                     item: root.header.components[root.balanced];

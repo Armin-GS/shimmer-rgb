@@ -1,4 +1,5 @@
-# Corsair Virtuoso SE Headset - Wired. Output reports of 64 bytes. Start: 02 08 01 03 00 02; 02 08 0D 00 01. Each frame: 1 report carrying the colours. Volatile: DPI, profiles, hardware lighting and the save command are never sent.
+# Corsair Virtuoso SE headset (cable). Volatile: profiles, hardware lighting and the save command
+# are never sent.
 report = "output"
 length = 64
 per_packet = 3

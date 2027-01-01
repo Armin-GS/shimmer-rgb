@@ -1,6 +1,4 @@
-# ROCCAT Syn Pro Air. Output reports, report ID 0. Start: FE 01 with the lighting setup, FE 02 00 00
-# 01, then A1 07 06 20 and a 10 ms rest. Each frame: FE 03 00 00 and the colours (65 bytes).
-# Volatile: DPI, polling rate, profiles and the save command are never sent.
+# ROCCAT Syn Pro Air. Volatile: profiles and the save command are never sent.
 report = "output"
 length = 65
 per_packet = 2

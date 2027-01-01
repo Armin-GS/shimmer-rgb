@@ -1,16 +1,14 @@
-//! Header probe for setting up what is plugged into each ARGB header. Volatile commands only.
-//!   fusion2_probe <header 1-3> blink        blinks the header (1 per second, 8 s), the rest off, then all off
-//!   fusion2_probe <header 1-3> from <led>   lights LEDs <led> to 31 (counted from 0) dim white and
-//!                                           leaves them lit for the user to look; the rest stay off
+//! Lights the ARGB headers one at a time. Volatile commands only.
+//!   fusion2_probe <header 1-3> blink        blinks the header for 8 s, then turns all off
+//!   fusion2_probe <header 1-3> from <led>   leaves LEDs <led> to 31 (counted from 0) dim white,
+//!                                           the rest off
 //!   fusion2_probe off                       every zone off
-//!   fusion2_probe takeover                  the start sequence one stage at a time, 8 s apart:
-//!                                           LampArray mode off, effects emptied, built-in effects
-//!                                           off with headers 1 to 3 dim white for 20 s, then off
+//!   fusion2_probe takeover                  the start sequence, one numbered stage at a time
 
 use shimmer_devices::vendors::gigabyte_fusion2::{Fusion2, Header, PIDS, USAGE, USAGE_PAGE, VID};
 use std::{env, io, thread, time::Duration};
 
-const LEDS: usize = 32; // the header's LED-count code 0 allows 32
+const LEDS: usize = 32; // the most for LED-count code 0
 const DIM_WHITE: [u8; 3] = [48, 48, 48];
 
 fn main() -> io::Result<()> {
@@ -42,7 +40,7 @@ fn main() -> io::Result<()> {
     };
     let order = f.info()?.channel_order[header as usize]
         .ok_or_else(|| io::Error::other("no channel order for this header"))?;
-    f.stop()?; // start from everything off
+    f.stop()?;
     match args.get(1).map(String::as_str) {
         Some("blink") => {
             for _ in 0..8 {
@@ -64,14 +62,13 @@ fn main() -> io::Result<()> {
             let mut frame = [[0u8; 3]; LEDS];
             frame[first..].fill(DIM_WHITE);
             f.stream(header, order, &frame)?;
-            f.commit() // left lit on purpose until the next probe or `off`
+            f.commit() // stays lit until the next run
         }
         _ => Err(bad()),
     }
 }
 
-/// Which stage of the start sequence ends the board's own effect: the user watches the headers and
-/// says after which numbered line it stopped.
+/// Runs the start sequence in stages 8 s apart, printing each.
 fn takeover<H: shimmer_transport::Hid>(f: &mut Fusion2<H>) -> io::Result<()> {
     let orders = f.info()?.channel_order;
     let wait = |s| thread::sleep(Duration::from_secs(s));

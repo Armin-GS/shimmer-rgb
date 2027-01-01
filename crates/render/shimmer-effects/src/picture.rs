@@ -1,19 +1,18 @@
-//! A picture or an animation made into a user effect: a small module that only shows its frames
-//! (`picture.wat`, compiled to `picture.wasm`) with the pixels as its data. Whoever reads the image
-//! file makes it; what draws it later sees nothing but pixels, inside the sandbox.
+//! Builds a user effect module from a picture or animation: the player (`picture.wat`, compiled to
+//! `picture.wasm`) with the pixels as its data.
 
 use crate::Rgb;
 
-/// The size of a frame; each pixel covers two by two of the canvas.
+/// Columns and rows of a frame; each pixel covers 2 x 2 canvas pixels.
 pub const PICTURE: (usize, usize) = (160, 100);
-/// Frames kept at most.
+/// Most frames a picture keeps.
 pub const PICTURE_FRAMES: usize = 60;
 
 const PLAYER: &[u8] = include_bytes!("picture.wasm");
-/// Where the player reads its frames.
+/// Address of the frames in the player's memory.
 const FRAMES_AT: u32 = 193_024;
 
-/// A number as WebAssembly writes it: seven bits a byte, the lowest first.
+/// Appends `v` as unsigned LEB128.
 fn number(out: &mut Vec<u8>, mut v: u32) {
     while v >= 0x80 {
         out.push(v as u8 | 0x80);
@@ -22,7 +21,7 @@ fn number(out: &mut Vec<u8>, mut v: u32) {
     out.push(v as u8);
 }
 
-/// Bytes `data` for memory at `at`, as a segment of the data section.
+/// Appends a data segment that places `data` at address `at`.
 fn segment(out: &mut Vec<u8>, at: u32, data: &[u8]) {
     out.extend([0, 0x41]); // memory 0, i32.const
     let mut at = at as i32;
@@ -40,8 +39,8 @@ fn segment(out: &mut Vec<u8>, at: u32, data: &[u8]) {
     out.extend(data);
 }
 
-/// The module showing `frames` (each `PICTURE` pixels, row by row; the first `PICTURE_FRAMES`),
-/// going round once in `seconds`.
+/// The module showing `frames` (each `PICTURE` pixels, row by row; the first `PICTURE_FRAMES`), one
+/// round lasting `seconds`.
 pub fn picture_module(frames: &[Vec<Rgb>], seconds: f32) -> Vec<u8> {
     let frames = &frames[..frames.len().min(PICTURE_FRAMES)];
     let rate = frames.len() as f32 / seconds.max(0.02);

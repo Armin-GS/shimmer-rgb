@@ -12,7 +12,7 @@ No byte reaches a real device before its driver has passed every rung below it.
 | 4 Fake device | A microcontroller with the device's IDs and descriptor, logging what it receives | The Windows HID stack, hot-plug, pacing |
 | 5 Real device | The device itself, one step at a time, lights back to how they were after each | Firmware quirks |
 
-A device not yet confirmed on rung 5 carries `tested = false`: it shows a "needs testing" mark and
+A device not confirmed on rung 5 carries `tested = false`: it shows a "needs testing" mark and
 starts turned off.
 
 ## Protocol capture
@@ -25,20 +25,18 @@ starts turned off.
 
 ## Soak tests
 
-Memory leaks show as a slope, not a ceiling.
-
 - Release build, 72 h: once on one effect, once switching effects, devices and inputs.
 - `tools/soak.ps1` samples `rgbd`'s private bytes, handles and threads every minute and writes a
   CSV to `target/soak/`; `tools/soak.ps1 -Report <csv>` gives the verdict.
 - After a one-hour warm-up the run fails when private bytes grow faster than 1 MB an hour or
   handles keep climbing.
-- A user-effect soak runs the leak test effect (`effects/leaky`) for hours: the daemon stays
-  flat while the effect is restarted again and again.
+- User effects: the leak test effect (`effects/leaky`) is restarted again and again while the
+  daemon's memory stays flat.
 
 ## Continuous integration
 
 Every push to `main` and every pull request: formatting, build, tests, a check that
 `docs/compatibility/` matches the device data, a render of every page (uploaded as an artifact),
 Clippy, and the dependency policy (`deny.toml`). A push to `main` also makes the packages and
-tries the installer, beside the tests; a version tag publishes the packages of its commit once
-everything has passed (`.github/workflows/release.yml`).
+tests the installer; a version tag publishes the packages of its commit once everything has passed
+(`.github/workflows/release.yml`).

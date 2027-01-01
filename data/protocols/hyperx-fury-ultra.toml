@@ -1,6 +1,5 @@
-# HyperX Fury Ultra: twenty LEDs, the top bar and the ring around the mat. Every frame opens
-# with feature report 04 F2 (byte 4: 01), then 128 places in eight feature reports of 16, each
-# place 81 and its colour. Volatile: effects and the save command are never sent.
+# HyperX Fury Ultra mat: the top bar and the ring, each place 81 and its colour. Volatile: effects
+# and the save command are never sent.
 report = "feature"
 length = 65
 per_packet = 16

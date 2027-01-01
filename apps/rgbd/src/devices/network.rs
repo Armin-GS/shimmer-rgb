@@ -1,10 +1,7 @@
-//! The network worker, on its own thread: one runs for WLED devices, one for OpenRGB's zones while
-//! OpenRGB owns the devices, and one for Windows Dynamic Lighting arrays while Shimmer RGB does
-//! (`Through`). WLED packets go out on one UDP socket that never waits for a device, and names
-//! are looked up on threads of their own, so one device never holds up another.
-//! Each device follows the running effect or scene where its LEDs sit on the canvas, or shows
-//! the colours set on it by hand. While the PC sleeps and after Quit nothing is sent, and WLED goes back to its
-//! own lighting when its timeout runs out (`docs/hardware/wled.md`).
+//! The network worker: one thread per way to reach the devices (`Through`). Each device follows the
+//! running effect or scene where its LEDs sit on the canvas, or shows the colours set by hand. WLED
+//! packets go out on one UDP socket that never blocks. While the PC sleeps and after Quit, WLED
+//! falls back to its own lighting when its timeout runs out (`docs/hardware/wled.md`).
 
 use super::Follow;
 use super::{BLINK, BLINK_STEPS, FRAMES, TEST, frame_gap, identify};
@@ -22,18 +19,17 @@ use std::sync::mpsc::Receiver;
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
-/// How long after a change the colours set by hand are written to their file.
+/// How long after a change the colours set by hand are saved.
 const SAVE_AFTER: Duration = Duration::from_secs(2);
-/// The gap between the dark frames of a paused WLED device, within the 2 s it waits for one.
+/// The gap between the dark frames of a paused WLED device; its timeout is 2 s.
 const DARK: Duration = Duration::from_secs(1);
-/// How long the worker waits with nothing to send.
+/// The wait with nothing to send.
 const IDLE: Duration = Duration::from_secs(3600);
-/// Once no light changed for `STILL`, frames are drawn every `STILL_GAP` (10 a second, the
-/// slowest rate Performance offers) until one changes again.
+/// After `STILL` without a change, frames are drawn every `STILL_GAP` until one changes.
 const STILL: Duration = Duration::from_secs(1);
 const STILL_GAP: Duration = Duration::from_millis(100);
 
-/// The address WLED packets are sent from; a simulation stays on this PC.
+/// The address WLED packets are sent from.
 const FROM: &str = if cfg!(feature = "sim") {
     "127.0.0.1"
 } else {
@@ -43,25 +39,24 @@ const FROM: &str = if cfg!(feature = "sim") {
 /// How long another effect takes to blend in.
 const BLEND: Duration = Duration::from_millis(400);
 
-/// Test lights: a range of LEDs lit to be found, or values from an LED on; the rest dark.
+/// Test lights: a range of LEDs to find, or values from an LED on; the rest dark.
 enum Test {
     Find(Range<usize>),
     Show(usize, Vec<[u8; 3]>),
 }
 
-/// One network device and its buffers, sized when its layout arrives.
+/// One device and its buffers, sized when its layout arrives.
 struct Light {
     number: u8,
     address: String,
-    /// Where a WLED device's packets go, once its address is looked up (a name can take seconds,
-    /// so the lookup runs on a thread of its own); `None` inside when it was not found.
+    /// Where a WLED device's packets go, set by the lookup thread; `None` inside when not found.
     to: Arc<OnceLock<Option<SocketAddr>>>,
-    /// Whether the UI was told the address was not found.
+    /// The UI was told the address was not found.
     told: bool,
     samples: Samples,
     /// Colours set by hand, shown while nothing runs or `fixed` is set.
     chosen: Vec<[u8; 3]>,
-    /// Shows `chosen` over the running effect or scene until the next one is chosen.
+    /// Shows `chosen` over the running effect or scene until another is picked.
     fixed: bool,
     gains: Vec<[u8; 3]>,
     channels: Vec<[u8; 3]>,
@@ -69,31 +64,28 @@ struct Light {
     tuned: Vec<Tuned>,
     /// LEDs blinking for Identify, steps left and when the next step is due.
     blink: Option<(Range<usize>, u8, Instant)>,
-    /// What test lights show and when that ends.
+    /// The test lights and when they end.
     test: Option<(Test, Instant)>,
-    /// LEDs per address (fans on a splitter), for the current limit of a header.
+    /// LEDs each address lights, for the current limit.
     copies: Vec<u8>,
-    /// An ARGB header or channel of a board or hub: held to a header's current budget.
+    /// An ARGB header or channel: held to a header's current budget.
     header: bool,
-    /// The last effect frame drawn and when, for the flash limit.
+    /// The last effect frame and when it was drawn, for the flash limit.
     drawn: Vec<[u8; 3]>,
     drawn_at: Instant,
-    /// The last frame of the lighting followed before and when it was changed for the present one,
-    /// while that blends in.
+    /// The last frame of the lighting followed before, and when the blend from it started.
     before: Vec<[u8; 3]>,
     changed: Option<Instant>,
     scratch: Vec<[u8; 3]>,
     out: Vec<[u8; 3]>,
-    /// The frame before, to tell whether anything moves.
+    /// The previous frame, to detect a change.
     last: Vec<[u8; 3]>,
     failing: bool,
-    /// Its frames, counted for Settings, Diagnostics (by address).
     meter: &'static super::Meter,
-    /// The layers it follows (on every output or on it alone) at their brightness; none: its
-    /// own colours.
+    /// The layers it follows and their brightness; `None` shows its own colours.
     follows: Option<(Vec<Layer>, u8)>,
-    /// Its LED places in each saved layout sent (`Command::Layout`), by name (empty: the one in
-    /// use), and the layout `samples` was made from.
+    /// Its LED places, sizes and slices per saved layout (empty name: the one in use), and the
+    /// layout `samples` was made from.
     layouts: Vec<(String, Vec<[f32; 2]>, Vec<f32>, Vec<Option<Zone>>)>,
     shown_layout: Option<String>,
 }
@@ -138,8 +130,8 @@ impl Light {
         }
     }
 
-    /// Samples the LEDs where layout `name` puts them (the one in use where it was not sent),
-    /// unless they already are.
+    /// Samples the LEDs at the places of layout `name`, or of the one in use when `name` is
+    /// unknown.
     fn use_layout(&mut self, name: &str) {
         let i = (self.layouts.iter().position(|l| l.0 == name))
             .or_else(|| self.layouts.iter().position(|l| l.0.is_empty()));
@@ -151,9 +143,8 @@ impl Light {
         self.shown_layout = Some(name);
     }
 
-    /// Sizes every buffer for `points` (one per LED, at most `wled::MAX_LEDS`), each LED averaging
-    /// a patch of the radius `sizes` gives it or its zone in `slices`; colours set by hand keep
-    /// their LEDs.
+    /// Sizes every buffer for `points` (one per LED, at most `wled::MAX_LEDS`). Each LED averages a
+    /// patch of its radius in `sizes` or its zone in `slices`; colours set by hand are kept.
     fn set_points(&mut self, points: &[[f32; 2]], sizes: &[f32], slices: &[Option<Zone>]) {
         let points = &points[..points.len().min(wled::MAX_LEDS)];
         let n = points.len();
@@ -176,8 +167,7 @@ impl Light {
         (self.blink, self.test) = (None, None);
     }
 
-    /// Follows `next` from now on; other effects than those followed before blend in from the
-    /// frame shown last, changed settings of the same ones show at once.
+    /// Follows `next`. Other effects blend in from the last frame; changed settings show at once.
     fn follow(&mut self, next: Option<(Vec<Layer>, u8)>, now: Instant) {
         let effects = |l: &Layer| (l.effect.kind, l.space, l.visible);
         if let (Some((old, _)), Some((new, _))) = (&self.follows, &next)
@@ -190,10 +180,9 @@ impl Light {
         self.follows = next;
     }
 
-    /// Fills `out` with what the device shows now, calibrated: the layers drawn under its LEDs
-    /// within the flash limit (none: the colours set by hand), an Identify or the LED finder over
-    /// them, then colour order, gamma, white balance, brightness and, on a header, the current
-    /// limit. Returns the target of an Identify that just ended.
+    /// Fills `out` with the calibrated frame: the layers within the flash limit or the colours set
+    /// by hand, then Identify or test lights, then calibration and a header's current limit.
+    /// Returns the target of an Identify that just ended.
     fn draw(&mut self, t: f64, master: u8, canvas: &mut Canvas, now: Instant) -> Option<[u16; 3]> {
         let brightness = match &self.follows {
             Some((layers, v)) if !self.fixed && !self.out.is_empty() => {
@@ -234,13 +223,13 @@ impl Light {
                 *v
             }
             _ => {
-                let n = self.out.len(); // colours kept from the last run wait for the layout
+                let n = self.out.len(); // kept colours may outnumber the LEDs
                 self.out.copy_from_slice(&self.chosen[..n]);
                 100
             }
         };
         let mut ended = None;
-        // LEDs lit to be found, as bright whatever their gamma, and those sent values as they are
+        // LEDs lit to be found ignore gamma and tuning; shown values are sent as they are
         let mut found = 0..0;
         let mut shown = false;
         if let Some((leds, steps, next)) = &mut self.blink {
@@ -312,12 +301,12 @@ impl Light {
     }
 }
 
-/// The LEDs of a component that was matched to the screen.
+/// The LEDs of a component matched to the screen.
 fn leds(t: &Tuned) -> Range<usize> {
     usize::from(t.first)..usize::from(t.first) + usize::from(t.count)
 }
 
-/// Whether `address` is an ARGB header or channel of a USB board or hub ("usb:VVVV:PPPP:n").
+/// Whether `address` is a numbered channel of a USB board or hub ("usb:VVVV:PPPP:n").
 fn is_header(address: &str) -> bool {
     address.starts_with(USB)
         && address
@@ -326,8 +315,8 @@ fn is_header(address: &str) -> bool {
             .is_some_and(|p| p.parse::<u8>().is_ok())
 }
 
-/// The first IPv4 address of `address` ("192.168.1.20", "wled-desk.local", either with ":port"),
-/// on WLED's port unless one is given; none for an empty address.
+/// The first IPv4 address of `address` (IP or host name, optional ":port"), on WLED's port by
+/// default.
 fn resolve(address: &str) -> Option<SocketAddr> {
     let address = address.trim();
     if address.is_empty() {
@@ -342,8 +331,7 @@ fn resolve(address: &str) -> Option<SocketAddr> {
         .find(|a| a.is_ipv4() && (cfg!(not(feature = "sim")) || a.ip().is_loopback()))
 }
 
-/// The layers device `n` follows: those on every output and those on it alone, the latter drawn
-/// over all its LEDs.
+/// The layers device `n` follows: those on every output and those on it alone, all drawn whole.
 fn follows(follow: &Follow, n: u8) -> Option<(Vec<Layer>, u8)> {
     let (layers, v) = follow.layers_where(|t| t == Target::All || t == Target::Header(n))?;
     Some((
@@ -358,9 +346,7 @@ fn follows(follow: &Follow, n: u8) -> Option<(Vec<Layer>, u8)> {
     ))
 }
 
-/// Turns every zone of `lights` dark through `link` (a WLED device goes back to its own lighting
-/// by itself).
-/// Tells the UI when output `l` starts failing (as `problem`) or works again.
+/// Tells the UI when output `l` starts failing with `problem`, or works again.
 fn trouble(l: &mut Light, failing: bool, problem: &str, on_event: &impl Fn(Event)) {
     if failing != l.failing {
         l.failing = failing;
@@ -370,6 +356,7 @@ fn trouble(l: &mut Light, failing: bool, problem: &str, on_event: &impl Fn(Event
     }
 }
 
+/// Turns every output of `lights` dark through `link`.
 fn dark(link: &mut Option<Link>, lights: &[Light], on_event: &impl Fn(Event)) {
     if let Some(k) = link {
         for l in lights {
@@ -378,8 +365,7 @@ fn dark(link: &mut Option<Link>, lights: &[Light], on_event: &impl Fn(Event)) {
     }
 }
 
-/// Writes the colours set by hand on `lights` into `saved` and its file; devices not in `lights`
-/// (turned off) keep theirs.
+/// Saves the colours set by hand on `lights`; the entries of other devices stay.
 fn save(path: &Path, saved: &mut NetworkLighting, lights: &[Light], on_event: &impl Fn(Event)) {
     for l in lights {
         let entry = NetworkColours {
@@ -399,7 +385,7 @@ fn save(path: &Path, saved: &mut NetworkLighting, lights: &[Light], on_event: &i
     }
 }
 
-/// Sets `v` to the first `n` of `from`, the rest `none`.
+/// Sets `v` to the first `n` of `from`, filled up with `none`.
 fn fill<T: Copy>(v: &mut Vec<T>, from: &[T], n: usize, none: T) {
     v.clear();
     v.extend(from.iter().take(n).copied());
@@ -412,11 +398,11 @@ pub enum Through {
     Wled,
     /// OpenRGB's SDK server, while OpenRGB owns the devices.
     OpenRgb,
-    /// Windows Dynamic Lighting, while Shimmer RGB drives the devices itself.
+    /// Windows Dynamic Lighting, while Shimmer RGB drives the devices.
     Lamps,
-    /// USB devices driven from protocol files, while Shimmer RGB drives the devices itself.
+    /// USB and SMBus devices, while Shimmer RGB drives the devices.
     Usb,
-    /// The makers' own ways to their lights on the network (`shimmer_devices::smart`).
+    /// Smart lights on the network (`shimmer_devices::smart`).
     Smart,
 }
 
@@ -435,7 +421,7 @@ fn through(address: &str) -> Through {
     }
 }
 
-/// The link of a worker that does not send to WLED, open while its owner has the devices.
+/// The link of a worker other than WLED's, open while its owner has the devices.
 enum Link {
     OpenRgb(openrgb::Link),
     Lamps(lamps::Link),
@@ -449,7 +435,7 @@ impl Link {
             Self::OpenRgb(k) => k.upkeep(now, on_event),
             Self::Lamps(k) => k.upkeep(now, on_event),
             Self::Usb(k) => k.upkeep(now, on_event),
-            Self::Smart(_) => now + IDLE, // each light's thread sees to it
+            Self::Smart(_) => now + IDLE, // each light's thread does its own
         }
     }
 
@@ -467,7 +453,7 @@ impl Link {
         }
     }
 
-    /// Why the last send to `address` failed, for the Devices page.
+    /// Why the last send to `address` failed.
     fn why(&self, address: &str) -> &'static str {
         match self {
             Self::Smart(k) => k.why(address),
@@ -476,8 +462,8 @@ impl Link {
     }
 }
 
-/// `running` is the saved effect or scene, which the devices follow from the start (`lighting`
-/// keeps it); `serves` says which devices the worker streams to.
+/// Runs one worker. `running` is the saved effect or scene to start with; `serves` names its
+/// devices.
 pub fn run(
     rx: Receiver<super::Job>,
     on_event: impl Fn(Event),
@@ -485,14 +471,14 @@ pub fn run(
     mut master: u8,
     serves: Through,
 ) {
-    // while its owner has the devices (`Command::Owner`); smart lights have none
+    // open while its owner has the devices (`Command::Owner`); smart lights have no owner
     let mut link = (serves == Through::Smart).then(|| {
         Link::Smart(smart::Link::new(
             &running.with_file_name(shimmer_config::KEYS),
         ))
     });
-    let mut writes = Vec::new(); // `Command::Writes`, kept while the link is closed
-    let mut models = Vec::new(); // `Command::Models`, likewise
+    let mut writes = Vec::new(); // kept while the link is closed
+    let mut models = Vec::new(); // kept while the link is closed
     let socket = (serves == Through::Wled)
         .then(|| UdpSocket::bind((FROM, 0)).and_then(|s| s.set_nonblocking(true).map(|_| s)));
     if let Some(Err(e)) = &socket {
@@ -510,7 +496,6 @@ pub fn run(
             .scene
             .map_or(Command::Effect(board.effect), |s| Command::Scene(Some(s))),
     );
-    // colours set by hand, kept 2 s after the last change and at Quit
     let colours_file = running.with_file_name(match serves {
         Through::Wled => "network-lighting.toml",
         Through::OpenRgb => "openrgb-lighting.toml",
@@ -534,7 +519,7 @@ pub fn run(
             Ok(Some(job)) => job,
             Ok(None) => {
                 let now = Instant::now();
-                // a wake for upkeep or saving before the frame is due draws nothing
+                // woken for upkeep or saving before the frame is due: nothing is drawn
                 let early = now < frame;
                 if !early {
                     let gap = if paused && serves == Through::Wled {
@@ -561,7 +546,7 @@ pub fn run(
                     continue;
                 }
                 if paused {
-                    // a WLED device left without frames goes back to its own lighting
+                    // the dark frames keep a WLED device from its own lighting
                     for l in lights.iter_mut().filter(|_| serves == Through::Wled) {
                         l.out.fill([0; 3]);
                         if let (Some(Ok(socket)), Some(Some(to))) = (&socket, l.to.get()) {
@@ -616,7 +601,7 @@ pub fn run(
                     };
                     let sent =
                         wled::send_frame(&l.out, &mut buf, |p| socket.send_to(p, to).map(drop));
-                    // a full send buffer only drops this frame; anything else is reported once
+                    // a full send buffer only drops this frame; another failure is reported once
                     let failed = sent
                         .as_ref()
                         .is_err_and(|e| e.kind() != std::io::ErrorKind::WouldBlock);
@@ -632,7 +617,7 @@ pub fn run(
                         Some(false)
                     } else {
                         sent.is_ok().then_some(true)
-                    }); // a full buffer held it back
+                    }); // `None`: a full buffer held it back
                 }
                 if moved {
                     still_since = None;
@@ -646,14 +631,14 @@ pub fn run(
         match command {
             Command::Network(mut list) => {
                 list.retain(|(_, a)| through(a) == serves);
-                // a device turned off goes dark before it is let go
+                // a device turned off goes dark before it is released
                 if let Some(k) = &mut link {
                     for l in lights
                         .iter()
                         .filter(|l| !list.iter().any(|(n, _)| *n == l.number))
                     {
                         if let Link::Smart(k) = k {
-                            k.release(&l.address); // back to what it showed before
+                            k.release(&l.address); // it restores its own state
                             continue;
                         }
                         k.send(&l.address, &[], &on_event);
@@ -705,7 +690,7 @@ pub fn run(
             } => {
                 if let Some(l) = light(&mut lights, header).map(|i| &mut lights[i]) {
                     if l.shown_layout.as_ref() == Some(&layout) {
-                        l.shown_layout = None; // its places changed: sample them again
+                        l.shown_layout = None; // its places changed: sample again
                     }
                     l.layouts.retain(|s| s.0 != layout);
                     l.layouts.push((layout, points, sizes, slices));
@@ -743,7 +728,7 @@ pub fn run(
                     save_due = Some(Instant::now() + SAVE_AFTER);
                 }
             }
-            // a colour on an output of another worker leaves these as they are
+            // a colour for another worker's output
             Command::Colour { .. } => {}
             Command::Identify {
                 header,
@@ -876,21 +861,20 @@ pub fn run(
             l.follow(follows(&follow, l.number), Instant::now());
             l.use_layout(follow.layout());
         }
-        // a command shows its result at once and starts the frame schedule from now
+        // a command shows at once and restarts the frame schedule
         (due, frame, still_since) = (Instant::now(), Instant::now(), None);
     }
     if save_due.is_some() {
         save(&colours_file, &mut saved, &lights, &on_event);
     }
-    // quitting: a smart light goes back to what it showed, any other device dark
+    // smart lights restore themselves when the link closes
     if serves != Through::Smart {
         dark(&mut link, &lights, &on_event);
     }
 }
 
-/// When the frame after one due at `frame` is due, drawn at `now`: a gap after it, so a wait
-/// that ends late (Windows ends waits in steps of about 15.6 ms) does not lower the frame rate,
-/// or a gap after `now` when a whole gap was missed.
+/// When the frame after `frame`, drawn at `now`, is due: a gap after `frame`, which absorbs late
+/// waits, or a gap after `now` when a whole gap was missed.
 fn next_frame(frame: Instant, now: Instant, gap: Duration) -> Instant {
     if frame + gap > now {
         frame + gap
@@ -906,10 +890,9 @@ mod tests {
         use std::time::{Duration, Instant};
         let (gap, t0) = (Duration::from_millis(25), Instant::now());
         let ms = |n| t0 + Duration::from_millis(n);
-        // waits end on 15.6 ms steps: the schedule stays 25 ms apart
         assert_eq!(super::next_frame(ms(25), ms(31), gap), ms(50));
         assert_eq!(super::next_frame(ms(50), ms(62), gap), ms(75));
-        // a whole gap missed: the next frame is a gap from now, not a burst to catch up
+        // a missed gap does not cause a burst
         assert_eq!(super::next_frame(ms(0), ms(100), gap), ms(125));
     }
 
@@ -1071,7 +1054,7 @@ mod tests {
         );
         let mut l = Light::new(4, "");
         l.chosen = back.device[1].colours.clone();
-        l.draw(0.0, 100, &mut Canvas::default(), Instant::now()); // before its layout: nothing to show yet
+        l.draw(0.0, 100, &mut Canvas::default(), Instant::now()); // before its layout
         l.set_points(&[[0.0, 0.0]; 3], &[], &[]);
         assert_eq!(
             l.chosen,

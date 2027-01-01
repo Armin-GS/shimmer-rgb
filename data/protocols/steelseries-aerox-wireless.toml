@@ -1,7 +1,6 @@
-# SteelSeries Aerox 3, 5 and 9 Wireless: front, middle and rear zones. Per zone one output
-# report of 65 bytes: report ID 0, 61 01, the zone, then its colour; 1 ms apart and 10 ms after
-# each frame, on the cable and through the 2.4 GHz dongle alike. Volatile: DPI, polling rate,
-# sleep and dim timers and the save command are never sent.
+# SteelSeries Aerox 3, 5 and 9 Wireless, on the cable and the 2.4 GHz dongle. Per zone (front,
+# middle, rear): 61 01, the zone, its colour. Volatile: DPI, polling rate, sleep and dim timers and
+# the save command are never sent.
 report = "output"
 length = 65
 per_packet = 1

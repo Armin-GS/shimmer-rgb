@@ -1,8 +1,6 @@
-# ASUS ROG and TUF keyboards lit in one colour: the static mode command with the colour, sent
-# for every frame. Output reports of 65 bytes on the vendor collection (usage page FF00): report
-# ID 0, command 51 2C, mode 0 (static), 00, speed 1E, brightness 64, colour mode 0, 00, 02, the
-# colour. Black would ask for random colours, so no colour channel goes below 1. Volatile: the
-# save command (50 55) is never sent.
+# ASUS ROG and TUF keyboards, one colour: 51 2C, mode 00 (static), 00, speed 1E, brightness 64,
+# colour mode 00, 00, 02, the colour. Black asks for random colours, so no colour channel goes below
+# 1. Volatile: the save command (50 55) is never sent.
 source = 3
 report = "output"
 length = 65

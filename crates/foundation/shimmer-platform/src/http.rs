@@ -1,12 +1,12 @@
-//! Small web requests to a device on the local network, through Windows' own client: JSON in and
-//! out, no proxy, no redirects followed, and every wait bounded.
+//! Small JSON requests to a device on the local network through WinHTTP: no proxy, no redirects,
+//! every wait bounded.
 
 use std::ffi::c_void;
 use std::io;
 use std::ptr::{null, null_mut};
 use windows_sys::Win32::Networking::WinHttp::*;
 
-/// Largest answer read.
+/// Largest answer read, in bytes.
 const MOST: usize = 1 << 20;
 
 struct Handle(*mut c_void);
@@ -27,9 +27,9 @@ impl Drop for Handle {
     }
 }
 
-/// A device's web address; requests reuse one connection while the device keeps it open.
+/// A device's web address; requests reuse one connection.
 pub struct Http {
-    // closed before the session it belongs to
+    // dropped before its session
     connection: Handle,
     _session: Handle,
     secure: bool,
@@ -46,7 +46,7 @@ fn done(ok: i32) -> io::Result<()> {
 }
 
 impl Http {
-    /// `secure` speaks HTTPS and takes the device's own certificate, as bridges sign theirs.
+    /// `secure` uses HTTPS and accepts a self-signed certificate.
     pub fn new(host: &str, port: u16, secure: bool) -> io::Result<Self> {
         let wide = |s: &str| s.encode_utf16().chain([0]).collect::<Vec<u16>>();
         // SAFETY: NUL-terminated strings that outlive the calls
@@ -95,8 +95,7 @@ impl Http {
                 WINHTTP_OPTION_REDIRECT_POLICY_NEVER,
             )?;
             if self.secure {
-                // shortcut: any certificate is taken, as these devices sign their own; remember
-                // each device's at pairing if the keys ever guard more than its lights
+                // shortcut: any certificate is accepted, since these devices sign their own
                 set(
                     WINHTTP_OPTION_SECURITY_FLAGS,
                     SECURITY_FLAG_IGNORE_UNKNOWN_CA

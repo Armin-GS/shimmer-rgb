@@ -1,7 +1,5 @@
-//! NZXT lighting controllers of the Hue 2 family (Hue 2, Smart Device V2, RGB & Fan Controller,
-//! RGB Controller), N7 and N5 motherboards, and Kraken X3 and Elite coolers: ARGB channels,
-//! driven LED by LED. Only lighting commands are sent; the fan and pump side of a controller is
-//! never touched. Commands: docs/hardware/nzxt.md.
+//! NZXT lighting controllers (docs/hardware/nzxt.md): the Hue 2 family, N7 and N5 motherboards,
+//! Kraken X3 and Elite coolers. Sends lighting commands only, never fan or pump commands.
 
 use shimmer_transport::Hid;
 use std::io;
@@ -9,18 +7,16 @@ use std::io;
 pub const VID: u16 = 0x1E71;
 /// Bytes in every output report, report ID (the command) included.
 pub const LEN: usize = 64;
-/// Most LEDs a channel takes: two reports of 20.
+/// Most LEDs of a channel: two reports of 20.
 pub const MAX_CHANNEL_LEDS: usize = 40;
 const PER_REPORT: usize = 20;
 
-/// Controllers that report their channel count (reply `21 03`, byte 14) to the requests sent
-/// when they are opened.
+/// Controllers that report their channel count (`channels`).
 const ASKED: [u16; 11] = [
     0x2001, 0x2002, 0x2006, 0x2009, 0x200D, 0x200E, 0x200F, 0x2010, 0x2011, 0x2012, 0x2019,
 ];
 
-/// Each controller: product ID, name and number of ARGB channels (for those in `ASKED`, used
-/// when no count is reported).
+/// Product ID, name and number of ARGB channels (for those in `ASKED`, the fallback).
 pub const PRODUCTS: [(u16, &str, u8); 26] = [
     (0x2001, "NZXT Hue 2", 4),
     (0x2002, "NZXT Hue 2 Ambient", 2),
@@ -50,7 +46,6 @@ pub const PRODUCTS: [(u16, &str, u8); 26] = [
     (0x3012, "NZXT Kraken Elite (2024)", 2),
 ];
 
-/// The name and ARGB channel count of a driven product.
 pub fn product(vid: u16, pid: u16) -> Option<(&'static str, u8)> {
     PRODUCTS
         .iter()
@@ -58,8 +53,7 @@ pub fn product(vid: u16, pid: u16) -> Option<(&'static str, u8)> {
         .map(|p| (p.1, p.2))
 }
 
-/// The parts with a fixed size, by channel (LEDs, name): on a Kraken X3 the pump's ring and logo
-/// after its ARGB header; none on other controllers.
+/// Parts with a fixed size, by channel (LEDs, name; 0 for the ARGB header).
 pub fn parts(pid: u16) -> &'static [(u16, &'static str)] {
     match pid {
         0x2007 | 0x2014 => &[(0, ""), (8, "ring"), (1, "logo")],
@@ -73,9 +67,9 @@ fn request(head: [u8; 2]) -> [u8; LEN] {
     p
 }
 
-/// The channel count of a controller of product `pid`: for those in `ASKED`, the firmware
-/// (`10 01`) and LED information (`20 03`) requests are sent and the count is read from the
-/// `21 03` reply (at most six); otherwise, and when no such reply comes, `fallback`.
+/// The channel count of product `pid`. Those in `ASKED` get the firmware (`10 01`) and LED
+/// information (`20 03`) requests and report it in byte 14 of the `21 03` reply (at most six); the
+/// others, or no such reply, give `fallback`.
 pub fn channels<H: Hid>(dev: &mut H, pid: u16, fallback: u8) -> io::Result<u8> {
     if !ASKED.contains(&pid) {
         return Ok(fallback);
@@ -94,8 +88,8 @@ pub fn channels<H: Hid>(dev: &mut H, pid: u16, fallback: u8) -> io::Result<u8> {
     Ok(fallback)
 }
 
-/// Appends the reports of one frame of product `pid` to `out`: for each lit channel, its colours
-/// and apply as `channel` builds them; a Kraken X3's logo as its own report (`2A 04 04 04`).
+/// Appends one frame of product `pid` to `out`: each lit channel's reports, and a Kraken X3's logo
+/// as its own report (`2A 04 04 04`).
 pub fn frame(pid: u16, colours: &[Vec<[u8; 3]>], out: &mut Vec<[u8; LEN]>) {
     let kraken = !parts(pid).is_empty();
     for (ch, c) in colours.iter().enumerate() {
@@ -107,10 +101,9 @@ pub fn frame(pid: u16, colours: &[Vec<[u8; 3]>], out: &mut Vec<[u8; LEN]>) {
     }
 }
 
-/// Appends one channel's reports to `out`: colours `22 10` (LEDs 1 to 20) and `22 11` (21 to
-/// 40), each the channel bit, `00`, then G R B per LED, then apply `22 A0`. With `both`, both
-/// colour reports go out however few the LEDs. Colours past `MAX_CHANNEL_LEDS` are left out; no
-/// colours, no reports.
+/// Appends one channel's reports to `out`: colours `22 10` (LEDs 1 to 20) and `22 11` (21 to 40),
+/// each the channel bit, `00`, then G R B per LED; then apply `22 A0`. `both` always sends both
+/// colour reports. Drops colours past `MAX_CHANNEL_LEDS`; nothing for no colours.
 pub fn channel(channel: u8, colours: &[[u8; 3]], both: bool, out: &mut Vec<[u8; LEN]>) {
     let colours = &colours[..colours.len().min(MAX_CHANNEL_LEDS)];
     if colours.is_empty() {
@@ -142,7 +135,7 @@ fn apply(bit: u8) -> [u8; LEN] {
     p
 }
 
-/// The Kraken X3 logo's report with its colour, G R B.
+/// The Kraken X3 logo's report.
 fn logo(grb: [u8; 3]) -> [u8; LEN] {
     let mut p = [0u8; LEN];
     p[..7].copy_from_slice(&[0x2A, 0x04, 0x04, 0x04, 0x00, 0x32, 0x00]);
@@ -151,9 +144,8 @@ fn logo(grb: [u8; 3]) -> [u8; LEN] {
     p
 }
 
-/// Whether a report may be sent: the two requests, channel colours, apply or the logo as this
-/// module builds them. Anything else (effects, fan speeds, the controller's other commands) is
-/// refused here.
+/// Whether a report may be sent: the two requests, channel colours, apply or the logo. Anything
+/// else (effects, fan speeds, other commands) is refused.
 pub fn allowed(p: &[u8]) -> bool {
     let zeros = |from: usize| p[from..].iter().all(|&b| b == 0);
     p.len() == LEN

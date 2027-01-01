@@ -1,9 +1,7 @@
-# Publishes a release when a version tag is pushed: v1.2.3 for a release, v1.2.3-beta.1 or
-# v1.2.3-rc.1 for a pre-release. The tag must match the version in Cargo.toml. It publishes the
-# packages CI made from the tagged commit on main and tried there, once CI has passed on it and the
-# dependency policy holds in full, advisories included; push main first, and when a check fails,
-# fix it on main and move the unpublished tag to the fixed commit. CI keeps its packages for 14
-# days; after that, run CI again on the commit.
+# Publishes a release for a pushed version tag: vX.Y.Z, or a pre-release with the suffix -beta.N or
+# -rc.N. The tag must match the version in Cargo.toml, CI must have passed on its commit on main,
+# and every dependency check must hold, advisories included. The files are the packages of that CI
+# run, which are kept for 14 days.
 name: Release
 
 on:
@@ -14,8 +12,7 @@ permissions:
   contents: read
 
 jobs:
-  # CI on the tagged commit (build, tests, formatting, renders, licences, the packages): waited
-  # for, and it must pass; the tag is pushed after main, so its run has started or ended by now
+  # waits for the tagged commit's CI run, which must pass
   ci:
     name: CI passed on this commit
     runs-on: ubuntu-latest
@@ -43,7 +40,7 @@ jobs:
           done
           echo "::error::CI did not finish in time."; exit 1
 
-  # the dependency policy in full, advisories included (CI only reports those)
+  # unlike in CI, an advisory fails this
   deny:
     name: Dependencies (${{ matrix.checks }})
     runs-on: ubuntu-latest
@@ -71,7 +68,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          fetch-depth: 0 # the release notes list the commits since the previous tag
+          fetch-depth: 0 # for the release notes
 
       - name: The packages CI made
         env:
@@ -100,12 +97,11 @@ jobs:
             "- **Shimmer-RGB-$version-setup.msi**: installer; asks for the folder and shortcuts.",
             "- **Shimmer-RGB-$version-portable.zip**: no install; unzip anywhere and start ``shimmer-ui.exe``.",
             "",
-            "The packages are not code-signed yet: on the first start Windows shows ""Windows protected your PC""; choose ""More info"", then ""Run anyway"". Each file has a ``.sha256`` beside it.",
+            "The packages are not code-signed: on the first start Windows shows ""Windows protected your PC""; choose ""More info"", then ""Run anyway"". Each file has a ``.sha256`` beside it.",
             ""
           )
-          # the commits since the previous tag, grouped by the type their subject starts with
-          # (feat, fix, perf; untyped ones under other changes), each with the issues it settles;
-          # release, docs, test, ci, build, chore and refactor commits are left out
+          # the commits since the previous tag, grouped by subject type (feat, fix, perf; untyped
+          # under other changes), each with the issues it settles; other types are left out
           $prev = git describe --tags --abbrev=0 "$tag^" 2>$null
           $range = if ($prev) { "$prev..$tag" } else { $tag }
           $groups = [ordered]@{ "New" = @(); "Fixes" = @(); "Faster" = @(); "Other changes" = @() }

@@ -1,7 +1,5 @@
-# Fnatic STREAK60: ten zones along the keyboard. Output reports of 65 bytes, report ID 0, on HID
-# interface 1. Each frame: 0F 3B, 0F 0C at byte 8, FF to byte 25, 0A, then nine zones as colour
-# and the zone's offset, and the red and green of the tenth; then 0F 3B 00 00 39 00 00, the
-# tenth zone's blue and 64. Volatile: the save command is never sent.
+# Fnatic STREAK60: ten zones, each as its colour and offset; the tenth's blue goes in the second
+# report. Volatile: the save command is never sent.
 report = "output"
 length = 65
 per_packet = 10

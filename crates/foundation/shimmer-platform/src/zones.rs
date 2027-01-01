@@ -1,6 +1,6 @@
-//! The main city of each Windows time zone, for where the sun is without asking where the PC is.
+//! The main city of each Windows time zone.
 
-/// Time zone key (the same in every language), latitude and longitude in degrees.
+/// Time zone key, latitude and longitude in degrees.
 pub const CITIES: &[(&str, f32, f32)] = &[
     ("Aleutian Standard Time", 51.9, -176.7),
     ("Hawaiian Standard Time", 21.3, -157.9),

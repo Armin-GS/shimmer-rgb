@@ -1,5 +1,4 @@
-# ROCCAT Kova AIMO. Feature reports. Start: 0E 06 01 01 00 FF (6 bytes). Each frame: one colour
-# report and a 1 ms rest. Volatile: DPI, polling rate, profiles and the save command are never sent.
+# ROCCAT Kova AIMO. Volatile: DPI, polling rate, profiles and the save command are never sent.
 report = "feature"
 length = 8
 per_packet = 2

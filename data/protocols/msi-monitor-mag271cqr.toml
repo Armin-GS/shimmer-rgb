@@ -1,6 +1,5 @@
-# MSI MAG271CQR monitor (shares its product ID with the other MSI MAG monitors). One feature report
-# of 78 bytes, report ID 71: fixed bytes, FF 00 00 filler, then each LED's colour from its place.
-# Volatile.
+# MSI MAG271CQR monitor (same product ID as other MSI MAG monitors): each LED's colour at its place
+# between fixed bytes and FF 00 00 filler. Volatile.
 report = "feature"
 length = 78
 per_packet = 9

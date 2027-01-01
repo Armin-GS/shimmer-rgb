@@ -1,6 +1,5 @@
-//! Elgato key lights and light strips over the local interface Elgato's Control Center uses: JSON
-//! over HTTP on port 9123. A strip takes a colour; a key light only a brightness and how warm its
-//! white is, which follow the colour.
+//! Elgato key lights and light strips: JSON over HTTP on port 9123. A strip takes a colour; a key
+//! light takes the colour's brightness and, as a white temperature, its warmth.
 
 use super::{At, Lamp, Rgb, hsv, json, one};
 use serde_json::{Value, json as j};
@@ -10,7 +9,7 @@ use std::time::Duration;
 
 pub const PORT: u16 = 9123;
 const PATH: &str = "/elgato/lights";
-/// The coldest and the warmest white, in millionths of a reciprocal kelvin (7000 K, 2900 K).
+/// The coldest and the warmest white, in mireds (7000 K, 2900 K).
 const COLD: f32 = 143.0;
 const WARM: f32 = 344.0;
 
@@ -22,7 +21,7 @@ fn state(c: Rgb, strip: bool) -> Value {
     } else if strip {
         j!({"on": 1, "hue": h.round(), "saturation": (s * 100.0).round(), "brightness": brightness})
     } else {
-        // from blue (cold) to red (warm)
+        // 0: blue (cold), 1: red (warm)
         let warm = 0.5 + (f32::from(c[0]) - f32::from(c[2])) / (2.0 * 255.0 * v);
         let white = (COLD + (WARM - COLD) * warm).round() as u16;
         j!({"on": 1, "brightness": brightness, "temperature": white})

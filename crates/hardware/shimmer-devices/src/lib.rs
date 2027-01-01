@@ -1,5 +1,4 @@
-//! Device model, the vendored device database in data/devices, matching of enumerated hardware
-//! against it, and the protocol drivers (vendors/) and device providers (providers/).
+//! Device model, the vendored device database (data/devices) and the drivers.
 
 use serde::{Deserialize, Serialize};
 
@@ -8,8 +7,7 @@ pub mod providers;
 pub mod smart;
 pub mod vendors;
 
-/// Marker values: supported, not applicable, automatic and cannot be turned off, partial, not
-/// supported, problematic.
+/// Values of a support marker. "automatic": always on, cannot be turned off.
 pub const MARKERS: [&str; 6] = [
     "yes",
     "n/a",
@@ -19,21 +17,20 @@ pub const MARKERS: [&str; 6] = [
     "problematic",
 ];
 
-/// One file of the vendored database: `data/devices/<vendor>.toml`.
+/// One file of the vendored database, `data/devices/<vendor>.toml`.
 #[derive(Debug, Default, Serialize, Deserialize)]
 pub struct VendorFile {
     pub device: Vec<Device>,
 }
 
-/// A known device. IDs are upper-case hex without `0x`, as written in the files.
+/// A known device. IDs are upper-case hex without `0x`.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Device {
     pub name: String,
-    /// What the device is: keyboard, mouse, gpu, motherboard, ...
     pub kind: String,
-    /// How it is reached: usb, i2c, ...
+    /// "usb", "i2c" or another bus name.
     pub bus: String,
-    /// Protocol family a driver implements, e.g. "Asus Aura USB".
+    /// Protocol family.
     pub family: String,
     pub vid: String,
     pub pid: String,
@@ -43,9 +40,9 @@ pub struct Device {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub spid: Option<String>,
     pub tier: Tier,
-    /// Support markers for saving to the device, direct per-LED control and built-in
-    /// effects, one of `MARKERS`. `save = "automatic"` means the device writes every change to its
-    /// own memory and cannot be stopped, so streaming to it wears its flash (docs/safety.md rule 4).
+    /// Support markers (`MARKERS`) for saving to the device, direct per-LED control and
+    /// built-in effects. `save = "automatic"`: the device writes every change to its own memory,
+    /// so streaming wears its flash (docs/safety.md rule 4).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub save: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -63,21 +60,20 @@ pub enum Tier {
     ReadOnly,
 }
 
-/// A USB device in the vendored database, for matching what is plugged in.
+/// A USB device of the vendored database.
 #[derive(Debug, PartialEq)]
 pub struct Known {
     pub vid: u16,
     pub pid: u16,
     pub name: &'static str,
     pub kind: &'static str,
-    /// Protocol family a driver would implement.
+    /// Protocol family.
     pub family: &'static str,
 }
 
-/// Every USB device of the database, sorted by vendor and product ID (built from data/devices).
+/// Every USB device of the database, sorted by vendor and product ID.
 static KNOWN: &[Known] = &include!(concat!(env!("OUT_DIR"), "/known_usb.rs"));
 
-/// The database entry for a USB vendor and product ID.
 pub fn known(vid: u16, pid: u16) -> Option<&'static Known> {
     KNOWN
         .binary_search_by_key(&(vid, pid), |k| (k.vid, k.pid))
@@ -85,7 +81,7 @@ pub fn known(vid: u16, pid: u16) -> Option<&'static Known> {
         .map(|i| &KNOWN[i])
 }
 
-/// Identity that keeps the database free of duplicates: bus, vid, pid, svid, spid.
+/// A device's unique identity: bus, vid, pid, svid, spid.
 pub type DeviceKey = (String, String, String, Option<String>, Option<String>);
 
 impl Device {
@@ -105,7 +101,6 @@ mod tests {
     use super::*;
     use std::collections::HashSet;
 
-    // The vendored files must parse and hold no duplicate identities.
     #[test]
     fn vendored_database_is_valid() {
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../data/devices");

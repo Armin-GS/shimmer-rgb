@@ -1,6 +1,4 @@
-// Settings, Diagnostics: how many frames reach the devices each second. One graph for every
-// device together against the target (frame rate times devices), then a tile for each device with
-// its own small graph and the frames of the last second, as many to a row as fit. Counting runs only while it is open.
+// Settings, Diagnostics: frames that reach the devices each second, counted only while it is open.
 
 import { Theme } from "../theme/steel.slint";
 import { Space } from "../theme/space.slint";
@@ -17,7 +15,7 @@ export struct DiagRow {
     name: string,
     // 0 keeps up, 1 below 90 % of the frame rate, 2 failing
     state: int,
-    // frames shown each second as shares of the frame rate, oldest first
+    // shares of the frame rate, oldest first
     seconds: [float],
     shown: string,
     held: string,
@@ -30,8 +28,7 @@ export global DiagState {
     in property <[DiagRow]> rows;
 }
 
-// 60 bars across the width, the newest on the right; placed by position, so the bars never size
-// the layout around them
+// 60 bars, the newest on the right.
 component Bars inherits Rectangle {
     in property <[DiagSecond]> seconds;
     property <length> step: (root.width - 16px) / 60;
@@ -64,7 +61,7 @@ component Spark inherits Rectangle {
     }
 }
 
-// Part of the Performance section of Settings, under its settings.
+// Part of the Performance section of Settings.
 export component DiagnosticsSection inherits VerticalLayout {
     spacing: 12px;
     alignment: start;

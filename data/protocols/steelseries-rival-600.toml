@@ -1,7 +1,5 @@
-# SteelSeries Rival 600: eight LEDs. Feature reports: report ID 0, command 05 00, the LED at
-# bytes 3 and 8, 55 00 91 00, the duration 10000 ms (10 27), the repeat flag at byte 25, 04 at
-# byte 30, the colour, FF, then FF at 39, 54 at 41, FF 54 at 44, the colour and 56. Volatile:
-# the mouse keeps a change only after its save command (09), which is never sent.
+# SteelSeries Rival 600, eight LEDs: 05 00, the LED at bytes 3 and 8, the duration 10000 ms (10 27),
+# the repeat flag at byte 25, the colour twice. Volatile: the save command (09) is never sent.
 report = "feature"
 length = 579
 per_packet = 1

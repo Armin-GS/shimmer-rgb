@@ -1,7 +1,5 @@
-# HyperX Quadcast S and Duocast microphones: the top and bottom rings. Every frame opens with
-# feature report 04 F2, then one feature report with each ring as 81 and its colour. Volatile:
-# effects and the save command are never sent, so the stored lighting comes back when the
-# microphone is plugged in again.
+# HyperX Quadcast S and Duocast microphones: the top and bottom rings, each 81 and its colour.
+# Volatile: effects and the save command are never sent.
 report = "feature"
 length = 65
 per_packet = 2

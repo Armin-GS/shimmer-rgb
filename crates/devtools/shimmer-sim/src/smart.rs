@@ -1,5 +1,5 @@
-//! Smart lights of every maker the app drives, on this PC only: each answers a search and its own
-//! commands as the real one does, and keeps what it was told.
+//! Stand-ins on 127.0.0.1 for the smart lights the app drives. Each answers a search and its own
+//! commands, and keeps what it received.
 
 use crate::app::Outcome;
 use serde_json::{Value, json};
@@ -10,28 +10,28 @@ use std::sync::{Arc, Mutex};
 
 type Rgb = [u8; 3];
 
-/// What one light was told.
+/// What one light received.
 #[derive(Default)]
 pub struct Told {
-    /// The colours it shows, where its commands name them.
+    /// The colours it shows.
     pub colours: Vec<Rgb>,
-    /// The frames it took (Govee).
+    /// The frames taken (Govee).
     pub frames: u32,
-    /// The last command that was no frame, as sent.
+    /// The last command that was not a frame.
     pub last: String,
-    /// Its own app shows something on it: a Govee light takes no frames until it is asked to
-    /// stream again, a Nanoleaf controller names the effect.
+    /// Another app controls it: a Govee light takes no frames until streaming is turned on again, a
+    /// Nanoleaf controller names the effect.
     pub own: bool,
-    /// Its own app switched it off (as it says when asked).
+    /// Switched off, as it reports when asked.
     pub off: bool,
 }
 
 type Light = Arc<Mutex<Told>>;
 
 pub struct Lights {
-    /// What the world file says about where searches go.
+    /// The `network` entry of the world file: where searches go.
     pub network: Value,
-    /// The buttons on the Nanoleaf controller and the Hue bridge were pressed.
+    /// The pairing buttons of the Nanoleaf controller and the Hue bridge are pressed.
     pub pressed: Arc<AtomicBool>,
     pub govee: Light,
     pub nanoleaf: Light,
@@ -52,7 +52,7 @@ fn bound() -> Outcome<(UdpSocket, SocketAddr)> {
     Ok((s, at))
 }
 
-/// Answers each packet with what `f` makes of it.
+/// Answers each packet with `f(packet, own port)`.
 fn udp(f: impl Fn(&[u8], u16) -> Option<Vec<u8>> + Send + 'static) -> Outcome<SocketAddr> {
     let (s, at) = bound()?;
     std::thread::spawn(move || {
@@ -66,14 +66,14 @@ fn udp(f: impl Fn(&[u8], u16) -> Option<Vec<u8>> + Send + 'static) -> Outcome<So
     Ok(at)
 }
 
-/// Answers each web request (method, path, body) with a status and a body.
+/// Answers each web request: `f(method, path, body)` gives the status and the body.
 fn web(f: impl Fn(&str, &str, &str) -> (u16, Value) + Send + 'static) -> Outcome<u16> {
     let l = TcpListener::bind(("127.0.0.1", 0)).map_err(text)?;
     let port = l.local_addr().map_err(text)?.port();
     std::thread::spawn(move || {
         for mut s in l.incoming().flatten() {
             let (mut got, mut p) = (Vec::new(), [0; 4096]);
-            // the head, then as much body as it says
+            // the head, then the body of its content length
             let (head, body) = loop {
                 let n = s.read(&mut p).unwrap_or(0);
                 got.extend_from_slice(&p[..n]);
@@ -132,13 +132,13 @@ fn govee() -> Outcome<(Light, SocketAddr)> {
         let msg = &v["msg"];
         match msg["cmd"].as_str()? {
             "scan" => Some(json!({"msg": {"cmd": "scan", "data": {"ip": "127.0.0.1", "device": "1F:80:C5:32:32:36:72:4E", "sku": "H619A", "port": port}}}).to_string().into_bytes()),
-            // it takes a colour per segment: BB 00 01 B2 00, then their exclusive or
+            // a colour per segment: BB 00 01 B2 00, then the XOR of those bytes
             "status" => Some(json!({"msg": {"cmd": "status", "data": {"pt": "uwABsgAI"}}}).to_string().into_bytes()),
             "razer" => {
                 let b = unbase64(msg["data"]["pt"].as_str()?);
                 let whole = b.iter().fold(0, |x, b| x ^ b) == 0;
                 let mut l = l.lock().unwrap();
-                // it has 20 segments and takes no notice of a frame with more
+                // 20 segments; a frame with more is ignored
                 if whole && b.get(3) == Some(&0xB0) && b[5] > 20 {
                 } else if whole && b.get(3) == Some(&0xB0) {
                     if l.own {
@@ -238,7 +238,7 @@ fn hue(pressed: Arc<AtomicBool>) -> Outcome<(Light, u16)> {
             let v: Value = serde_json::from_str(body).unwrap_or_default();
             let mut l = l.lock().unwrap();
             l.colours.resize(2, [0; 3]);
-            // red and blue are told apart by where they sit in the diagram
+            // red and blue by their x in the CIE diagram
             let shown = match (v["on"] == true, v["xy"][0].as_f64()) {
                 (false, _) => [0; 3],
                 (_, Some(x)) if x > 0.6 => [255, 0, 0],
@@ -386,7 +386,7 @@ fn kasa() -> Outcome<(Light, SocketAddr)> {
         json!({"system": {"get_sysinfo": {"model": "KL130(US)", "alias": "Window bulb", "is_color": 1,
         "light_state": {"on_off": u8::from(on), "dft_on_state": {}}}}}).to_string()
     };
-    // the search on UDP and the commands on TCP share a port number
+    // UDP search and TCP commands use the same port number
     let tcp = TcpListener::bind(("127.0.0.1", 0)).map_err(text)?;
     let at = tcp.local_addr().map_err(text)?;
     let ask = UdpSocket::bind(at).map_err(text)?;

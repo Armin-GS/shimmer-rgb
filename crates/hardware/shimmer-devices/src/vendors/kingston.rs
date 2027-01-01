@@ -1,29 +1,27 @@
-//! Kingston devices with drivers of their own.
+//! Kingston devices.
 
-/// Kingston Fury Beast RGB and Renegade RGB memory (DDR4 and DDR5) on the system SMBus, reached
-/// through PawnIO by the daemon. Each module answers at one address, 58 to 5F on DDR4 and 60 to
-/// 63 on DDR5. Every exchange is framed by a begin byte and an apply byte in register `08`; the
-/// colours are single-byte writes, three registers per LED from `50`. Commands:
-/// docs/hardware/kingston-fury-ram.md.
+/// Kingston Fury Beast RGB and Renegade RGB memory (DDR4 and DDR5) on the system SMBus
+/// (docs/hardware/kingston-fury-ram.md). Colours are single-byte writes, three registers per LED,
+/// between a begin and an apply byte in register `08`.
 pub mod ram {
     use std::ops::RangeInclusive;
 
-    /// The only addresses probed and written, by memory type; SPD, the DDR5 hub and PMIC (48 to
-    /// 57) are never among them.
+    /// The only addresses probed and written, by memory type. Never SPD, the DDR5 hub or PMIC (48
+    /// to 57).
     pub const DDR4: RangeInclusive<u8> = 0x58..=0x5F;
     pub const DDR5: RangeInclusive<u8> = 0x60..=0x63;
-    /// Register `08` takes `BEGIN` before an exchange and `END` to apply it.
+    /// Register `08`: `BEGIN` before an exchange, `END` to apply it.
     pub const APPLY: u8 = 0x08;
     pub const BEGIN: u8 = 0x53;
     pub const END: u8 = 0x44;
-    /// Word reads: the signature "FURY", one letter in the high byte of registers 1 to 4, then
-    /// the model code in the high byte of register 6.
+    /// Word reads: one letter of the signature in the high byte of each of registers 1 to 4, the
+    /// model code in the high byte of register `MODEL`.
     pub const SIGNATURE: [u8; 4] = *b"FURY";
     pub const MODEL: u8 = 0x06;
-    /// First colour register: red, green, blue of LED 0, then LED 1, and so on.
+    /// First colour register: red, green, blue of LED 0, then of LED 1, and so on.
     pub const COLOURS: u8 = 0x50;
-    /// Sent once before the first colours: LED index 0, direct mode (`09` = `10`), direction 1
-    /// and brightness 80, framed by begin and apply.
+    /// Sent once before the first colours: LED index 0, direct mode (`09` = `10`), direction 1,
+    /// brightness 80.
     pub const SETUP: [(u8, u8); 6] = [
         (APPLY, BEGIN),
         (0x0B, 0x00),
@@ -32,12 +30,12 @@ pub mod ram {
         (0x20, 0x50),
         (APPLY, END),
     ];
-    /// LEDs a module has: 10 on DDR4, 12 on DDR5.
+    /// LEDs of a module.
     pub const LEDS_DDR4: u16 = 10;
     pub const LEDS_DDR5: u16 = 12;
 
-    /// A DDR5 module's SPD hub (50 to 53 for 60 to 63): byte registers `00` (`51`, an SPD5 hub)
-    /// and `80` (above 0) are read, nothing else and never written.
+    /// Byte registers of a DDR5 module's SPD hub: `00` (`51` for an SPD5 hub) and `80` (above 0).
+    /// No other hub register is read, and none is ever written.
     pub const HUB_TYPE: (u8, u8) = (0x00, 0x51);
     pub const HUB_DATA: u8 = 0x80;
 
@@ -46,17 +44,17 @@ pub mod ram {
         DDR5.contains(&address).then(|| address - 0x10)
     }
 
-    /// Whether `address` is one of the modules' addresses.
+    /// Whether `address` is a module address.
     pub fn ours(address: u8) -> bool {
         DDR4.contains(&address) || DDR5.contains(&address)
     }
 
-    /// Whether the firmware's part number is a Kingston Fury module's (they start with `KF`).
+    /// Whether a firmware part number is a Kingston Fury module's.
     pub fn part(part: &str) -> bool {
         part.starts_with("KF")
     }
 
-    /// The name a model code stands for on DDR4 or DDR5; none for other codes.
+    /// The product name of a model code.
     pub fn model(code: u8, ddr5: bool) -> Option<&'static str> {
         match (code, ddr5) {
             (0x10 | 0x15, true) | (0x23, false) => Some("Kingston Fury Beast RGB"),
@@ -71,8 +69,8 @@ pub mod ram {
         ours(address) && ((1..=4).contains(&register) || register == MODEL)
     }
 
-    /// Whether a single-byte write is one this driver builds: begin, apply, the setup values, or
-    /// a colour byte of an LED the module has.
+    /// Whether a single-byte write may be sent: begin, apply, a setup value or a colour byte of an
+    /// LED the module has.
     pub fn allowed(address: u8, register: u8, value: u8) -> bool {
         let leds = if DDR5.contains(&address) {
             LEDS_DDR5
@@ -84,9 +82,8 @@ pub mod ram {
                 || (COLOURS..COLOURS + 3 * leds as u8).contains(&register))
     }
 
-    /// The writes that show `colours` (R G B each, missing ones dark) on a module of `leds` LEDs
-    /// whose colour registers hold `last` (empty when not known): begin, each colour byte that
-    /// differs, apply. `last` then holds the new bytes.
+    /// The writes that show `colours` (R G B, missing ones dark) on a module of `leds` LEDs: begin,
+    /// each byte that differs from `last` (empty: all), apply. Updates `last`.
     pub fn writes(colours: &[[u8; 3]], leds: u16, last: &mut Vec<u8>) -> Vec<(u8, u8)> {
         let bytes: Vec<u8> = (0..usize::from(leds))
             .flat_map(|i| colours.get(i).copied().unwrap_or_default())

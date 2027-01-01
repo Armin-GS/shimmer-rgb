@@ -1,6 +1,5 @@
-// Matching a backlight to the screen it sits behind: the window fills that screen with a test
-// colour, the light shows the same one, and the wall is made to look alike, one colour after the
-// other. A panel in the middle holds what is adjusted; the picture around it is the test.
+// Matches a backlight to its screen: both show the same test colour, and the wall is adjusted to
+// the screen.
 import { Button, Slider } from "../components/glass.slint";
 import { Theme } from "../theme/steel.slint";
 import { Space } from "../theme/space.slint";
@@ -10,22 +9,21 @@ export global MatchState {
     in property <bool> open;
     // 0 the three channels, 1 to 4 a colour each, 5 the test picture, 6 a colour picked in it
     in property <int> step;
-    // the first step shown: before it there is only leaving
+    // first step; going back from it cancels
     in property <int> first;
-    // the colour of steps 1 to 4 and 6
+    // colour of steps 1 to 4 and 6
     in property <color> colour;
-    // the test picture: four colours above, four below
+    // test picture: four colours above, four below
     in property <[color]> picture;
-    // the looks the dot can give the wall, and where it is (-1 to 1 each way)
+    // colours the dot can give the wall, and its place (-1 to 1 each way)
     in property <image> pad;
     in-out property <float> x;
     in-out property <float> y;
-    // how far the light spreads on the wall, in percent of the most (-1: a light with too many
-    // zones to allow for it)
+    // spread of the light on the wall, in percent of the most (-1: too many zones)
     in property <float> glow;
-    // from a page: the output, the component on it, and whether only the test picture is wanted
+    // output, component, whether only the test picture is shown
     callback start(int, int, bool);
-    // back to gamma and white balance
+    // return to gamma and white balance
     callback forget(int, int);
     callback swap(int, int);
     callback moved();
@@ -35,14 +33,14 @@ export global MatchState {
     callback next();
     callback back();
     callback cancel();
-    // the light keeps a test colour for 10 s
+    // sends the test colour again; it ends after 10 s
     callback again();
     pure public function glow-name(part: float) -> string {
         return part <= 0 ? "Off" : part < 34 ? "Narrow" : part < 67 ? "Medium" : "Wide";
     }
 }
 
-// The slider for how far a backlight's light spreads on the wall.
+// Slider for the spread of a backlight on the wall.
 export component GlowSlider inherits VerticalLayout {
     in property <float> glow;
     callback changed(float);
@@ -81,7 +79,7 @@ component Pad inherits Rectangle {
         Caption { y: 8px; text: "Pinker"; color: #1A1C1E; }
         Caption { y: parent.height - self.height - 8px; text: "Greener"; color: #1A1C1E; }
     }
-    // white in a dark ring: seen on every colour
+    // visible on every colour
     Rectangle {
         x: (MatchState.x + 1) / 2 * parent.width - self.width / 2;
         y: (MatchState.y + 1) / 2 * parent.height - self.height / 2;
@@ -116,7 +114,7 @@ export component MatchScreen inherits Rectangle {
     init => { keys.focus(); }
     changed step => { keys.focus(); }
 
-    // takes the clicks meant for the page under it
+    // blocks clicks to the page below
     TouchArea { }
     keys := FocusScope {
         width: 0px;
@@ -136,7 +134,7 @@ export component MatchScreen inherits Rectangle {
     }
     Timer { interval: 4s; running: true; triggered => { MatchState.again(); } }
 
-    // red, green and blue where the zones beside them show the same
+    // red, green and blue, as the zones beside them
     if root.step == 0: Rectangle {
         Rectangle { x: 0; width: 25%; background: #FF0000; }
         Rectangle { x: parent.width * 0.25; width: 50%; background: #00FF00; }
@@ -206,7 +204,7 @@ export component MatchScreen inherits Rectangle {
                     clicked => { MatchState.next(); }
                 }
             }
-            // where it stands: six steps
+            // progress through the six steps
             if MatchState.first == 0: HorizontalLayout {
                 alignment: center;
                 spacing: 7px;

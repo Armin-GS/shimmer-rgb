@@ -1,7 +1,6 @@
-# SpeedLink ORIOS opto-mechanical keyboard. Output reports of 64 bytes, report ID 04, on HID
-# interface 1 (usage page FF1C, usage 92). Each frame: one colour buffer, three bytes (R, G, B) at
-# each key's place, sent in seven reports of 56 bytes after 04 00 00 12, the byte count, the buffer
-# offset (low byte first) and 00. Volatile: effects and the save command are never sent.
+# SpeedLink ORIOS keyboard. One colour buffer, three bytes (R, G, B) at each key's place: 04 00 00
+# 12, the byte count, the buffer offset (low byte first), 00, 56 bytes of the buffer. Volatile:
+# effects and the save command are never sent.
 report = "output"
 length = 64
 per_packet = 131

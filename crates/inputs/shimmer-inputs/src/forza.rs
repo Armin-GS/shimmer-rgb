@@ -1,21 +1,19 @@
-//! Forza's Data Out: Forza Motorsport and Forza Horizon send their telemetry as UDP packets to
-//! an address and port set in the game's options (127.0.0.1 and `PORT` here). Every packet
-//! format starts with the same fields; the longer formats add the car's speed, pedals and gear.
-//! The port is open only while an effect follows the game.
+//! Forza Motorsport and Forza Horizon telemetry (Data Out): UDP packets to 127.0.0.1:`PORT`, the
+//! address set in the game's options. The port is open only while an effect asks.
 
 use shimmer_effects::{Game, Kind, clock, posted, set_game};
 use std::net::{Ipv4Addr, UdpSocket};
 use std::time::{Duration, Instant};
 use windows::Win32::Foundation::E_FAIL;
 
-/// The port on 127.0.0.1 the game is set to send to.
+/// The UDP port on 127.0.0.1.
 pub const PORT: u16 = if cfg!(feature = "sim") { 39471 } else { 29471 };
-/// With no packet for this long the game is paused, in a menu or closed.
+/// Time without a packet after which the state is cleared.
 const QUIET: Duration = Duration::from_secs(2);
 
 static LEASE: crate::Lease = crate::Lease::new(crate::GAMES);
 
-/// Keeps the port open for about the next second.
+/// Keeps the port open for about a second.
 pub fn want() {
     LEASE.want("forza", || {
         crate::serve("Forza's Data Out", &LEASE, capture, || {
@@ -24,7 +22,7 @@ pub fn want() {
     });
 }
 
-/// Receives packets until no frame asked for a second.
+/// Receives packets until nothing asked for a second.
 fn capture() -> windows::core::Result<()> {
     let failed = |e: std::io::Error| windows::core::Error::new(E_FAIL, format!("port {PORT}: {e}"));
     let socket = UdpSocket::bind((Ipv4Addr::LOCALHOST, PORT)).map_err(failed)?;
@@ -55,12 +53,10 @@ fn capture() -> windows::core::Result<()> {
     }
 }
 
-/// The race state in a packet: `IsRaceOn` (s32 at 0), then after the timestamp the engine's
-/// maximum, idle and current speed (f32 at 8, 12 and 16), little endian. Revs are the share of
-/// the way from idle to the maximum. The tyres' combined slip (four f32 from 180) passes 1 as
-/// they lose grip. Formats longer than 232 bytes add the speed (f32, metres a second) 12 bytes
-/// into their second block, and throttle, brake and gear (u8) 71, 72 and 75 bytes into it; that
-/// block starts at 232, or at 244 in the 324-byte format.
+/// Parses a packet (little endian): `IsRaceOn` (s32 at 0); maximum, idle and current engine speed
+/// (f32 at 8, 12, 16); combined tyre slip (four f32 from 180; over 1: grip lost). Formats over 232
+/// bytes have a second block at 232 (at 244 in the 324-byte format) with speed (f32 at 12, m/s),
+/// throttle, brake and gear (u8 at 71, 72, 75). Revs run from idle (0) to the maximum (1).
 fn state(p: &[u8]) -> Game {
     let at = |i: usize| p.get(i..i + 4).map(|b| [b[0], b[1], b[2], b[3]]);
     let (Some(on), Some(max), Some(idle), Some(now)) = (at(0), at(8), at(12), at(16)) else {
@@ -98,7 +94,7 @@ mod tests {
         for v in [max, idle, now] {
             p.extend(v.to_le_bytes());
         }
-        p.resize(324, 0); // the longest format; the rest is not read
+        p.resize(324, 0);
         p
     }
 

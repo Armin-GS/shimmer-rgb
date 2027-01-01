@@ -1,13 +1,12 @@
-# SteelSeries Rival 3: three strip zones and the logo. Output reports: report ID 0, command
-# 0A 00, the zone mask 0F (every zone), then each zone's colour in order. Volatile: the mouse
-# keeps a change only after its save command (09), sent only when writing to the device is on.
+# SteelSeries Rival 3, three strip zones and the logo: 0A 00, the zone mask 0F (every zone), the
+# colours. Volatile.
 report = "output"
 length = 69
 per_packet = 4
 values = []
 start = []
-# Writes the current lighting to the mouse's memory; sent after the start packets only when the
-# user turns writing to the device on. An established lighting app sends it at every start.
+# Stores the current lighting in the mouse; sent once after the start packets, only with writing to
+# the device on.
 save = ["00 09"]
 save_known = true
 frame = "00 0A 00 0F {rgb}"

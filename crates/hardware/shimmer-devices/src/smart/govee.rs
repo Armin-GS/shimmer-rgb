@@ -1,6 +1,5 @@
-//! Govee lights over the interface behind "LAN Control" in Govee's app: JSON packets to UDP port
-//! 4003. A light that takes a colour per segment gets them in the frames it takes while its
-//! streaming mode is on; one that does not ("/one" in its address) gets one colour.
+//! Govee lights over their LAN interface: JSON packets to UDP port 4003. A light takes a colour
+//! per segment in its streaming mode, or one colour ("/one" in its address).
 
 use super::{At, Lamp, Rgb, one, udp};
 use std::io;
@@ -28,7 +27,7 @@ fn base64(bytes: &[u8]) -> String {
     out
 }
 
-/// A streaming command: BB, `body` and the exclusive or of all bytes before it.
+/// A streaming command: BB, `body` and the XOR of all bytes before it.
 fn stream(body: &[u8]) -> String {
     let mut p = vec![0xBB];
     p.extend(body);
@@ -42,7 +41,7 @@ fn stream(body: &[u8]) -> String {
 fn frame(colours: &[Rgb]) -> String {
     let colours = &colours[..colours.len().min(MOST)];
     let [hi, lo] = (2 + 3 * colours.len() as u16).to_be_bytes();
-    // 1: the light spreads the colours over the segments it has
+    // 1: spread the colours over the light's segments
     let mut body = vec![hi, lo, 0xB0, 1, colours.len() as u8];
     body.extend(colours.as_flattened());
     stream(&body)
@@ -63,12 +62,12 @@ pub struct Light {
     socket: UdpSocket,
     segments: bool,
     on: bool,
-    /// Frames still to be repeated after the streaming mode was asked for.
+    /// Frames still to send after a check.
     again: u8,
 }
 
-/// How often a frame is sent after a check, as the light loses those that come while it goes into
-/// its streaming mode.
+/// Frames sent after a check; the light loses those that arrive while it enters its streaming
+/// mode.
 const REPEAT: u8 = 3;
 
 impl Light {
@@ -88,7 +87,7 @@ impl Light {
         self.send(turn(true))?;
         if self.segments {
             self.send(stream(&START))?;
-            // frames sent sooner are lost
+            // the light loses frames sent sooner
             std::thread::sleep(Duration::from_millis(100));
         }
         Ok(())
@@ -122,8 +121,7 @@ impl Lamp for Light {
     }
 
     fn check(&mut self) -> io::Result<bool> {
-        // it leaves the streaming mode by itself, when its app or schedule switches it, and when
-        // its power is cut; it tells its state only to a port the PC does not keep open
+        // the light can leave its streaming mode, and does not report its state here
         if self.segments {
             self.send(stream(&START))?;
             self.again = REPEAT;
@@ -132,7 +130,7 @@ impl Lamp for Light {
     }
 
     fn restore(&mut self) {
-        // out of the streaming mode it shows its own scene again
+        // leaving the streaming mode brings back the light's own scene
         let _ = self.send(if self.segments {
             stream(&STOP)
         } else {

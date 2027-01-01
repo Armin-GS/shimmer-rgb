@@ -1,11 +1,10 @@
-//! A stand-in for the simulator's `SimConnect.dll`, for the simulation (`docs/simulation.md`):
-//! the simulator "runs" while the world file has a `flight` entry, a list of the values the
-//! client defined, in its order. `SimConnect_Open` fails without one; once it goes, the next
-//! message says the simulator quit. Every other call gives the newest values, then nothing.
-//! `flight_paused` pauses it: the client is told once, and no values come. Opening and closing are
-//! lines of `flight.log`.
+//! A stand-in for the simulator's `SimConnect.dll` (`docs/simulation.md`). The simulator runs while
+//! the world file has a `flight` entry: the values the client defined, in its order. Without one
+//! `SimConnect_Open` fails, and an open client gets a quit message. Every other call to
+//! `SimConnect_GetNextDispatch` gives the newest values, the rest nothing. `flight_paused` sends
+//! the client one event and stops the values. `flight.log` lists each open and close.
 
-#![allow(non_snake_case)] // named as the library it stands in for
+#![allow(non_snake_case)] // the library's names
 
 use std::io::Write;
 use std::path::PathBuf;
@@ -17,14 +16,17 @@ const RECV_QUIT: u32 = 3;
 const RECV_EVENT: u32 = 4;
 const RECV_SIMOBJECT_DATA: u32 = 8;
 
-/// Values defined, the request asked for, whether the next call gives nothing, and the message
-/// handed out last (kept until the next call, as the real library does).
+/// The number of values defined.
 static DEFINED: AtomicU32 = AtomicU32::new(0);
+/// The id of the client's request.
 static REQUEST: AtomicU32 = AtomicU32::new(0);
+/// The next call gives nothing.
 static GAP: AtomicBool = AtomicBool::new(false);
-/// The client's number for the Pause event, and whether it was told of a pause.
+/// The client's id for the Pause event.
 static PAUSE: AtomicU32 = AtomicU32::new(0);
+/// The client was told of a pause.
 static PAUSED: AtomicBool = AtomicBool::new(false);
+/// The last message, kept until the next call.
 static MESSAGE: Mutex<Vec<u8>> = Mutex::new(Vec::new());
 
 /// The simulation's folder.
@@ -39,7 +41,7 @@ fn dir() -> PathBuf {
     )
 }
 
-/// The world file's `flight` entry, if the simulator "runs", and whether it is paused.
+/// The world file's `flight` entry, if it has one, and whether the flight is paused.
 fn flight() -> Option<(Vec<f64>, bool)> {
     let text = std::fs::read_to_string(dir().join("world.json")).ok()?;
     let world: serde_json::Value = serde_json::from_str(&text).ok()?;
@@ -59,7 +61,7 @@ fn log(line: &str) {
     }
 }
 
-/// A message of kind `id` with `body` after its header (size, version, kind).
+/// A message of kind `id`: size, version and kind, then `body`.
 fn message(id: u32, body: &[u8]) -> Vec<u8> {
     let mut m = Vec::with_capacity(12 + body.len());
     for v in [12 + body.len() as u32, 6, id] {
@@ -86,7 +88,7 @@ pub unsafe extern "system" fn SimConnect_Open(
     DEFINED.store(0, Relaxed);
     PAUSED.store(false, Relaxed);
     log("open");
-    // SAFETY: the caller's handle
+    // SAFETY: `handle` is writable, as the caller promises.
     unsafe { *handle = 1 };
     0
 }
@@ -136,7 +138,7 @@ pub unsafe extern "system" fn SimConnect_SubscribeToSystemEvent(
     event: u32,
     name: *const u8,
 ) -> i32 {
-    // SAFETY: the caller's text
+    // SAFETY: `name` is NUL-terminated, as the caller promises.
     if unsafe { std::ffi::CStr::from_ptr(name.cast()) } == c"Pause" {
         PAUSE.store(event, Relaxed);
     }
@@ -174,7 +176,8 @@ pub unsafe extern "system" fn SimConnect_GetNextDispatch(
             message(RECV_SIMOBJECT_DATA, &body)
         }
     };
-    // SAFETY: the caller's places; the message stays in MESSAGE until the next call
+    // SAFETY: both pointers are writable, as the caller promises; `MESSAGE` keeps the message until
+    // the next call
     unsafe {
         *data = m.as_ptr();
         *size = m.len() as u32;

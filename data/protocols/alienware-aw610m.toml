@@ -1,5 +1,4 @@
-# Alienware AW610M mouse. Output reports of 65 bytes, report ID 0. Each frame: per light 40 10 0C
-# 00 01, full brightness (64), the light's ID and its colour.
+# Alienware AW610M mouse. Per light: 40 10 0C 00 01, full brightness (64), its ID and colour.
 report = "output"
 length = 65
 per_packet = 1

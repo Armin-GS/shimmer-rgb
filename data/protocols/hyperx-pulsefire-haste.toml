@@ -1,7 +1,5 @@
-# HyperX Pulsefire Haste (wired): one logo LED. Feature reports of 65 bytes on the vendor
-# collection (usage page FF90). Each frame: the direct setup 04 F2 with 02 at byte 8, then the
-# colour 81 R G B with 02 at byte 8. Volatile: DPI, polling rate and the save commands are never
-# sent.
+# HyperX Pulsefire Haste (wired), one logo LED. 04 F2 sets direct lighting before each colour.
+# Volatile: DPI, polling rate and the save command are never sent.
 report = "feature"
 length = 65
 per_packet = 1

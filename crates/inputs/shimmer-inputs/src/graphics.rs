@@ -1,7 +1,5 @@
-//! How busy and how warm the graphics card is, for the Graphics load and Graphics temperature
-//! effects: Windows' performance counters for each graphics engine and the temperature the
-//! display driver reports (the numbers Task Manager shows), twice a second while frames ask.
-//! Only these numbers are read; nothing is sent to the graphics card.
+//! Load and temperature of the graphics card, read twice a second while an effect asks: Windows'
+//! GPU engine performance counters and the temperature the display driver reports. Read only.
 
 use shimmer_effects::{set_graphics_load, set_graphics_temperature};
 use std::time::{Duration, Instant};
@@ -13,7 +11,7 @@ static LEASE: crate::Lease = crate::Lease::new(crate::SENSORS);
 
 const EVERY: Duration = Duration::from_millis(500);
 
-/// Keeps the counters read for about the next second.
+/// Keeps the readings going for about a second.
 pub fn want() {
     LEASE.want("graphics", || {
         crate::serve("The graphics card load", &LEASE, capture, || {
@@ -23,11 +21,11 @@ pub fn want() {
     });
 }
 
-/// The graphics adapters' handles for reading their temperature; closed when dropped.
+/// Handles of the graphics adapters, closed when dropped.
 struct Adapters(Vec<u32>);
 
 impl Adapters {
-    /// Every adapter Windows lists; none when listing fails (the temperature then stays 0).
+    /// Every adapter Windows lists; empty when listing fails.
     fn open() -> Self {
         let mut list = D3DKMT_ENUMADAPTERS2 {
             NumAdapters: 0,
@@ -48,7 +46,7 @@ impl Adapters {
         }
     }
 
-    /// The warmest adapter in °C, if any reports a temperature (in tenths of a degree).
+    /// The highest adapter temperature in °C (reported in tenths); None when none reports one.
     fn warmest(&self) -> Option<f32> {
         let read = |adapter: u32| {
             let mut perf = D3DKMT_ADAPTER_PERFDATA::default();
@@ -75,7 +73,7 @@ impl Drop for Adapters {
     }
 }
 
-/// The engine counters, open; the query closes when dropped.
+/// The open engine counters; the query closes when dropped.
 struct Counters {
     query: PDH_HQUERY,
     counter: PDH_HCOUNTER,
@@ -113,13 +111,13 @@ impl Counters {
                 0,
                 &mut c.counter,
             ))?;
-            // a rate counter needs two samples; the first only sets the start
+            // a rate counter needs two samples; this is the first
             check(PdhCollectQueryData(c.query))?;
         }
         Ok(c)
     }
 
-    /// The load since the last read, or None when the engines changed between the two calls
+    /// The load since the last read (0 to 1); None when the engines changed between the two calls
     /// or there are none.
     fn read(&mut self) -> windows::core::Result<Option<f32>> {
         let (mut size, mut count) = (0u32, 0u32);
@@ -166,7 +164,7 @@ impl Counters {
     }
 }
 
-/// Reads the counters until no frame asked for a second.
+/// Reads until nothing asked for a second.
 fn capture() -> windows::core::Result<()> {
     let (mut counters, adapters) = (Counters::open()?, Adapters::open());
     let (mut shown, mut asked) = (0.0f32, Instant::now());
@@ -187,9 +185,8 @@ fn capture() -> windows::core::Result<()> {
     }
 }
 
-/// The busiest engine, 0 to 1. Each counter instance is one process's share of one engine
-/// (`pid_<n>_luid_<adapter>_phys_<n>_eng_<n>_engtype_<kind>`): the shares of an engine add up,
-/// and the busiest engine is the card's load, as Task Manager shows it.
+/// The load of the busiest engine, 0 to 1. Each item is one process's percentage of one engine
+/// (`pid_<n>_luid_<adapter>_phys_<n>_eng_<n>_engtype_<kind>`); an engine's items add up.
 fn busiest<'a>(items: impl IntoIterator<Item = (&'a str, f64)>) -> f32 {
     let mut engines: Vec<(&str, f64)> = Vec::new();
     for (name, v) in items {
@@ -218,7 +215,7 @@ mod tests {
         );
         assert_eq!(busiest([(c.as_str(), 140.0)]), 1.0, "capped");
         assert_eq!(busiest([]), 0.0);
-        // the counters Task Manager reads; a PC without them fails to open, not to read
+        // a PC may lack these counters
         if let Ok(mut c) = Counters::open() {
             std::thread::sleep(Duration::from_millis(100));
             assert!(c.read().unwrap().is_none_or(|v| (0.0..=1.0).contains(&v)));

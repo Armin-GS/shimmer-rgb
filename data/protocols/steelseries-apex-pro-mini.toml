@@ -1,6 +1,5 @@
-# SteelSeries Apex Pro Mini: one feature report per frame: report ID 0, the colour command (40 on
-# the cable, 21 through the 2.4 GHz receiver), the key count, then each key's ID and colour.
-# Volatile: nothing is stored on the keyboard.
+# SteelSeries Apex Pro Mini: the colour command (40 on the cable, 21 through the 2.4 GHz receiver),
+# the number of keys, then each key's ID and colour. Volatile.
 report = "feature"
 length = 642
 per_packet = 159

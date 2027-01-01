@@ -1,15 +1,11 @@
-//! Rocket League's Stats API: once turned on in the game's `TAStatsAPI.ini` (`install`), the game
-//! sends JSON messages (`{"Event": ..., "Data": ...}`) on a local TCP port while a match runs.
-//! Read while an effect follows it: the viewed player's team, the score, the clock, the ball,
-//! every hit, kickoff, goal, replay and crossbar moment, the viewed player's plays and the
-//! result, and while spectating boost and demolitions. Nothing is sent to the game and no game
-//! process is touched.
+//! Rocket League's Stats API: JSON messages (`{"Event": ..., "Data": ...}`) on a local TCP port
+//! during a match, turned on in the game's `TAStatsAPI.ini` (`install`). Read only, while an effect
+//! asks.
 //!
-//! What the effect gets: the Rocket League fields of `Game` (`boost` and on), and for effects
-//! that read the first fields: `live` a match is on, `health` boost (0 to 1, while spectating),
-//! `flashed` a goal fading over `GOAL`, `burning` the scorer's team (0 blue, 1 orange),
-//! `planted` overtime, `mana` the viewed player's team, `stunned` demolished, `night` the match
-//! is over and that team won.
+//! Besides the Rocket League fields of `Game` (`boost` and on), it sets: `live` a match is on,
+//! `health` boost (0 to 1, known only while spectating), `flashed` a goal fading over `GOAL`,
+//! `burning` the scorer's team (0 blue, 1 orange), `planted` overtime, `mana` the viewed player's
+//! team, `stunned` demolished, `night` the viewed player's team won.
 
 use serde_json::Value;
 use shimmer_effects::{Game, Kind, set_game};
@@ -20,18 +16,18 @@ use std::time::{Duration, Instant};
 
 static LEASE: crate::Lease = crate::Lease::new(crate::GAMES);
 
-/// The game's default port for the TCP stream.
+/// The game's default TCP port.
 pub const PORT: u16 = if cfg!(feature = "sim") { 39123 } else { 49123 };
-/// Messages kept unparsed at most; a state message is a few kilobytes.
+/// Most unparsed bytes kept.
 const MAX_PENDING: usize = 1024 * 1024;
 /// How long a goal shows.
 const GOAL: Duration = Duration::from_secs(3);
-/// With no message for this long the match is over or the game closed.
+/// Time without a message after which the state is cleared.
 const QUIET: Duration = Duration::from_secs(5);
-/// State messages a second the set-up asks the game for.
+/// State messages a second `install` sets.
 pub const RATE: u32 = 30;
 
-/// Keeps the game's stream read for about the next second.
+/// Keeps the stream read for about a second.
 pub fn want() {
     LEASE.want("rocket", || {
         crate::serve("Rocket League's Stats API", &LEASE, capture, || {
@@ -40,12 +36,11 @@ pub fn want() {
     });
 }
 
-/// What the messages so far say: the viewed player's team and boost as the first fields of
-/// `Game` give them, and the rest of the match in `rich` (moments on `shimmer_effects::clock`).
+/// The match so far; `rich` holds the Rocket League fields, its times on `shimmer_effects::clock`.
 #[derive(Default)]
 struct State {
     heard: Option<Instant>,
-    /// The viewed player's team: 1 blue, 2 orange, 0 not known yet.
+    /// The viewed player's team: 1 blue, 2 orange, 0 unknown.
     team: f32,
     boost: f32,
     demolished: bool,
@@ -56,15 +51,15 @@ struct State {
     rich: Game,
 }
 
-/// A ball's speed (Unreal units a second) as a share of its top speed.
+/// A ball speed (Unreal units a second) as a share of the top speed.
 fn ball_share(speed: f64) -> f32 {
     (speed / 6000.0).clamp(0.0, 1.0) as f32
 }
 
 impl State {
-    /// Takes in one message.
+    /// Applies one message.
     fn take(&mut self, message: &Value, now: Instant) {
-        // some builds send `Data` as JSON text rather than an object
+        // `Data` may be an object or JSON text
         let parsed;
         let data = match &message["Data"] {
             Value::String(s) => {
@@ -74,7 +69,7 @@ impl State {
             d => d,
         };
         let team = |v: &Value| v.as_u64().map(|n| if n == 1 { 1.0 } else { 0.0 });
-        // the game's team index (0 blue, 1 orange) as `Game` keeps teams: 1 blue, 2 orange
+        // team index (0 blue, 1 orange) to `Game`'s teams: 1 blue, 2 orange, 0 unknown
         let side = |v: &Value| {
             v.as_u64()
                 .filter(|&n| n < 2)
@@ -87,8 +82,8 @@ impl State {
         match message["Event"].as_str().unwrap_or("") {
             "UpdateState" => {
                 let game = &data["Game"];
-                // the camera follows other players in goal replays and on the podium, and a
-                // target with no name is none: only a live view says who is playing
+                // replays and the podium follow other players, and a target may have no name;
+                // only a live view tells who is playing
                 let target = game["Target"]["Name"].as_str().unwrap_or("");
                 let live_view = game["bReplay"].as_bool() != Some(true)
                     && game["bHasWinner"].as_bool() != Some(true);
@@ -126,7 +121,7 @@ impl State {
                         r.orange_colour = colour;
                     }
                     let goals = t["Score"].as_f64().unwrap_or(0.0) as f32;
-                    // blue's until the player's team is known, as the effect shows it
+                    // blue's while the player's team is unknown
                     if side(&t["TeamNum"]) == r.team.max(1.0) {
                         r.score = goals;
                     } else {
@@ -143,7 +138,7 @@ impl State {
             }
             "GoalScored" => {
                 self.goal = Some((now, team(&data["Scorer"]["TeamNum"]).unwrap_or(0.0)));
-                // the goal speed as the game shows it (km/h), or in Unreal units a second
+                // km/h, or Unreal units a second when over 300
                 let speed = data["GoalSpeed"].as_f64().unwrap_or(0.0);
                 let kmh = if speed > 300.0 { speed * 0.036 } else { speed };
                 r.goal_power = (kmh / 140.0).clamp(0.2, 1.0) as f32;
@@ -151,7 +146,7 @@ impl State {
                 r.goal_mine = me(&data["Scorer"]);
                 r.goal_at = at;
             }
-            // replays show past touches again
+            // replays repeat past hits
             "BallHit" | "CrossbarHit" if r.replay => {}
             "BallHit" => {
                 let hitters = data["Players"].as_array();
@@ -166,7 +161,7 @@ impl State {
                 r.crossbar_power = ball_share(data["BallSpeed"].as_f64().unwrap_or(0.0));
                 r.crossbar_at = at;
             }
-            // the first number shows a second after the countdown begins
+            // the countdown's first number shows a second after this event
             "CountdownBegin" => r.kickoff_at = at + 1.0,
             "RoundStarted" => r.round_at = at,
             "GoalReplayStart" => r.replay = true,
@@ -209,7 +204,7 @@ impl State {
         self.heard = Some(now);
     }
 
-    /// What the effect shows at `now`.
+    /// The state at `now`.
     fn game(&self, now: Instant) -> Game {
         let live = self.heard.is_some_and(|at| now.duration_since(at) < QUIET);
         let goal = self.goal.map_or((0.0, 0.0), |(at, team)| {
@@ -237,9 +232,8 @@ impl State {
     }
 }
 
-/// Splits the complete JSON messages off the front of `pending`, keeping an unfinished one.
-/// Bytes that are not JSON (a separator between messages, a broken message) are skipped up to
-/// the next `{`.
+/// Takes the complete JSON messages off the front of `pending`, keeping an unfinished one. Bytes
+/// that are not JSON are skipped up to the next `{`.
 fn messages(pending: &mut Vec<u8>) -> Vec<Value> {
     let mut out = Vec::new();
     loop {
@@ -270,8 +264,7 @@ fn messages(pending: &mut Vec<u8>) -> Vec<Value> {
     }
 }
 
-/// Reads the stream until no frame asked for a second. With the game closed or no match on the
-/// port is closed, which is not a failure: the effect shows its idle look.
+/// Reads the stream until nothing asked for a second. A closed port means no match, not a failure.
 fn capture() -> windows::core::Result<()> {
     let (mut asked, mut state) = (Instant::now(), State::default());
     let mut stream: Option<TcpStream> = None;
@@ -301,7 +294,7 @@ fn capture() -> windows::core::Result<()> {
             }
             Some(s) => match s.read(&mut chunk) {
                 Ok(0) => {
-                    stream = None; // the game closed the stream
+                    stream = None;
                     std::thread::sleep(Duration::from_secs(1));
                 }
                 Ok(n) => {
@@ -321,11 +314,11 @@ fn capture() -> windows::core::Result<()> {
     }
 }
 
-/// The section of the game's ini the Stats API reads.
+/// The Stats API's section of the ini.
 const SECTION: &str = "[TAGame.MatchStatsExporter_TA]";
 
-/// `ini` with `PacketSendRate` set to `rate` in the Stats API's section (added when missing);
-/// every other line is kept as it was.
+/// `ini` with `PacketSendRate` set to `rate` in `SECTION`, added when missing; other lines are
+/// unchanged.
 fn with_rate(ini: &str, rate: u32) -> String {
     let newline = if ini.contains("\r\n") { "\r\n" } else { "\n" };
     let mut lines: Vec<String> = ini.lines().map(String::from).collect();
@@ -359,7 +352,7 @@ fn with_rate(ini: &str, rate: u32) -> String {
     lines.join(newline) + newline
 }
 
-/// The rate `ini` sets, if it sets one.
+/// The rate `ini` sets, if any.
 fn rate(ini: &str) -> Option<f32> {
     let mut in_section = false;
     ini.lines().map(str::trim).find_map(|l| {
@@ -374,9 +367,8 @@ fn rate(ini: &str) -> Option<f32> {
     })
 }
 
-/// The game's Stats API ini in each copy found (Steam's library folders, and where the Epic
-/// Games launcher installed it): `TAStatsAPI.ini`, or `DefaultStatsAPI.ini` where only that one
-/// exists.
+/// The Stats API ini of each copy found (Steam and Epic Games): `TAStatsAPI.ini`, or
+/// `DefaultStatsAPI.ini` when only that exists.
 fn inis(steam: Option<&Path>) -> Vec<PathBuf> {
     let from_steam = steam
         .and_then(|s| crate::game::find_cfg(s, r"steamapps\common\rocketleague\TAGame\Config"));
@@ -385,8 +377,7 @@ fn inis(steam: Option<&Path>) -> Vec<PathBuf> {
     #[cfg(not(feature = "sim"))]
     let manifests = std::env::var_os("ProgramData")
         .map(|d| PathBuf::from(d).join(r"Epic\EpicGamesLauncher\Data\Manifests"));
-    // the launcher's own records, else the entry it adds to Windows' installed programs (the
-    // per-user launcher keeps no records in ProgramData)
+    // a per-user launcher keeps no manifests here; Windows' installed programs list its copy
     let from_epic = manifests
         .and_then(|m| epic_install(&m))
         .or_else(|| shimmer_platform::installed_at("EpicGames-Sugar"))
@@ -407,7 +398,7 @@ fn inis(steam: Option<&Path>) -> Vec<PathBuf> {
         .collect()
 }
 
-/// Rocket League's folder from the Epic Games launcher's install manifests (`*.item`, JSON).
+/// Rocket League's folder from the Epic Games launcher's manifests (`*.item`, JSON).
 fn epic_install(manifests: &Path) -> Option<PathBuf> {
     std::fs::read_dir(manifests)
         .ok()?
@@ -448,7 +439,7 @@ pub fn install(steam: Option<&Path>) -> io::Result<PathBuf> {
     files.into_iter().next().ok_or_else(not_found)
 }
 
-/// Whether a copy's ini turns the Stats API on.
+/// Whether any copy's ini turns the Stats API on.
 pub fn installed(steam: Option<&Path>) -> bool {
     inis(steam)
         .iter()
@@ -457,7 +448,7 @@ pub fn installed(steam: Option<&Path>) -> bool {
         .any(|r| r > 0.0)
 }
 
-/// Turns the Stats API off again (a rate of 0) in every copy's ini that turns it on.
+/// Sets the rate to 0 in every copy's ini that turns the Stats API on.
 pub fn remove(steam: Option<&Path>) -> io::Result<()> {
     for file in inis(steam) {
         match std::fs::read_to_string(&file) {
@@ -516,7 +507,7 @@ mod tests {
         let g = s.game(now);
         assert!(g.live && g.planted && !g.stunned && !g.night);
         assert_eq!((g.mana, g.health, g.flashed), (1.0, 0.45, 0.0));
-        // `Data` as JSON text, as some builds send it
+        // `Data` as JSON text
         let goal = serde_json::json!({"Event": "GoalScored", "Data": r#"{"Scorer":{"Name":"A","TeamNum":0}}"#});
         s.take(&goal, now);
         let g = s.game(now + Duration::from_millis(1500));
@@ -568,7 +559,7 @@ mod tests {
             (1.0, 3.0),
             "the viewed player's team first"
         );
-        // the replay camera on another player, or no target, leaves the team as it was
+        // a replay camera on another player, or no target, leaves the team
         for game in [
             r#"{"bReplay":true,"bHasTarget":true,"Target":{"Name":"A","TeamNum":0}}"#,
             r#"{"bHasTarget":true,"Target":{"Name":"","TeamNum":0}}"#,

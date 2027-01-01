@@ -1,15 +1,12 @@
-# SteelSeries Rival 3 Wireless: two LEDs. Per frame five output reports: E8, then 03 with both
-# colours from byte 32, then 03 00 30 00 2C, 05 00 10 FF with 5C at byte 9, and 1C 00 55 00 0E
-# 01 01; then 100 ms before the next frame. Volatile: the mouse keeps a change only after its
-# save command (09), sent only when writing to the device is on. DPI is never sent.
+# SteelSeries Rival 3 Wireless: two LEDs, both colours from byte 32. Volatile. DPI is never sent.
 report = "output"
 length = 65
 per_packet = 2
 rest_ms = 100
 values = []
 start = []
-# Writes the current lighting to the mouse's memory; sent after the start packets only when the
-# user turns writing to the device on. An established lighting app sends it at every start.
+# Stores the current lighting in the mouse; sent once after the start packets, only with writing to
+# the device on.
 save = ["00 09"]
 save_known = true
 before = ["00 E8"]

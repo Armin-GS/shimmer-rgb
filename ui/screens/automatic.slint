@@ -1,7 +1,5 @@
-// Automation page: rules that switch the lighting by themselves (an app in front, minutes without
-// input, the PC locked), as rows of one height; the top rule that holds wins over the schedule.
-// The selected rule is edited on the right. The background program runs the rules, so they work
-// with the window closed.
+// Automation page: the rules and the editor of the selected one. The daemon runs the rules; the top
+// rule that holds wins over the schedule.
 
 import { Button, CheckBox, ComboBox, LineEdit, ScrollList, Slider } from "../components/glass.slint";
 import { Theme } from "../theme/steel.slint";
@@ -12,37 +10,35 @@ import { ScheduleState } from "schedule.slint";
 import { PageTitle, SectionTitle, ItemTitle, BodyText, Caption, Hint } from "../components/classes.slint";
 
 export struct RuleView {
-    // "Rocket League in front", "No input for 10 minutes", "PC locked"
     title: string,
-    // what it shows: "Scene: Gaming, 100%"
+    // its lighting and brightness
     detail: string,
-    // 0 an app in front, 1 an app running, 2 an app over the whole screen, 3 no input, 4 the PC
-    // locked, 5 on battery, 6 the microphone or camera in use, 7 a display in use
+    // 0 app in front, 1 app running, 2 app over the whole screen, 3 no input, 4 PC locked, 5 on
+    // battery, 6 microphone or camera in use, 7 display in use
     kind: int,
-    // its program file ("RocketLeague.exe"), for kinds 0 and 1, or its display, for kind 7, and where
-    // it is in AutomaticState.apps or .displays
+    // program file (kinds 0 and 1) or display (kind 7), and its index in `apps` or `displays`
     app: string,
     app-index: int,
-    // minutes without input, for kind 3
+    // minutes without input (kind 3)
     idle: int,
-    // an index into ScheduleState.lightings
+    // index into ScheduleState.lightings
     lighting: int,
     brightness: float,
     fade: string,
     fade-minutes: bool,
     on: bool,
-    // it holds now and shows
+    // it holds now
     holds: bool,
 }
 
 export global AutomaticState {
     in property <[RuleView]> rules;
-    // program files of the apps with a window open now, for picking a rule's app
+    // program files of the apps with a window open
     in property <[string]> apps;
-    // the displays in use now, for picking a rule's display
+    // displays in use
     in property <[string]> displays;
     in-out property <int> selected: -1;
-    // the page's switch: off pauses every rule, each keeping its own switch
+    // every rule is paused
     in property <bool> paused;
     callback set-paused(bool);
     callback add();
@@ -61,8 +57,7 @@ export global AutomaticState {
     callback set-fade(int, string, bool);
 }
 
-// The icon of a rule's kind, drawn on a 16 x 16 grid: a screen, a play mark, full-screen corners,
-// a clock, a padlock, a battery, a microphone.
+// Icon of a rule's kind.
 component KindIcon inherits Rectangle {
     in property <int> kind;
     width: 28px;
@@ -129,7 +124,6 @@ export component AutomaticPage inherits Rectangle {
     property <RuleView> current: AutomaticState.rules[AutomaticState.selected];
     property <bool> editing: AutomaticState.selected >= 0 && AutomaticState.selected < AutomaticState.rules.length;
     min-width: 400px + 340px + 80px;
-    // the apps with a window open change while the page is away
     changed visible => { if self.visible { AutomaticState.refresh-apps(); } }
     HorizontalLayout {
         padding: Space.page;
@@ -213,7 +207,7 @@ export component AutomaticPage inherits Rectangle {
                         spacing: 8px;
                         ComboBox {
                             horizontal-stretch: 1;
-                            // the list holds the rule's own app too, so it stays chosen when it is not running
+                            // includes the rule's own app, running or not
                             model: AutomaticState.apps;
                             index: root.current.app-index;
                             selected(v) => { AutomaticState.set-app(AutomaticState.selected, v); }
@@ -227,7 +221,7 @@ export component AutomaticPage inherits Rectangle {
                     Caption { text: "Display (those in use now)"; }
                     ComboBox {
                         accessible-label: "Display";
-                        // the list holds the rule's own display too, so it stays chosen when it is away
+                        // includes the rule's own display, in use or not
                         model: AutomaticState.displays;
                         index: root.current.app-index;
                         selected(v) => { AutomaticState.set-app(AutomaticState.selected, v); }
@@ -282,7 +276,7 @@ export component AutomaticPage inherits Rectangle {
                             width: 80px;
                             value: root.current.fade;
                             input-type: decimal;
-                            enabled: root.current.lighting != 0; // nothing to fade with the lights off
+                            enabled: root.current.lighting != 0; // 0: lights off
                             accepted(t) => { AutomaticState.set-fade(AutomaticState.selected, t, fade-unit.current-index == 1); }
                             changed has-focus => {
                                 if !self.has-focus { AutomaticState.set-fade(AutomaticState.selected, self.text, fade-unit.current-index == 1); }

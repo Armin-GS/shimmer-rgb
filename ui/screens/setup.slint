@@ -1,6 +1,4 @@
-// Setup check page: is this PC set up for Shimmer RGB? One list, what to fix first, then what is
-// worth a look, then what is fine; each line that needs something has one button that does it.
-// The glue works the lines out when the page opens and on Check again, never in the background.
+// Setup check page. The glue fills the list when the page opens and on Check again.
 import { Button, PageScroll } from "../components/glass.slint";
 import { Theme } from "../theme/steel.slint";
 import { Space } from "../theme/space.slint";
@@ -12,16 +10,16 @@ export struct CheckLine {
     level: int,
     title: string,
     detail: string,
-    // the button's label, empty for none
+    // label of the button (empty: none)
     action: string,
 }
 
 export global SetupState {
     in property <[CheckLine]> checks;
-    // lines to fix or worth a look, for the badge in the navigation
+    // lines of level 0 and 1
     in property <int> count;
     callback check();
-    // the button of a line was clicked
+    // index of the line whose button was clicked
     callback act(int);
 }
 
@@ -76,7 +74,7 @@ export component SetupPage inherits Rectangle {
                     spacing: 0px;
                     for title[g] in ["To fix", "Worth a look", "Fine"]: VerticalLayout {
                         for c[i] in SetupState.checks: VerticalLayout {
-                            // each group's name sits above its first line
+                            // name of the group, above its first line
                             if c.level == g && (i == 0 || SetupState.checks[i - 1].level != g): VerticalLayout {
                                 padding-top: i == 0 ? 0px : 18px;
                                 padding-bottom: 2px;

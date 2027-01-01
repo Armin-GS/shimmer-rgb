@@ -1,8 +1,6 @@
-//! Builds the table of known USB devices from the vendored database (`data/devices/*.toml`),
-//! sorted by vendor and product ID, for `shimmer_devices::known`, and the protocol tables from
-//! `data/protocols/*.toml` for `shimmer_devices::protocols`, and the Gigabyte board zones from
-//! `data/boards/gigabyte-fusion2.toml`. A template that does not fit a device
-//! it drives stops the build.
+//! Builds the tables of `data/devices/*.toml` (known USB devices, sorted by vendor and product
+//! ID), `data/protocols/*.toml` and `data/boards/gigabyte-fusion2.toml`. A template that does not
+//! fit a device it drives stops the build.
 
 use std::fmt::Write;
 use std::{env, fs, path::Path};
@@ -19,8 +17,7 @@ fn main() {
     .unwrap();
 }
 
-/// The board zone tables: `LAYOUTS` (zones per layout) and `BOARDS` (name, device number,
-/// layout), in the file's order.
+/// `LAYOUTS` (zones per layout) and `BOARDS` (name, device number, layout), in the file's order.
 fn fusion2(path: &Path) -> String {
     println!("cargo:rerun-if-changed={}", path.display());
     let t: toml::Table = toml::from_str(&fs::read_to_string(path).unwrap()).unwrap();
@@ -112,32 +109,33 @@ fn known(dir: &Path) -> String {
     out
 }
 
-/// A template part as written in Rust, and how many bytes it takes (colours: three per LED).
+/// A template part as Rust source or with the values its size depends on.
 enum Tok {
     Fixed(String),
-    /// A device value by packet: its first index.
+    /// A device value per packet: the first packet's index.
     Each(usize),
     Colours(String),
-    /// Colours with each LED's ID before them: four bytes per LED.
+    /// Each LED's ID, then its colour: four bytes per LED.
     IdColours(String),
-    /// Colours with a fixed byte before each: four bytes per LED.
+    /// A fixed byte, then the colour: four bytes per LED.
     TagColours(u8, String),
-    /// Places from..to of the packet, `width` bytes each.
+    /// Places from..to of the packet: (from, to, order, bytes per place).
     Places(usize, usize, String, usize),
-    /// Bytes from..to of the frame's colour buffer, and the part that writes them.
+    /// Bytes from..to of the frame's colour buffer, and the `Part` variant that writes them.
     Bytes(usize, usize, &'static str),
     At(usize),
     Xor(usize, usize),
 }
 
-/// Parses a template: hex bytes, `{value}`, `{row}`, `{first}`, `{last}`, `{count}`, `{id N}` (the
-/// ID of the packet's place N), `{left}`
-/// (places from the packet's first to the frame's end; `{left N}`: less N), a colour
-/// order such as `{rgb}` (or `{ids rgb}`: each LED's ID first; `{81 rgb}`: that byte first),
-/// `{at N}`, `{xor A B}` (decimal offsets), and `{rgb A B}` or `{r A B}`: the colours or one
-/// channel of places A to B (not included) of the packet; `{bytes A B}`: bytes A to B of the
-/// frame's colour buffer (R, G, B per place, place 0 first); `{565 A B}`: the same with two
-/// bytes per place (5 bits red, 6 green, 5 blue, low byte first).
+/// Parses a template. N is decimal and may be left out after `row`, `channel` and `left`:
+/// - hex bytes, `{value}`, `{each value}` (a value per packet), `{row N}`, `{channel N}`, `{bit}`
+/// - `{first}`, `{last}`, `{count}`, `{packets}`, `{id N}` (the ID of the packet's place N)
+/// - `{left N}`: places from the packet's first to the frame's end, less N
+/// - `{rgb}` in any order, `{ids rgb}` (each LED's ID first), `{81 rgb}` (that byte first)
+/// - `{rgb A B}`, `{r A B}`: the colours or one channel of places A to B (excluded) of the packet
+/// - `{bytes A B}`: bytes A to B of the frame's colour buffer (R, G, B per place)
+/// - `{565 A B}`: the same with two bytes per place (5 bits red, 6 green, 5 blue, low byte first)
+/// - `{at N}`: moves to byte N; `{xor A B}`, `{xor frame N}`: checksums
 fn template(s: &str, values: &[String], what: &str) -> Vec<Tok> {
     let mut toks = Vec::new();
     let mut rest = s.trim();
@@ -230,8 +228,8 @@ fn template(s: &str, values: &[String], what: &str) -> Vec<Tok> {
     toks
 }
 
-/// Checks that a template filled for `leds` LEDs stays inside `length` bytes and never moves
-/// back, and returns it as Rust.
+/// Returns a template as Rust. Filled for `leds` LEDs it must fit `length` bytes and never move
+/// back.
 fn checked(toks: &[Tok], leds: usize, length: usize, what: &str) -> String {
     let mut at = 0;
     let mut parts = Vec::new();
@@ -372,7 +370,7 @@ fn protocols(dir: &Path) -> String {
                     })
                     .collect()
             };
-            // the LED at each place of the frame, 254 or 255 for none; each LED at least once
+            // the LED at each place of the frame, 254 or 255 for none; every LED at least once
             let slots = ints("slots");
             let mut lit: Vec<i64> = slots.iter().copied().filter(|&s| s < 254).collect();
             lit.sort();

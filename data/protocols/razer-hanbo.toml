@@ -1,9 +1,6 @@
-# Razer Hanbo Chroma all-in-one cooler: the pump cap (16 LEDs) and three fans (18 LEDs each).
-# Output reports of 65 bytes (a leading 00, then the command). Start: 82 01, 80 01 00 01, 80 01 01
-# 01, 82 01 (direct lighting on the pump cap and the fans). Each frame: 32 01 07 00 00 00 00 00
-# and the pump cap's colours, then 40 01 07 00 00 00 00 and the fan number (01 to 03) with that
-# fan's colours, green, red, blue, 2 ms apart. Volatile. Brightness (70) and every pump and fan
-# speed command are never sent.
+# Razer Hanbo Chroma cooler, lighting only: the pump cap (32 01) and three fans (40 01, the fan
+# number), as green, red, blue. The start sets direct lighting. Volatile: brightness (70) and every
+# pump and fan speed command are never sent.
 report = "output"
 length = 65
 per_packet = 70

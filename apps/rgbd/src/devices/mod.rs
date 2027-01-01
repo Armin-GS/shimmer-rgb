@@ -1,6 +1,5 @@
-//! Device workers: one thread and one command queue per device controller, so a command for one
-//! device never waits behind or interrupts another. Within a worker, state is kept per target too
-//! (each header's Identify runs on its own).
+//! Device workers: one thread and command queue per device controller, so no device waits for
+//! another.
 
 pub mod detect;
 pub mod lamps;
@@ -19,8 +18,7 @@ use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, TryRecvError};
 use std::time::{Duration, Instant};
 
-/// LEDs lit by Identify and the LED finder: the first white, the last red and the rest blue, so
-/// both ends of the strip show and which way it runs.
+/// Lights LEDs for Identify and the LED finder: first white, last red, the rest blue.
 fn identify(leds: &mut [[u8; 3]]) {
     leds.fill([0, 0, 48]);
     if let Some(last) = leds.last_mut() {
@@ -30,42 +28,39 @@ fn identify(leds: &mut [[u8; 3]]) {
         *first = [48, 48, 48];
     }
 }
-/// Identify: on and off every half second, eight times (8 s).
+/// Identify: on and off every half second for 8 s.
 const BLINK: Duration = Duration::from_millis(500);
 const BLINK_STEPS: u8 = 16;
-/// How long LED finder lights (LightFrom, LightOne) stay after the last one.
+/// How long test lights stay after the last command.
 const TEST: Duration = Duration::from_secs(10);
-/// The longest a system wait wakes up late (one timer tick at the default rate).
+/// The longest a system wait ends late: one timer tick.
 const TICK: Duration = Duration::from_millis(17);
-/// One effect frame per 33 ms, about 30 FPS, the default.
+/// The default gap between effect frames, about 30 FPS.
 const FRAME: Duration = Duration::from_millis(33);
-/// Milliseconds between effect frames (`set_frame_rate`).
+/// Milliseconds between effect frames.
 static GAP_MS: AtomicU32 = AtomicU32::new(FRAME.as_millis() as u32);
 
-/// Sets the effect frame rate, clamped to 10 to 60 a second, and returns the rate set. Each
-/// frame waits for the last transfer, so a device slower than the rate draws fewer frames.
+/// Sets the effect frame rate, clamped to 10 to 60 a second, and returns it.
 pub fn set_frame_rate(fps: u8) -> u8 {
     let fps = fps.clamp(10, 60);
     GAP_MS.store(1000 / u32::from(fps), Relaxed);
     fps
 }
 
-/// Time between effect frames at the rate set.
 pub fn frame_gap() -> Duration {
     Duration::from_millis(GAP_MS.load(Relaxed).into())
 }
 
-/// Effect frames each network worker drew since the resource watcher last read them.
+/// Effect frames each network worker drew since `take_frames`.
 static FRAMES: [AtomicU32; 5] = [const { AtomicU32::new(0) }; 5];
 
-/// Effect frames drawn since the last call, by the worker that drew the most.
+/// Effect frames since the last call, from the worker that drew the most.
 pub fn take_frames() -> u32 {
     FRAMES.iter().map(|f| f.swap(0, Relaxed)).max().unwrap_or(0)
 }
 
-/// Effect frames counted for one device, for Settings, Diagnostics: frames drawn for it, those
-/// it now shows (sent, or nothing changed), and those whose send failed. A drawn frame neither
-/// shown nor failed was held back by the device's own pace.
+/// Effect frames of one device: drawn, shown (sent or unchanged) and failed. The rest were held
+/// back by the device's pace.
 #[derive(Default)]
 pub struct Meter {
     drawn: AtomicU32,
@@ -87,8 +82,7 @@ impl Meter {
 
 static METERS: Mutex<Vec<(String, &'static Meter)>> = Mutex::new(Vec::new());
 
-/// The meter of the output at address `name`, made the first
-/// time; kept for the daemon's life, one per name, so workers hold it without a lock.
+/// The meter of the output at address `name`, one per name, kept for the process's life.
 pub fn meter(name: &str) -> &'static Meter {
     let mut all = METERS.lock().unwrap();
     if let Some((_, m)) = all.iter().find(|(n, _)| n == name) {
@@ -99,7 +93,7 @@ pub fn meter(name: &str) -> &'static Meter {
     m
 }
 
-/// Each meter's counts since the last call (drawn, shown, failed), for devices that drew any.
+/// Each meter's counts since the last call (drawn, shown, failed), without idle devices.
 pub fn take_meters() -> Vec<(String, [u32; 3])> {
     let all = METERS.lock().unwrap();
     all.iter()
@@ -117,15 +111,13 @@ pub fn take_meters() -> Vec<(String, [u32; 3])> {
         .collect()
 }
 
-/// A command for a worker, with a token it drops once the command is carried out (the daemon
-/// waits on that before letting the PC sleep).
+/// A command, with a token the worker drops once it is carried out.
 pub type Job = (Command, Option<Sender<()>>);
 
 /// The daemon is quitting: every sender is gone.
 pub struct Quit;
 
-/// Whether a command goes only to the network workers: the device list, or a command naming an
-/// output.
+/// Whether a command goes only to the network workers.
 pub fn for_network(command: &Command) -> bool {
     let net = |h: &u8| *h >= shimmer_config::FIRST_NETWORK;
     match command {
@@ -144,7 +136,7 @@ pub fn for_network(command: &Command) -> bool {
     }
 }
 
-/// Whether a command is a change to the lighting by hand, which holds the schedule.
+/// Whether a command changes the lighting by hand, which holds the schedule.
 pub fn by_hand(command: &Command) -> bool {
     matches!(
         command,
@@ -152,9 +144,8 @@ pub fn by_hand(command: &Command) -> bool {
     )
 }
 
-/// The next command, or `None` once `due` passes with nothing queued. Of a run of queued commands
-/// that replace each other (`same`), only the newest is returned; the first other one waits in
-/// `pending`.
+/// The next command, or `None` once `due` passes. Of queued commands that replace each other
+/// (`same`), only the newest is returned; the first other one waits in `pending`.
 fn next(
     rx: &Receiver<Job>,
     pending: &mut Option<Job>,
@@ -163,8 +154,7 @@ fn next(
 ) -> Result<Option<Job>, Quit> {
     let mut job = match pending.take() {
         Some(j) => j,
-        // a channel wait wakes up to a timer tick late, so the last tick before `due` is slept
-        // precisely and a command coming in then waits for the frame
+        // a channel wait ends up to a tick late, so the last tick before `due` is slept precisely
         None => loop {
             let left = due.saturating_duration_since(Instant::now());
             let got = if left > TICK {
@@ -197,13 +187,12 @@ fn next(
     Ok(Some(job))
 }
 
-/// Keeps the audio, screen, game, processor and graphics inputs running while a layer drawn
-/// follows them, through its effect or its opacity.
+/// Keeps the inputs running that the visible layers follow.
 fn listen(layers: &[shimmer_scenes::Layer]) {
     use shimmer_scenes::Follows;
     let shown = || layers.iter().filter(|l| l.visible).map(|l| l.effect.kind);
     let follows = |f: Follows| layers.iter().any(|l| l.visible && l.follows == f);
-    // the inputs the shown user effects say they read
+    // the inputs the visible user effects read
     let user = layers
         .iter()
         .filter(|l| l.visible)
@@ -241,7 +230,7 @@ fn listen(layers: &[shimmer_scenes::Layer]) {
     if user_games || shown().any(|k| k == shimmer_api::Kind::Forza) {
         shimmer_inputs::forza::want();
     }
-    // not in the user effects' input block: only for its own effect
+    // user effects have no flight input
     if shown().any(|k| k == shimmer_api::Kind::FlightSim) {
         shimmer_inputs::flight::want();
     }
@@ -404,17 +393,17 @@ mod tests {
     }
 }
 
-/// What a device can follow: the effect or scene set by hand and the schedule's lighting over it.
+/// The lighting a device follows: what was set by hand and the schedule's over it.
 #[derive(Default)]
 pub(super) struct Follow {
     pub(super) on: bool,
     hand: Vec<Layer>,
-    /// The effect set by hand, and the spaces of the layout in use that run their own.
+    /// The effect set by hand, and the spaces that run their own in the layout in use.
     effect: Option<shimmer_api::Effect>,
     space_effects: Vec<(u16, shimmer_api::Effect)>,
     /// Each saved layout's canvas tiles by name (empty: the one in use).
     tiles: std::collections::HashMap<String, Vec<(u16, [f32; 4])>>,
-    /// The name of the scene `hand` comes from, if it does.
+    /// The name of the scene `hand` comes from.
     hand_scene: Option<String>,
     /// The saved layout of that scene (empty: the one in use).
     hand_layout: String,
@@ -422,7 +411,7 @@ pub(super) struct Follow {
 }
 
 impl Follow {
-    /// Takes in a change to the lighting (an effect, a scene, another change by hand, the schedule's).
+    /// Takes in a change to the lighting.
     pub(super) fn take(&mut self, command: &Command) {
         match command {
             Command::Scheduled(s) => self.scheduled = s.clone(),
@@ -448,7 +437,7 @@ impl Follow {
                 self.effect = None;
                 self.hand = s.as_ref().map_or_else(Vec::new, |s| s.layer.clone());
             }
-            // edits of the scene set by hand, and its deletion, are not changes by hand
+            // editing or deleting the scene set by hand does not end the schedule's lighting
             Command::SceneEdited(s) => {
                 self.effect = None;
                 (self.hand, self.hand_scene) = (s.layer.clone(), Some(s.name.clone()));
@@ -478,7 +467,7 @@ impl Follow {
             };
         }
         if by_hand(command) {
-            self.scheduled = None; // a change by hand ends the schedule's lighting
+            self.scheduled = None;
         }
     }
 
@@ -496,7 +485,7 @@ impl Follow {
         })
     }
 
-    /// The saved layout the lighting shown now is drawn on (empty: the one in use).
+    /// The saved layout of the lighting shown (empty: the one in use).
     pub(super) fn layout(&self) -> &str {
         match &self.scheduled {
             Some((Shown::Layers(_, layout), _)) => layout,
@@ -505,14 +494,14 @@ impl Follow {
         }
     }
 
-    /// The layers on every output to draw, at their brightness (`layers_where`).
+    /// The layers on every output, with their brightness.
     #[cfg(test)]
     pub(super) fn layers(&self) -> Option<(Vec<Layer>, u8)> {
         self.layers_where(|t| t == Target::All)
     }
 
-    /// The layers whose target `keep` takes, at their brightness; none: the device shows its own
-    /// colours. The schedule's "off" is drawn as no layers, which is dark.
+    /// The layers whose target passes `keep`, with their brightness; `None` shows the device's own
+    /// colours. "Off" gives no layers, which is dark.
     pub(super) fn layers_where(&self, keep: impl Fn(Target) -> bool) -> Option<(Vec<Layer>, u8)> {
         let all =
             |l: &[Layer]| -> Vec<Layer> { l.iter().filter(|l| keep(l.target)).copied().collect() };

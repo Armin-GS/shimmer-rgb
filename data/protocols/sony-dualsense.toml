@@ -1,7 +1,6 @@
-# Sony DualSense and DualSense Edge (USB). Output report 02 of 48 bytes: flags 0F 55, the
-# microphone light off (byte 9), FF at byte 39, full light bar brightness (byte 43 = 00), player
-# lights off (byte 44 = 20), then the light bar's colour. Rumble and trigger effects stay off.
-# Bluetooth is not driven. Volatile.
+# Sony DualSense and DualSense Edge over USB; Bluetooth is not driven. The microphone light (byte 9)
+# and the player lights (byte 44 = 20) are off, the light bar is at full brightness (byte 43 = 00),
+# and its colour follows. Rumble and trigger effects stay off. Volatile.
 report = "output"
 length = 48
 per_packet = 1

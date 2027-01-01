@@ -1,5 +1,4 @@
-# ROCCAT Kone Pro Air (cable). Output report of 65 bytes, report ID 0: 10 10 0B 00 09 64 64 64 06
-# and the colours; a 5 ms rest. Volatile: DPI, polling rate, profiles and the save command are never
+# ROCCAT Kone Pro Air (cable). Volatile: DPI, polling rate, profiles and the save command are never
 # sent.
 report = "output"
 length = 65

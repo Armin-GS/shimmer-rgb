@@ -1,6 +1,4 @@
-//! Administrator rights: whether this process has them, running a program with them after the
-//! user agrees, the memory modules the firmware lists, and the security of the background
-//! program's pipes.
+//! Administrator rights, the firmware's SMBIOS table, and the security of the daemon's pipes.
 
 use std::io;
 use std::path::Path;
@@ -9,8 +7,8 @@ fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain([0]).collect()
 }
 
-/// Runs `exe` with `args` with administrator rights (Windows asks the user first) and waits for
-/// it; an error when the user said no or it failed.
+/// Runs `exe` with `args` with administrator rights, after Windows asks the user, and waits for it;
+/// an error when refused or failed.
 pub fn run_elevated(exe: &Path, args: &str) -> io::Result<()> {
     #[cfg(feature = "sim")]
     {
@@ -48,19 +46,19 @@ pub fn run_elevated(exe: &Path, args: &str) -> io::Result<()> {
     }
 }
 
-/// SMBIOS memory type of DDR4 and DDR5 modules.
+/// SMBIOS memory types.
 pub const DDR4: u8 = 0x1A;
 pub const DDR5: u8 = 0x22;
 
-/// What the firmware's SMBIOS table lists: the memory modules (type 17, empty slots left out)
-/// with their memory type and part number, the memory slots (every type 17 structure), and the
-/// motherboard's product name (type 2) and the system's (type 1).
+/// The firmware's SMBIOS table: the memory modules (type 17, without empty slots) as memory type
+/// and part number, the number of slots, and the product names of the motherboard (type 2) and the
+/// system (type 1).
 #[derive(Debug, Default, PartialEq)]
 pub struct Firmware {
     pub memory: Vec<(u8, String)>,
     pub slots: usize,
     pub board: String,
-    /// The system's product name (a laptop's model).
+    /// The system's product name.
     pub product: String,
 }
 
@@ -88,7 +86,7 @@ pub fn firmware() -> io::Result<Firmware> {
     Ok(firmware_in(buf.get(8..).unwrap_or_default()))
 }
 
-/// The populated type 17 structures and the type 2 product name of an SMBIOS table.
+/// Parses an SMBIOS structure table.
 fn firmware_in(mut table: &[u8]) -> Firmware {
     let mut out = Firmware::default();
     while table.len() >= 4 {
@@ -130,7 +128,6 @@ fn firmware_in(mut table: &[u8]) -> Firmware {
     out
 }
 
-/// Whether this process runs with administrator rights (elevated).
 pub fn is_elevated() -> bool {
     use windows_sys::Win32::{
         Foundation::CloseHandle,
@@ -157,10 +154,8 @@ pub fn is_elevated() -> bool {
     }
 }
 
-/// Runs `f` with this thread's file access checked as the signed-in user's without administrator
-/// rights, when the process runs elevated: a link or junction planted in a folder the user can
-/// write (the settings folder, a game's folder) then reaches only what the user could reach
-/// anyway. Not elevated, `f` runs as it is; elevated without such a token, nothing runs.
+/// Runs `f` with this thread's file access limited to the user's own rights when the process is
+/// elevated, so a planted link cannot reach further. Without a token for that, nothing runs.
 pub fn as_user<T>(f: impl FnOnce() -> io::Result<T>) -> io::Result<T> {
     use windows_sys::Win32::{Security::RevertToSelf, System::Threading::SetThreadToken};
     struct Revert;
@@ -194,8 +189,8 @@ pub fn as_user<T>(f: impl FnOnce() -> io::Result<T>) -> io::Result<T> {
     }
 }
 
-/// An impersonation copy of this process's token with Administrators deny-only, no privileges
-/// but traverse, and medium integrity: what the same user has without elevation.
+/// An impersonation copy of this process's token without administrator rights: Administrators
+/// deny-only, no privileges but traverse, medium integrity.
 fn user_token() -> Option<windows_sys::Win32::Foundation::HANDLE> {
     use windows_sys::Win32::{
         Foundation::CloseHandle,
@@ -225,7 +220,8 @@ fn user_token() -> Option<windows_sys::Win32::Foundation::HANDLE> {
         std::ptr::null_mut(),
         std::ptr::null_mut(),
     );
-    // SAFETY: every handle opened here is closed, except the returned one; the SIDs outlive the calls
+    // SAFETY: every handle opened here is closed, except the returned one; the SIDs outlive the
+    // calls
     unsafe {
         if OpenProcessToken(
             GetCurrentProcess(),
@@ -285,7 +281,7 @@ fn user_token() -> Option<windows_sys::Win32::Foundation::HANDLE> {
     }
 }
 
-/// The signed-in user's SID as text (`S-1-5-21-...`), from this process's token.
+/// The signed-in user's SID as text.
 fn user_sid() -> io::Result<String> {
     use windows_sys::Win32::{
         Foundation::{CloseHandle, LocalFree},
@@ -324,8 +320,7 @@ fn user_sid() -> io::Result<String> {
 }
 
 /// A security descriptor that lets only SYSTEM, administrators and the signed-in user open the
-/// background program's pipes, whether it runs elevated or not (an elevated token's default
-/// would shut the user's own window out). Freed with `LocalFree`.
+/// pipes, elevated or not. Freed with `LocalFree`.
 pub(crate) fn pipe_security() -> io::Result<windows_sys::Win32::Security::PSECURITY_DESCRIPTOR> {
     use windows_sys::Win32::Security::Authorization::{
         ConvertStringSecurityDescriptorToSecurityDescriptorW, SDDL_REVISION_1,

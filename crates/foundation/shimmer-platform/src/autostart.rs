@@ -1,7 +1,5 @@
-//! Start at login: a Task Scheduler task with a logon trigger for the current user only, run with
-//! administrator rights (needed for RAM lighting over the SMBus) so Windows asks only when the task
-//! is made or removed; the window starts the program through it too. A logon task is not held
-//! back by Windows' delay for startup apps.
+//! Start at login: a Task Scheduler task with a logon trigger for the current user, run with
+//! administrator rights.
 
 use std::io;
 use std::os::windows::process::CommandExt;
@@ -33,8 +31,7 @@ fn checked(out: Output) -> io::Result<()> {
     }
 }
 
-/// Whether the logon task `name` exists and starts the program with administrator rights (an older
-/// task without them counts as none).
+/// Whether the logon task `name` exists and runs with administrator rights.
 pub fn starts_at_login(name: &str) -> io::Result<bool> {
     #[cfg(feature = "sim")]
     return Ok(sim_task(name).exists());
@@ -54,16 +51,16 @@ pub fn login_task_runs(name: &str, exe: &Path) -> bool {
     })
 }
 
-/// Starts the logon task `name` now: the program runs with the task's rights, without asking.
+/// Starts the logon task `name`, with its rights and without a prompt.
 pub fn run_login_task(name: &str) -> io::Result<()> {
     #[cfg(feature = "sim")]
     return Err(io::Error::other("simulated"));
     checked(schtasks(&["/Run", "/TN", name])?)
 }
 
-/// Runs `schtasks` with administrator rights (Windows asks the user once); a failure carries
-/// what schtasks said. It comes back through a file this process made and holds read only while
-/// letting others write: cmd can fill it, but nothing can delete it or swap it for a link.
+/// Runs `schtasks` with administrator rights (Windows asks the user); a failure carries its output.
+/// The output file is held open without delete sharing, so it cannot be deleted or swapped for a
+/// link.
 fn schtasks_elevated(args: &str) -> io::Result<()> {
     use std::io::Read;
     use std::os::windows::fs::OpenOptionsExt;
@@ -103,9 +100,8 @@ fn schtasks_elevated(args: &str) -> io::Result<()> {
     })
 }
 
-/// Writes `bytes` to the new file `path` and opens it again read only, sharing reading alone:
-/// Task Scheduler can read it, while nothing can change, rename or delete it until the handle
-/// closes. What it holds is checked against `bytes`, in case it was swapped in between.
+/// Writes `bytes` to the new file `path` and holds it open, sharing only reading, so nothing can
+/// change, rename or delete it. The content is checked again after opening.
 fn held_for_reading(path: &Path, bytes: &[u8]) -> io::Result<std::fs::File> {
     use std::io::{Read, Write};
     use std::os::windows::fs::OpenOptionsExt;
@@ -128,8 +124,8 @@ fn held_for_reading(path: &Path, bytes: &[u8]) -> io::Result<std::fs::File> {
     Ok(held)
 }
 
-/// Creates (or replaces) the logon task `name` that starts `exe` with administrator rights, or
-/// removes it; either way Windows asks the user once.
+/// Creates or replaces the logon task `name` that starts `exe` with administrator rights, or
+/// removes it; Windows asks the user.
 pub fn set_start_at_login(name: &str, exe: &Path, on: bool) -> io::Result<()> {
     #[cfg(feature = "sim")]
     return match on {
@@ -175,8 +171,8 @@ fn escape(s: &str) -> String {
         .replace('"', "&quot;")
 }
 
-/// The task: logon of `user` only, with administrator rights, normal priority (Task Scheduler's default 7 is
-/// below normal), no time limit, also on battery, one copy at a time.
+/// The task: logon of `user` only, administrator rights, normal priority (the default 7 is below
+/// normal), no time limit, also on battery, one copy at a time.
 fn task_xml(user: &str, exe: &str) -> String {
     let (user, exe) = (escape(user), escape(exe));
     format!(
@@ -219,7 +215,7 @@ mod tests {
             .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE)
             .open(&path)
             .unwrap();
-        // the same redirect the elevated run uses, without the rights
+        // the redirect of `schtasks_elevated`, without the rights
         let ok = std::process::Command::new("cmd.exe")
             .raw_arg(format!("/d /c \"echo said > \"{}\" 2>&1\"", path.display()))
             .status()
@@ -241,7 +237,7 @@ mod tests {
             std::env::temp_dir().join(format!("shimmer-held-test-{}.xml", std::process::id()));
         let _ = std::fs::remove_file(&path);
         let held = super::held_for_reading(&path, b"task").unwrap();
-        // a reader that shares reading only, as Task Scheduler opens it
+        // a reader that shares only reading, as Task Scheduler does
         let reader = std::fs::OpenOptions::new()
             .read(true)
             .share_mode(windows_sys::Win32::Storage::FileSystem::FILE_SHARE_READ)

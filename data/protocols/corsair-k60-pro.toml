@@ -1,6 +1,5 @@
-# Corsair K60 Pro, Corsair K60 Pro Low Profile. Output reports of 65 bytes. Start: 00 08 01 03 00
-# 02; 00 08 0D 00 01. Each frame: 7 reports carrying the colours. Volatile: DPI, profiles, hardware
-# lighting and the save command are never sent.
+# Corsair K60 Pro and K60 Pro Low Profile. Volatile: profiles, hardware lighting and the save
+# command are never sent.
 report = "output"
 length = 65
 per_packet = 105

@@ -1,5 +1,5 @@
-//! Fills the Slint pages from settings and engine values and reads them back. Shared by the UI
-//! and the page renderer (`examples/screens.rs`); both include the Slint modules at their root.
+//! Fills the Slint pages from settings and engine values and reads them back. The UI and
+//! `examples/screens.rs` share it; both include the Slint modules at their root.
 
 use crate::{
     AutomaticState, BackChain, BackZone, BacklightView, ColourText, ComponentRow, DiagRow,
@@ -19,7 +19,7 @@ use shimmer_scenes::Item;
 use slint::{ComponentHandle, Model, ModelRc, VecModel};
 use std::fmt::Write as _;
 
-/// Colour orders in the Colour calibration card's list; the first is the header's own.
+/// Colour orders of the Colour calibration card; the first stands for the header's own.
 pub const ORDERS: [&str; 6] = ["RGB", "RBG", "GRB", "GBR", "BRG", "BGR"];
 
 pub fn header_view(setup: &mut Setup, number: u8, blinking: &[[u16; 3]]) -> HeaderView {
@@ -78,7 +78,7 @@ pub fn header_view(setup: &mut Setup, number: u8, blinking: &[[u16; 3]]) -> Head
             .unwrap_or_default()
             .into(),
         device: device.into(),
-        // a USB device shows its VID:PID
+        // a USB device shows its address without the prefix
         address: h
             .address
             .strip_prefix(shimmer_config::USB)
@@ -105,14 +105,14 @@ pub fn header_view(setup: &mut Setup, number: u8, blinking: &[[u16; 3]]) -> Head
             }),
         risk: h.risk.clone().into(),
         accepted: h.accepted,
-        // an ARGB header on a USB controller: "usb:VVVV:PPPP:n" ("...:board" and named parts are fixed)
+        // an ARGB header on a USB controller ends in a number: "usb:VVVV:PPPP:n"
         argb: h.address.matches(':').count() == 3
             && h.address
                 .rsplit(':')
                 .next()
                 .is_some_and(|p| p.parse::<u8>().is_ok()),
         source: i32::from(source(h)),
-        // a known failure case raises the level by one
+        // a known risk raises the level by one
         level: i32::from((source(h) + u8::from(!h.risk.is_empty())).min(5)),
         save: i32::from(h.save),
         write: h.write,
@@ -145,7 +145,7 @@ fn host(address: &str) -> &str {
     a.split_once(':').map_or(a, |a| a.1)
 }
 
-/// A light found on the network, as the Devices page lists it.
+/// A light found on the network, for the Devices page.
 pub fn network_light(f: &shimmer_devices::smart::find::Found) -> NetworkLight {
     let maker = f.maker.map_or("WLED", |m| m.name());
     let leds: u16 = f.parts.iter().map(|p| p.leds).sum();
@@ -160,7 +160,7 @@ pub fn network_light(f: &shimmer_devices::smart::find::Found) -> NetworkLight {
     }
 }
 
-/// A part of a light found on the network as the setup keeps it.
+/// The component for a part of a light found on the network.
 pub fn component_of(p: &shimmer_devices::smart::find::Part) -> Component {
     let kind = if p.leds == 1 || !p.spots.is_empty() {
         "Other"
@@ -177,14 +177,14 @@ pub fn component_of(p: &shimmer_devices::smart::find::Part) -> Component {
     }
 }
 
-/// Keeps `key` for the light at `address` in the file at `path`; an empty one forgets it.
+/// Keeps `key` for the light at `address` in the file at `path`; an empty key removes it.
 pub fn keep_key(path: &std::path::Path, address: &str, key: &str) -> std::io::Result<()> {
     let mut keys: shimmer_config::NetworkKeys = shimmer_config::load(path).unwrap_or_default();
     keys.set(shimmer_devices::smart::key_name(address), key);
     shimmer_config::save(path, &keys)
 }
 
-/// `light` with its panels or lamps, once the button on it was pressed; its key is kept at `keys`.
+/// `light` with its parts, when its button was pressed; stores its key in the file `keys`.
 pub fn pair(
     light: &shimmer_devices::smart::find::Found,
     keys: &std::path::Path,
@@ -205,13 +205,13 @@ pub fn pair(
     })
 }
 
-/// The battery levels a Slash bar dims below, in percent (100: always), as KeptRow lists them.
+/// The battery levels for dimming, in percent (100: always), in the order of `KeptRow`'s list.
 pub const SLASH_LEVELS: [u8; 6] = [10, 20, 30, 40, 50, 100];
 
 /// Sets the `identifying` flags of a header and its components from the running blinks.
 pub fn mark_blinking(view: &mut HeaderView, blinking: &[[u16; 3]]) {
     let n = view.number as u16;
-    let span = if view.total > 0 { view.total } else { 32 }; // the header's Identify covers this (devices.slint)
+    let span = if view.total > 0 { view.total } else { 32 }; // LEDs the header's Identify covers
     view.identifying = blinking.contains(&[n, 0, span as u16]);
     for j in 0..view.components.row_count() {
         let Some(mut c) = view.components.row_data(j) else {
@@ -235,8 +235,8 @@ pub fn kind_index(kind: Kind) -> i32 {
     Kind::ALL.iter().position(|&k| k == kind).unwrap_or(0) as i32
 }
 
-/// The tiles (indexes into `Kind::ALL`) whose name holds `search` (any case) under the chosen
-/// chip (`EffectState.category`: 0 All, 1 Favourites, then `Kind::group` plus 2).
+/// Indexes into `Kind::ALL` of the effects whose name contains `search` (any case) under `chip`
+/// (`EffectState.category`: 0 All, 1 Favourites, then `Kind::group` plus 2).
 pub fn shown_tiles(search: &str, chip: i32, favourites: &[Kind]) -> Vec<i32> {
     let search = search.trim().to_lowercase();
     (0..Kind::ALL.len())
@@ -247,7 +247,7 @@ pub fn shown_tiles(search: &str, chip: i32, favourites: &[Kind]) -> Vec<i32> {
                 1 => favourites.contains(&k),
                 c => i32::from(k.group()) + 2 == c,
             };
-            // what the user's own effects are looked for under
+            // more words the user's effects are found by
             let also = if k == Kind::User {
                 " pictures gifs images"
             } else {
@@ -259,7 +259,7 @@ pub fn shown_tiles(search: &str, chip: i32, favourites: &[Kind]) -> Vec<i32> {
         .collect()
 }
 
-/// Shows the tiles for the search text and chip on the Effects page, and which are favourites.
+/// Applies the search text and chip of the Effects page and marks the favourites.
 pub fn filter_effects(s: &EffectState, favourites: &[Kind]) {
     let shown = shown_tiles(&s.get_search(), s.get_category(), favourites);
     s.set_shown(ModelRc::new(VecModel::from(shown)));
@@ -272,11 +272,10 @@ pub fn filter_effects(s: &EffectState, favourites: &[Kind]) {
 }
 
 thread_local! {
-    /// Devices whose question on the Devices page (does it work?) was answered or hidden since
-    /// the start, by the address the page shows.
+    /// Devices whose question on the Devices page was answered or hidden since the start, by the
+    /// address shown.
     pub static ANSWERED: std::cell::RefCell<std::collections::HashSet<String>> = std::cell::RefCell::default();
-    /// The outputs failing now, by address as the setup has it, and what fails
-    /// (`Event::Trouble`).
+    /// The failing outputs, by address in the setup, and their problem (`Event::Trouble`).
     pub static TROUBLE: std::cell::RefCell<Vec<(String, String)>> = std::cell::RefCell::default();
     /// The effect whose settings the Effects page shows.
     static SHOWN: std::cell::Cell<Effect> = std::cell::Cell::new(Kind::ALL[0].defaults());
@@ -289,12 +288,12 @@ pub fn show_effect(s: &EffectState, e: &Effect) {
     s.set_params(param_views(e));
 }
 
-/// The Effects page's effect as it shows now.
+/// The effect shown on the Effects page.
 pub fn shown_effect() -> Effect {
     SHOWN.get()
 }
 
-/// The Effects page's effect with setting `index` changed (`set_param`), shown at once.
+/// Changes setting `index` of the effect shown (`set_param`), shows it and returns the effect.
 pub fn change_shown(s: &EffectState, index: i32, value: f32, colour: slint::Color) -> Effect {
     let mut e = SHOWN.get();
     if !change_param(&s.get_params(), &mut e, index, value, colour) {
@@ -304,12 +303,12 @@ pub fn change_shown(s: &EffectState, index: i32, value: f32, colour: slint::Colo
     e
 }
 
-/// The settings of `e` as the window lists them (`ParamView`).
+/// The settings of `e` as rows for the window.
 pub fn param_views(e: &Effect) -> ModelRc<ParamView> {
     ModelRc::new(VecModel::from(param_rows(e)))
 }
 
-/// The settings of `e` in `Kind::params` order; those of a part turned off are left out.
+/// The settings of `e` in `Kind::params` order, without those of parts that are off.
 fn param_rows(e: &Effect) -> Vec<ParamView> {
     let (mut rows, mut on, mut in_part) = (Vec::new(), true, false);
     for (i, &p) in e.params().iter().enumerate() {
@@ -380,7 +379,7 @@ fn param_rows(e: &Effect) -> Vec<ParamView> {
     rows
 }
 
-/// The row that plays `e`'s game events, if it has any.
+/// The row that plays the game events of `e`, if it has any.
 pub fn event_row(e: &Effect) -> Option<ParamView> {
     let events = e.kind.events();
     (!events.is_empty()).then(|| ParamView {
@@ -399,8 +398,8 @@ pub fn event_row(e: &Effect) -> Option<ParamView> {
     })
 }
 
-/// Sets setting `index` of `e` (in `Kind::params`) from the window: a number, a choice or a part
-/// (on above 0.5) from `value`, a colour from `colour`.
+/// Sets setting `index` of `e` (in `Kind::params`): a number, a choice or a part (on above 0.5)
+/// from `value`, a colour from `colour`.
 pub fn set_param(e: &mut Effect, index: i32, value: f32, colour: slint::Color) {
     let Some(&p) = usize::try_from(index).ok().and_then(|i| e.params().get(i)) else {
         return;
@@ -413,7 +412,7 @@ pub fn set_param(e: &mut Effect, index: i32, value: f32, colour: slint::Color) {
         Param::Colour(_) => e.colour = rgb,
         Param::Colour2(_) => e.colour2 = rgb,
         Param::Number { slot, min, max, .. } => e.extra.numbers[slot] = n(min, max),
-        // another of the user's effects comes with its own settings
+        // another user effect has settings of its own
         Param::Choice {
             slot: 0, options, ..
         } if e.kind == Kind::User => {
@@ -428,9 +427,8 @@ pub fn set_param(e: &mut Effect, index: i32, value: f32, colour: slint::Color) {
     }
 }
 
-/// Sets setting `index` of `e` and shows it in `rows` (as `param_views` made them) in place, so a
-/// slider being dragged keeps its hold; false when the list changes (a part with settings of its
-/// own turned on or off), for the caller to list anew.
+/// Sets setting `index` of `e` and updates its row in `rows` in place, so a dragged slider keeps
+/// its hold. False when the number of rows changed and the list must be rebuilt.
 pub fn change_param(
     rows: &ModelRc<ParamView>,
     e: &mut Effect,
@@ -453,8 +451,8 @@ pub fn change_param(
     true
 }
 
-/// The known parts whose brand, name or type hold every word of `search` (any case, punctuation
-/// ignored), each with its LEDs fitted into a square.
+/// The models whose brand, name or kind contain every word of `search` (any case, punctuation
+/// ignored), each with its LEDs fitted into a unit square.
 pub fn model_rows(search: &str) -> Vec<ModelView> {
     let bare = |s: &str| {
         s.to_lowercase()
@@ -500,8 +498,8 @@ pub fn model_rows(search: &str) -> Vec<ModelView> {
         .collect()
 }
 
-/// Where an output's lighting goes through, by its address: 0 Shimmer RGB itself (a header, a
-/// USB device, Windows Dynamic Lighting), 1 the network, 2 OpenRGB.
+/// What drives the output at `address`: 0 Shimmer RGB (a header, a USB device, Dynamic Lighting), 1
+/// the network, 2 OpenRGB.
 pub fn through(address: &str) -> i32 {
     use shimmer_config::{LAMPS, OPENRGB, USB};
     match address {
@@ -511,7 +509,6 @@ pub fn through(address: &str) -> i32 {
     }
 }
 
-/// "1 LED" or "n LEDs".
 pub fn leds(n: usize) -> String {
     if n == 1 {
         "1 LED".into()
@@ -520,9 +517,7 @@ pub fn leds(n: usize) -> String {
     }
 }
 
-/// An output's short title for tight places and the device it belongs to (empty when it is a
-/// device of its own): "Gigabyte RGB Fusion motherboard, header 1" at "usb:048D:5711:1" is
-/// "Header 1" of "Gigabyte RGB Fusion motherboard".
+/// An output's short title and the device it is part of, empty when it is a whole device.
 pub fn titled(name: &str, address: &str) -> (String, String) {
     // an OpenRGB zone is named "zone (device)"
     if address.starts_with(shimmer_config::OPENRGB) {
@@ -544,7 +539,7 @@ pub fn titled(name: &str, address: &str) -> (String, String) {
     }
 }
 
-/// A backlight's zones, chains and sides as the Layout page draws them.
+/// The zones, chains and side ranges of a backlight for the Layout page.
 fn back_rows(b: &Backlight) -> (Vec<BackZone>, Vec<BackChain>, Vec<f32>) {
     let order = b.order();
     let (mut zones, mut chains, mut ranges) = (Vec::new(), Vec::new(), Vec::new());
@@ -578,7 +573,7 @@ fn back_rows(b: &Backlight) -> (Vec<BackZone>, Vec<BackChain>, Vec<f32>) {
     (zones, chains, ranges)
 }
 
-/// A component's zones for the Layout page; not `on` for everything but a backlight.
+/// The zones of a backlight for the Layout page; the default (not `on`) for other components.
 fn back_view(c: &Component) -> BacklightView {
     let Some(b) = c.zones() else {
         return BacklightView::default();
@@ -598,7 +593,8 @@ fn back_view(c: &Component) -> BacklightView {
     }
 }
 
-/// Moves the drawn zones of a backlight to `b`'s, in place, so the handle held keeps its hold.
+/// Updates the drawn zones of a backlight to those of `b` in place, so a dragged handle keeps its
+/// hold.
 pub fn move_zones(ui: &MainWindow, header: i32, index: i32, b: &Backlight) {
     fn set<T: Clone + PartialEq + 'static>(rows: &ModelRc<T>, now: Vec<T>) {
         for (i, v) in now.into_iter().enumerate() {
@@ -619,7 +615,7 @@ pub fn move_zones(ui: &MainWindow, header: i32, index: i32, b: &Backlight) {
     }
 }
 
-/// Every component of the headers and network devices as the Layout page draws it.
+/// Every component of every output for the Layout page.
 pub fn layout_items(setup: &mut Setup) -> Vec<LayoutItem> {
     let mut items = Vec::new();
     let canvases: Vec<u16> = setup.canvases_of("").iter().map(|c| c.0).collect();
@@ -641,8 +637,8 @@ pub fn layout_items(setup: &mut Setup) -> Vec<LayoutItem> {
                 ..Default::default()
             };
             let dots: Vec<LayoutDot> = c.locals().into_iter().enumerate().map(dot).collect();
-            // each LED's slice zone as path commands, in its own frame and stretched and turned
-            // as placed, and how far the zones reach either way
+            // each LED's slice zone as path commands, in its own frame and as placed; `reach` is
+            // the largest distance of the placed zones from the centre along an axis
             let (sin, cos) = p.rotation.to_radians().sin_cos();
             let turn = |&(x, y): &(f32, f32)| {
                 let (x, y) = (x * p.scale_x, y * p.scale_y);
@@ -682,7 +678,7 @@ pub fn layout_items(setup: &mut Setup) -> Vec<LayoutItem> {
                     .map(|d| f(d).abs())
                     .fold(0.0, f32::max)
             };
-            // a device's own single zone is shown by the device's name
+            // a device's only zone takes the device's name
             let name = if c.name == "Zone" && h.component.len() == 1 {
                 &on
             } else {
@@ -736,8 +732,7 @@ pub fn layout_items(setup: &mut Setup) -> Vec<LayoutItem> {
     items
 }
 
-/// Fills the Layout page: every component of the headers and network devices, and those not
-/// placed yet.
+/// Fills the Layout page: the components, those not placed, the layouts, canvases and backups.
 pub fn show_layout(ui: &MainWindow, setup: &mut Setup) {
     let items = layout_items(setup);
     let unplaced: Vec<_> = items.iter().filter(|i| !i.placed).cloned().collect();
@@ -838,8 +833,8 @@ pub fn show_layout(ui: &MainWindow, setup: &mut Setup) {
     )));
 }
 
-/// The layers drawn on canvas `id` of a layout, as that canvas's own: those on every canvas and
-/// those on it alone.
+/// The layers drawn on canvas `id`: those for every canvas and those for it alone, without a
+/// canvas.
 pub fn on_canvas(layers: &[Layer], id: u16) -> Vec<Layer> {
     layers
         .iter()
@@ -848,8 +843,7 @@ pub fn on_canvas(layers: &[Layer], id: u16) -> Vec<Layer> {
         .collect()
 }
 
-/// The running effect `e` as drawn: on every canvas of the layout in use, under the spaces'
-/// own effects.
+/// The layers of the running effect `e`: it covers every canvas, under the canvases' own effects.
 pub fn effect_layers(setup: &Setup, e: Effect) -> Vec<Layer> {
     setup
         .space_effects()
@@ -862,7 +856,7 @@ pub fn effect_layers(setup: &Setup, e: Effect) -> Vec<Layer> {
         .collect()
 }
 
-/// The layout in use's canvases for the daemon.
+/// The command with the canvases of the layout in use.
 pub fn spaces_command(setup: &Setup) -> shimmer_api::Command {
     shimmer_api::Command::Spaces {
         layout: String::new(),
@@ -871,8 +865,8 @@ pub fn spaces_command(setup: &Setup) -> shimmer_api::Command {
     }
 }
 
-/// The Scenes page's canvases for a scene's layout: the chips that show one, and a layer's
-/// choices ("Every canvas", then each by name) with their ids and, by id, its choice.
+/// Fills the Scenes page's canvas chips and a layer's canvas choices: "Every canvas", then each by
+/// name. `canvas_at` maps a canvas id to its choice.
 pub fn show_scene_canvases(ui: &MainWindow, canvases: &[(u16, String)], rects: &[(u16, [f32; 4])]) {
     let g = ui.global::<SceneState>();
     g.set_canvas_ws(ModelRc::new(VecModel::from(
@@ -908,14 +902,13 @@ pub fn show_scene_canvases(ui: &MainWindow, canvases: &[(u16, String)], rects: &
     }
 }
 
-/// A layout backup's name: the layout and what replaced it when, as "Desk, before Auto-arrange
-/// at 14:05".
+/// A layout backup's name: the layout, what replaced it and the time.
 pub fn backup_label(setup: &Setup, why: &str) -> String {
     let (_, minute, _) = shimmer_platform::local_time();
     format!("{}, before {why} at {}", setup.layout_name(), hhmm(minute))
 }
 
-/// The canvas as an image for the Layout page.
+/// The canvas as an image.
 pub fn canvas_image(canvas: &Canvas) -> slint::Image {
     let mut buf = slint::SharedPixelBuffer::<slint::Rgb8Pixel>::new(WIDTH as u32, HEIGHT as u32);
     for (out, &[r, g, b]) in buf.make_mut_slice().iter_mut().zip(canvas.px.iter()) {
@@ -924,29 +917,28 @@ pub fn canvas_image(canvas: &Canvas) -> slint::Image {
     slint::Image::from_rgb8(buf)
 }
 
-/// What the Setup check page reads: the state the window already has.
+/// The state the Setup check reads.
 #[derive(Default)]
 pub struct CheckInput {
-    /// another lighting app running, by name; empty for none
+    /// name of a running lighting app, or empty
     pub conflict: String,
     pub start_at_login: bool,
     pub ram_lighting: bool,
     pub pawnio: bool,
-    /// the background program's memory rose over the last hour
+    /// the daemon's memory rose over the last hour
     pub rising: bool,
-    /// each device: name, on, held back (a risk or an experimental source not accepted), needs
-    /// testing
+    /// each device: name, on, held back (a risk or an experimental source not accepted), untested
     pub devices: Vec<(String, bool, bool, bool)>,
 }
 
 /// One line of the Setup check page.
 #[derive(Debug, PartialEq)]
 pub struct Check {
-    /// 0 to fix, 1 worth a look, 2 fine
+    /// 0 to fix, 1 to look at, 2 fine
     pub level: u8,
     pub title: String,
     pub detail: String,
-    /// the button: its label (empty for none), what it does (`Fix`) and the device it opens
+    /// label of the button, empty for none
     pub action: &'static str,
     pub fix: Fix,
 }
@@ -962,7 +954,7 @@ pub enum Fix {
     OpenPerformance,
 }
 
-/// The Setup check lines, the most important first.
+/// The Setup check lines, sorted by level.
 pub fn setup_checks(i: &CheckInput) -> Vec<Check> {
     let line = |level, title: String, detail: &str, action, fix| Check {
         level,
@@ -1064,8 +1056,7 @@ pub fn setup_checks(i: &CheckInput) -> Vec<Check> {
     out
 }
 
-/// The window's background light: the average colour of the canvas's left, middle and right
-/// thirds.
+/// The average colours of the canvas's left, middle and right thirds.
 pub fn glow_colours(canvas: &Canvas) -> [slint::Color; 3] {
     let third = WIDTH / 3;
     std::array::from_fn(|i| {
@@ -1083,8 +1074,8 @@ pub fn glow_colours(canvas: &Canvas) -> [slint::Color; 3] {
     })
 }
 
-/// What the schedule shows now, with the line Home shows under it: the rule that holds, else the
-/// period on; nothing while a change by hand holds them.
+/// The lighting of the schedule and its description: the rule that holds, else the period that is
+/// on; `None` while a change by hand holds them.
 pub fn scheduled(
     s: &Schedule,
     active: Option<usize>,
@@ -1123,7 +1114,7 @@ fn when_text(when: &When) -> String {
     }
 }
 
-/// The place of a rule's condition in the page's list.
+/// The index of a rule's condition in the page's list.
 pub fn rule_kind(when: &When) -> i32 {
     match when {
         When::App(_) => 0,
@@ -1137,9 +1128,9 @@ pub fn rule_kind(when: &When) -> i32 {
     }
 }
 
-/// Fills the Automation page: the rules, which one holds (`rule`), and the apps and displays to
-/// pick from: those with a window open and those in use now (`present`, kept from the last time),
-/// plus each rule's own.
+/// Fills the Automation page: the rules, the one that holds (`rule`), and the apps and displays to
+/// pick from. `present` holds the open apps and the displays in use (`None` keeps the last lists);
+/// the rules' own are added.
 pub fn show_rules(
     ui: &MainWindow,
     s: &Schedule,
@@ -1214,8 +1205,7 @@ pub fn show_rules(
     g.set_rules(ModelRc::new(VecModel::from(rules)));
 }
 
-/// The layers the board draws now: the schedule's effect or scene while it shows one
-/// (`scheduled`), otherwise `own`, what was set by hand.
+/// The layers that run: those of `lighting` from the schedule, otherwise `own`.
 pub fn layers_now(lighting: Option<&Lighting>, own: Vec<Layer>, scenes: &Scenes) -> Vec<Layer> {
     match lighting {
         Some(Lighting::Off) => Vec::new(),
@@ -1234,11 +1224,11 @@ fn color([r, g, b]: [u8; 3]) -> slint::Color {
 }
 
 thread_local! {
-    /// The output each entry after the first of the Scenes page's target list stands for.
+    /// The output number of each entry after the first in the Scenes page's target list.
     static TARGETS: std::cell::RefCell<Vec<u8>> = std::cell::RefCell::new(vec![1, 2, 3]);
 }
 
-/// Names every output in the Scenes page's target list: the headers, then the network devices.
+/// Lists every output as a target on the Scenes page.
 pub fn set_targets(ui: &MainWindow, setup: &mut Setup) {
     let numbers = setup.numbers();
     let mut names = vec![slint::SharedString::from("All devices")];
@@ -1290,14 +1280,14 @@ pub fn layer_view(l: &Layer) -> LayerView {
 /// The whole canvas as a box (x, y, width, height in canvas pixels).
 pub const WHOLE: [f32; 4] = [0.0, 0.0, WIDTH as f32, HEIGHT as f32];
 
-/// Where part `bit`'s switch sits among `e`'s settings.
+/// The index of part `bit`'s switch in the settings of `e`.
 fn part_index(e: &Effect, bit: u8) -> Option<usize> {
     e.params()
         .iter()
         .position(|p| matches!(*p, Param::Part { bit: b, .. } if b == bit))
 }
 
-/// The parts of `e`, the top one first, each with its first colour.
+/// The parts of `e`, top first, each with its first colour.
 pub fn part_views(e: &Effect) -> Vec<PartView> {
     let params = e.params();
     let (order, count) = e.parts();
@@ -1336,8 +1326,8 @@ pub fn part_views(e: &Effect) -> Vec<PartView> {
         .collect()
 }
 
-/// The settings of the thing chosen on the Scenes page: part `bit`'s own, or with none the
-/// layer's (those outside its parts). Part switches and events are listed elsewhere.
+/// The settings of part `bit`, or without one the settings outside any part; part switches and
+/// events are left out.
 pub fn detail_rows(e: &Effect, bit: Option<u8>) -> Vec<ParamView> {
     let rows = param_rows(e);
     let own = |r: &ParamView| ParamView {
@@ -1360,8 +1350,7 @@ pub fn detail_rows(e: &Effect, bit: Option<u8>) -> Vec<ParamView> {
     }
 }
 
-/// Fills the Scenes page's panel for the chosen layer or part of `scene`: its settings and the
-/// layer's game events.
+/// Fills the Scenes page's panel for the chosen layer or part of `scene`.
 pub fn show_details(ui: &MainWindow, scene: &Scene) {
     let g = ui.global::<SceneState>();
     let Some(l) = usize::try_from(g.get_layer())
@@ -1379,8 +1368,8 @@ pub fn show_details(ui: &MainWindow, scene: &Scene) {
     g.set_events(event_row(&l.effect).unwrap_or_default());
 }
 
-/// Shows `fresh` in `rows` in place when it has as many rows (a slider being dragged keeps its
-/// hold); false when the caller must list it anew.
+/// Updates `rows` to `fresh` in place, so a dragged slider keeps its hold; false when the number of
+/// rows differs.
 pub fn refresh_rows(rows: &ModelRc<ParamView>, fresh: Vec<ParamView>) -> bool {
     if fresh.len() != rows.row_count() {
         return false;
@@ -1393,10 +1382,9 @@ pub fn refresh_rows(rows: &ModelRc<ParamView>, fresh: Vec<ParamView>) -> bool {
     true
 }
 
-/// The boxes of a scene's canvas from the lowest up: each layer from the bottom, every part of
-/// its effect that is on (its slots marked), or its area. Things over the whole canvas go in the
-/// second list, each with its place in rows along the top (`x` and `w` in pixels, `y` the row).
-/// `picked` things are marked. Only layers drawn on canvas `shown` are there.
+/// The boxes of a scene on canvas `shown`, lowest first: the parts of each layer that are on, or
+/// its area; `picked` ones are marked. Items over the whole canvas go in the second list, placed in
+/// rows (`x` and `w` in pixels, `y` the row).
 pub fn scene_boxes(scene: &Scene, picked: &[Item], shown: u16) -> (Vec<SceneBox>, Vec<SceneBox>) {
     let (mut boxes, mut pills) = (Vec::new(), Vec::new());
     for (j, l) in scene.layer.iter().enumerate().rev() {
@@ -1460,8 +1448,8 @@ pub fn scene_boxes(scene: &Scene, picked: &[Item], shown: u16) -> (Vec<SceneBox>
             put(Item::Part(j, bit), &p.label, p.colour, b, cells);
         }
     }
-    // widths from an estimate of the text (11 px, about 6.2 px a character), wrapping before
-    // the narrowest canvas
+    // widths estimated at 6.2 px a character; rows wrap at 560 px, the width of the narrowest
+    // canvas
     let (mut x, mut row) = (0.0, 0.0);
     for p in &mut pills {
         let w = (p.label.chars().count() + 8) as f32 * 6.2 + 18.0;
@@ -1474,8 +1462,7 @@ pub fn scene_boxes(scene: &Scene, picked: &[Item], shown: u16) -> (Vec<SceneBox>
     (boxes, pills)
 }
 
-/// Each placed component's extent on the canvas (x, y, width, height in canvas pixels), around
-/// its LEDs, for boxes to snap to.
+/// The bounds of each placed component's LEDs (x, y, width, height in canvas pixels).
 pub fn device_rects(setup: &mut Setup) -> Vec<[f32; 4]> {
     let mut out = Vec::new();
     for n in setup.numbers() {
@@ -1493,7 +1480,7 @@ pub fn device_rects(setup: &mut Setup) -> Vec<[f32; 4]> {
     out
 }
 
-/// The setup with layout `name` in use (the one in use already for an empty or unknown name).
+/// A copy of the setup with layout `name` in use; an empty or unknown name keeps the present one.
 pub fn in_layout(setup: &Setup, name: &str) -> Setup {
     let mut s = setup.clone();
     if !name.is_empty() {
@@ -1502,7 +1489,7 @@ pub fn in_layout(setup: &Setup, name: &str) -> Setup {
     s
 }
 
-/// The thing a `SceneBox` (or a component, kind 2) stands for.
+/// The item of a `SceneBox` (kind 0 or 1) or of a component (kind 2).
 pub fn item_of(kind: i32, a: i32, b: i32) -> Item {
     let (a, b) = (a.max(0) as usize, b.max(0) as usize);
     match kind {
@@ -1512,8 +1499,8 @@ pub fn item_of(kind: i32, a: i32, b: i32) -> Item {
     }
 }
 
-/// Marks the picked things on the scene canvas in place (a box being pressed keeps its hold),
-/// with their count and whether one of them is in a group of `scene`.
+/// Marks the picked items on the scene canvas in place, and sets their count and whether one is in
+/// a group of `scene`.
 pub fn mark_picked(ui: &MainWindow, scene: &Scene, picked: &[Item]) {
     let g = ui.global::<SceneState>();
     for rows in [g.get_boxes(), g.get_pills()] {
@@ -1557,9 +1544,8 @@ fn refresh_bools(rows: &ModelRc<bool>, fresh: &[bool]) -> bool {
     true
 }
 
-/// Moves or resizes a thing of `scene`, a layer's area or a part's box: `to` gives its new box
-/// from the old one (x, y, width, height in canvas pixels), kept on the canvas. A layer over the
-/// whole canvas and components stay.
+/// Changes the box of a layer's area or a part to `to(old box)` (x, y, width, height in canvas
+/// pixels), kept on the canvas. Whole-canvas layers and components do not change.
 pub fn move_item(scene: &mut Scene, item: Item, to: impl Fn([f32; 4]) -> [f32; 4]) {
     match item {
         Item::Layer(j) => {
@@ -1581,8 +1567,7 @@ pub fn move_item(scene: &mut Scene, item: Item, to: impl Fn([f32; 4]) -> [f32; 4
     }
 }
 
-/// The move (`dx`, `dy`) cut short so that every box (x, y, width, height) stays on the canvas:
-/// things moved together keep their places to each other.
+/// The move (`dx`, `dy`) shortened so that every box (x, y, width, height) stays on the canvas.
 pub fn kept_together(boxes: &[[f32; 4]], dx: f32, dy: f32) -> (f32, f32) {
     let cut = |d: f32, axis: usize, size: usize| {
         boxes.iter().fold(d, |d, b| {
@@ -1593,8 +1578,8 @@ pub fn kept_together(boxes: &[[f32; 4]], dx: f32, dy: f32) -> (f32, f32) {
     (cut(dx, 0, WIDTH), cut(dy, 1, HEIGHT))
 }
 
-/// How far to shift a box (x, y, width, height) so its nearest edge lands on a device edge
-/// within 4 pixels, across and down; a resize moves only the right and bottom edges.
+/// The shift that puts the nearest edge of a box (x, y, width, height) on a device edge within 4
+/// pixels, across and down; `resize` considers only the right and bottom edges.
 pub fn snap(b: [f32; 4], devices: &[[f32; 4]], resize: bool) -> (f32, f32) {
     let nearest = |edges: &[f32], lines: &mut dyn Iterator<Item = f32>| {
         lines
@@ -1615,12 +1600,12 @@ pub fn snap(b: [f32; 4], devices: &[[f32; 4]], resize: bool) -> (f32, f32) {
     )
 }
 
-/// The layer a row of the Scenes page shows; choosing another effect starts from its defaults.
+/// The layer of a row on the Scenes page; a new effect starts from its defaults.
 pub fn layer_from(v: &LayerView, old: &Layer) -> Layer {
     let kind = Kind::ALL[v.kind.clamp(0, Kind::ALL.len() as i32 - 1) as usize];
     let effect = if kind != old.effect.kind {
         let d = kind.defaults();
-        // on a layer, the background (or idle colour) of a reactive effect is black, so it is see-through
+        // on a layer, the background of a reactive effect is black, so it is see-through
         let behind = matches!(
             kind,
             Kind::Typing
@@ -1651,7 +1636,7 @@ pub fn layer_from(v: &LayerView, old: &Layer) -> Layer {
         blend: match [Blend::Normal, Blend::Add, Blend::Replace, Blend::Lit]
             [v.blend.clamp(0, 3) as usize]
         {
-            // an effect that follows an input draws marks on black: only they show, over the layers under it
+            // effects that follow an input draw on black, so only their lit parts show
             _ if kind != old.effect.kind && kind.follows_input() => Blend::Lit,
             Blend::Lit if kind != old.effect.kind => Blend::Normal,
             b => b,
@@ -1659,7 +1644,7 @@ pub fn layer_from(v: &LayerView, old: &Layer) -> Layer {
         opacity: v.opacity.round().clamp(0.0, 100.0) as u8,
         visible: v.visible,
         follows: Follows::ALL[v.follows.clamp(0, Follows::ALL.len() as i32 - 1) as usize],
-        // set on its own (`area_from`); an effect made of parts, newly chosen, places its parts instead
+        // set by `area_from`; a new effect made of parts places its parts instead
         area: old
             .area
             .filter(|_| kind == old.effect.kind || kind.part_order().is_empty()),
@@ -1691,7 +1676,7 @@ pub fn show_scenes(ui: &MainWindow, scenes: &Scenes) {
     g.set_names(ModelRc::new(VecModel::from(names)));
 }
 
-/// Shows the scenes' names as they are now without a new list, so what is chosen stays chosen.
+/// Updates the scenes' names in place, which keeps the selection.
 pub fn name_scenes(ui: &MainWindow, scenes: &Scenes) {
     let g = ui.global::<SceneState>();
     let (rows, names) = (g.get_scenes(), g.get_names());
@@ -1706,7 +1691,7 @@ pub fn name_scenes(ui: &MainWindow, scenes: &Scenes) {
     }
 }
 
-/// The old and the new name when one scene was renamed between two lists.
+/// The old and new name when exactly one scene was renamed between two lists.
 pub fn renamed(before: &[Scene], after: &[Scene]) -> Option<(String, String)> {
     let has = |all: &[Scene], name: &str| all.iter().any(|s| s.name == name);
     let mut pairs = before.iter().zip(after);
@@ -1715,7 +1700,7 @@ pub fn renamed(before: &[Scene], after: &[Scene]) -> Option<(String, String)> {
         .then(|| (b.name.clone(), a.name.clone()))
 }
 
-/// `name`, or with a number after it when a scene has it: rules and periods find a scene by name.
+/// `name`, with a number after it when a scene has it: rules and periods find scenes by name.
 pub fn free_name(all: &[Scene], name: &str) -> String {
     let numbered = (2..).map(|n| format!("{name} ({n})"));
     std::iter::once(name.to_string())
@@ -1737,7 +1722,7 @@ pub fn runs_scene(s: &Schedule, name: &str) -> bool {
         .any(|l| matches!(l, Lighting::Scene(n) if n == name))
 }
 
-/// The periods and rules that run the scene `old` run it by its new name.
+/// Replaces the scene name `old` by `new` in periods and rules.
 pub fn rename_in_schedule(s: &mut Schedule, old: &str, new: &str) {
     for l in lightings(s) {
         if matches!(l, Lighting::Scene(n) if n == old) {
@@ -1746,8 +1731,7 @@ pub fn rename_in_schedule(s: &mut Schedule, old: &str, new: &str) {
     }
 }
 
-/// Colours each LED of `items` (the Layout page's or a scene's) with what `colour` gives it (by
-/// header or network device number and LED, from the first of that output).
+/// Colours each LED of `items` with `colour(output number, LED on that output)`.
 pub fn colour_dots(items: &ModelRc<LayoutItem>, colour: impl Fn(i32, usize) -> Option<[u8; 3]>) {
     for item in items.iter().filter(|i| i.placed) {
         for dots in [&item.dots, &item.extra] {
@@ -1768,7 +1752,7 @@ pub fn colour_dots(items: &ModelRc<LayoutItem>, colour: impl Fn(i32, usize) -> O
     }
 }
 
-/// A header or network device number from the UI, within the range there can be.
+/// An output number from the UI, clamped to the valid range.
 pub fn header_number(n: i32) -> u8 {
     n.clamp(
         1,
@@ -1776,7 +1760,7 @@ pub fn header_number(n: i32) -> u8 {
     ) as u8
 }
 
-/// The row of header or network device `n` in the Devices list's model.
+/// The row of output `n` in the Devices list.
 pub fn row_of(headers: &impl Model<Data = HeaderView>, n: u8) -> Option<usize> {
     (0..headers.row_count()).find(|&i| {
         headers
@@ -1785,8 +1769,8 @@ pub fn row_of(headers: &impl Model<Data = HeaderView>, n: u8) -> Option<usize> {
     })
 }
 
-/// Tells the Devices list how many network devices, Dynamic Lighting arrays and USB devices the
-/// setup has (the OpenRGB zones are listed between the first two).
+/// Sets the numbers of network devices, Dynamic Lighting arrays and USB devices in the Devices
+/// list.
 pub fn set_counts(ui: &MainWindow, setup: &Setup) {
     let count = |first: u8, max: u8| {
         setup
@@ -1812,9 +1796,8 @@ pub fn set_counts(ui: &MainWindow, setup: &Setup) {
     );
 }
 
-/// Where an output's packets come from, by rank (`HeaderSetup::source`): a USB output as its
-/// data says; WLED and Dynamic Lighting arrays follow their makers' own protocol, OpenRGB zones
-/// an established lighting app.
+/// The rank of an output's source (`HeaderSetup::source`); without one, OpenRGB zones and USB
+/// outputs are 2, others 1.
 pub fn source(h: &shimmer_config::HeaderSetup) -> u8 {
     match h.source {
         0 if h.address.starts_with(shimmer_config::OPENRGB) => 2,
@@ -1824,8 +1807,8 @@ pub fn source(h: &shimmer_config::HeaderSetup) -> u8 {
     }
 }
 
-/// Every header and network device, in the Devices list's order.
-/// How many devices each Devices list filter shows: all, on, off, needs testing, held back.
+/// How many devices each filter of the Devices list shows: all, on, off, untested, held back or
+/// failing.
 pub fn device_counts(views: &[HeaderView]) -> [i32; 5] {
     let n = |f: &dyn Fn(&HeaderView) -> bool| views.iter().filter(|h| f(h)).count() as i32;
     [
@@ -1837,6 +1820,7 @@ pub fn device_counts(views: &[HeaderView]) -> [i32; 5] {
     ]
 }
 
+/// Every output for the Devices list, in its order.
 pub fn header_views(setup: &mut Setup, blinking: &[[u16; 3]]) -> Vec<HeaderView> {
     setup
         .numbers()
@@ -1850,16 +1834,15 @@ pub fn hhmm(minute: u16) -> String {
     format!("{:02}:{:02}", minute / 60, minute % 60)
 }
 
-/// Where a time stands in the page's list: the clock, sunrise, sunset.
+/// The index of a time's kind in the page's list: clock, sunrise, sunset.
 fn sun_kind(s: Option<shimmer_api::Sun>) -> i32 {
     s.map_or(0, |s| 1 + i32::from(s.set))
 }
 
-/// How far from the sun's time a period can start or end, in the words of the page's list; dragging
-/// its edge on the week gives any other.
+/// The offsets from sunrise or sunset the page's list offers, in minutes.
 const SUN_OFFSETS: [i16; 7] = [-60, -30, -15, 0, 15, 30, 60];
 
-/// "30 min before", "At the time", "1 h 10 min after".
+/// An offset in minutes as text.
 fn offset_text(minutes: i16) -> String {
     let (h, m) = (minutes.unsigned_abs() / 60, minutes.unsigned_abs() % 60);
     let long = match (h, m) {
@@ -1874,7 +1857,7 @@ fn offset_text(minutes: i16) -> String {
     }
 }
 
-/// The offsets to choose from, with `s`'s own among them, and which it is.
+/// The offsets to choose from, including that of `s`, and its index.
 fn sun_offsets(s: Option<shimmer_api::Sun>) -> (Vec<i16>, usize) {
     let own = s.map_or(0, |s| s.minutes);
     let mut all = SUN_OFFSETS.to_vec();
@@ -1885,13 +1868,13 @@ fn sun_offsets(s: Option<shimmer_api::Sun>) -> (Vec<i16>, usize) {
     (all, at)
 }
 
-/// The minutes of choice `i` in the list shown for `s`.
+/// The minutes of choice `i` in the list for `s`.
 pub fn sun_offset(s: Option<shimmer_api::Sun>, i: i32) -> i16 {
     (sun_offsets(s).0.get(i.max(0) as usize)).map_or(0, |m| *m)
 }
 
-/// The line under "Lighting now" for the next period of a schedule that is followed: its name
-/// and when it starts, from `day` (0 Monday) and `minute` now; empty when there is none.
+/// The next period's name and start as text, from `day` (0 Monday) and `minute`; empty when the
+/// schedule is off or has none.
 pub fn next_period(s: &Schedule, day: u8, minute: u16) -> String {
     const DAYS: [&str; 7] = [
         "Monday",
@@ -1914,15 +1897,15 @@ pub fn next_period(s: &Schedule, day: u8, minute: u16) -> String {
     format!("{} {when}at {}", p.name, hhmm(p.start))
 }
 
-/// HH:MM (or H:MM) to minutes since midnight, 24:00 allowed.
+/// HH:MM or H:MM as minutes since midnight, up to 24:00.
 pub fn parse_hhmm(text: &str) -> Option<u16> {
     let (h, m) = text.trim().split_once(':')?;
     let (h, m): (u16, u16) = (h.parse().ok()?, m.parse().ok()?);
     (m < 60 && h * 60 + m <= 1440).then_some(h * 60 + m)
 }
 
-/// The Schedule page's lighting choice: 0 lights off, 1 own lighting, then the effects, then the
-/// scenes in list order (a scene that no longer exists shows as own lighting, as it runs).
+/// The index of a lighting choice: 0 lights off, 1 own lighting, then the effects, then the scenes;
+/// a missing scene counts as own lighting.
 pub fn lighting_index(l: &Lighting, scenes: &Scenes) -> i32 {
     match l {
         Lighting::Off => 0,
@@ -1960,7 +1943,7 @@ pub fn lighting_from(i: i32, scenes: &Scenes) -> Lighting {
     }
 }
 
-/// Fills the Schedule page: the periods, which one is on, and the hold banner.
+/// Fills the Schedule page and the rules.
 pub fn show_schedule(
     ui: &MainWindow,
     s: &Schedule,
@@ -1969,7 +1952,7 @@ pub fn show_schedule(
     held_at: Option<u16>,
     scenes: &Scenes,
 ) {
-    // one swatch colour per lighting choice, so the same lighting looks the same across the week
+    // one colour per lighting choice
     const SWATCH: [u32; 10] = [
         0x4A525A, 0x3E78B2, 0xFF3B3B, 0xFF7A2F, 0x3B6BFF, 0x22D3EE, 0xFFB020, 0xA855F7, 0xC8CCFF,
         0x2BD96B,
@@ -2047,9 +2030,8 @@ pub fn show_schedule(
     g.set_now(minute.into());
 }
 
-/// Each effect's first frame with its default settings at half size, as its Effects tile shows
-/// it; none for effects that follow an input or start (nearly) dark, whose tiles keep their
-/// drawn look.
+/// Each effect's first frame with its default settings at half size; empty for effects that follow
+/// an input or start nearly dark.
 pub fn effect_thumbs() -> Vec<slint::Image> {
     let (mut canvas, mut picture) = (Canvas::default(), Canvas::default());
     Kind::ALL
@@ -2068,7 +2050,7 @@ pub fn effect_thumbs() -> Vec<slint::Image> {
                 &mut [],
                 Some(&mut picture),
             );
-            // under one pixel in fifty lit: too dark to tell the effect by
+            // fewer than one pixel in fifty lit
             let lit = picture
                 .px
                 .iter()
@@ -2092,7 +2074,7 @@ pub fn hex(c: slint::Color) -> String {
     format!("#{:02X}{:02X}{:02X}", c.red(), c.green(), c.blue())
 }
 
-/// The colour a typed `#RRGGBB` or `#RGB` code names (the `#` optional), or `old`.
+/// The colour of a `#RRGGBB` or `#RGB` code (the `#` optional), or `old`.
 pub fn parse_hex(text: &str, old: slint::Color) -> slint::Color {
     let t = text.trim().trim_start_matches('#');
     let t = match t.len() {
@@ -2107,7 +2089,7 @@ pub fn parse_hex(text: &str, old: slint::Color) -> slint::Color {
     }
 }
 
-/// Lets the colour wheel turn colours into hex codes and back.
+/// Connects the colour wheel's hex conversions.
 pub fn colour_text(ui: &MainWindow) {
     let g = ui.global::<ColourText>();
     g.on_hex(|c| hex(c).into());
@@ -2279,7 +2261,7 @@ mod tests {
         );
     }
 
-    // the pages list the effects by index into Kind::ALL, so their lists must match it in order
+    // the pages list the effects by index into `Kind::ALL`
     #[test]
     fn the_pages_list_every_effect_in_order() {
         let names: Vec<_> = shimmer_api::Kind::ALL.iter().map(|k| k.name()).collect();
@@ -2428,12 +2410,11 @@ mod tests {
             layer: vec![Layer::whole(Kind::Dota2.defaults())],
             ..Default::default()
         };
-        // Health starts in its own band; moved and pushed past the edge, it stays on the canvas
+        // pushed past the edge, a part stays on the canvas
         let health = Item::Part(0, 0);
         move_item(&mut s, health, |[x, y, w, h]| [x + 500.0, y + 20.0, w, h]);
         assert_eq!(s.layer[0].effect.place(0), [0.0, 20.0, 320.0, 75.0]);
-        // the panel: Dota 2 keeps every setting in a part; Items has two colours and its fill
-        // direction; Fire's settings are all the layer's
+        // every setting of Dota 2 is in a part, every setting of Fire is the layer's
         let dota = &s.layer[0].effect;
         assert!(super::detail_rows(dota, None).is_empty());
         let items = super::detail_rows(dota, Some(3));
@@ -2452,12 +2433,12 @@ mod tests {
         };
         move_item(&mut plain, Item::Layer(0), |_| [1.0, 1.0, 50.0, 50.0]);
         assert_eq!(plain.layer[0].area, None);
-        // an edge 3 pixels from a device edge lands on it; 6 away it stays
+        // an edge 3 pixels from a device edge snaps, one 6 pixels away does not
         let device = [[100.0, 40.0, 60.0, 30.0]];
         assert_eq!(snap([97.0, 0.0, 20.0, 20.0], &device, false), (3.0, 0.0));
         assert_eq!(snap([94.0, 0.0, 20.0, 20.0], &device, false), (0.0, 0.0));
         assert_eq!(snap([0.0, 0.0, 158.0, 69.0], &device, true), (2.0, 1.0));
-        // a time dragged off the sun stays in its list
+        // an offset outside the list is added to it
         let sun = |minutes| Some(shimmer_api::Sun { set: true, minutes });
         assert_eq!(super::sun_offsets(sun(-30)).1, 1);
         assert_eq!(super::sun_offsets(sun(-42)).1, 1);
@@ -2466,7 +2447,7 @@ mod tests {
             [-42, 0, 60, 70].map(super::offset_text),
             ["42 min before", "On time", "1 h after", "1 h 10 min after"]
         );
-        // two boxes moved together stop where the first meets an edge
+        // boxes moved together stop where the first meets an edge
         let two = [[20.0, 30.0, 127.0, 80.0], [150.0, 50.0, 160.0, 100.0]];
         assert_eq!(super::kept_together(&two, 20.0, 60.0), (10.0, 50.0));
         assert_eq!(super::kept_together(&two, -50.0, -10.0), (-20.0, -10.0));
@@ -2512,7 +2493,7 @@ mod tests {
     }
 }
 
-/// A fade as the number shown beside its unit (`fade_in_minutes`).
+/// A fade as a number in the unit of `fade_in_minutes`.
 pub fn fade_text(seconds: u32) -> String {
     (if fade_in_minutes(seconds) {
         seconds / 60
@@ -2522,12 +2503,12 @@ pub fn fade_text(seconds: u32) -> String {
     .to_string()
 }
 
-/// Whether a fade shows in minutes: whole minutes only.
+/// Whether a fade shows in minutes: only whole minutes do.
 pub fn fade_in_minutes(seconds: u32) -> bool {
     seconds >= 60 && seconds % 60 == 0
 }
 
-/// A fade typed as a number of seconds or minutes, at most a day; none when it is not a number.
+/// A typed number of seconds or minutes as seconds, at most a day; `None` when it is not a number.
 pub fn fade_from(text: &str, minutes: bool) -> Option<u32> {
     let n: f32 = text
         .trim()
@@ -2538,7 +2519,7 @@ pub fn fade_from(text: &str, minutes: bool) -> Option<u32> {
     Some(((if minutes { n * 60.0 } else { n }).round() as u32).min(86_400))
 }
 
-/// Another period on at some minute of the week together with period `i`.
+/// Another period that is on at the same time as period `i` at some minute of the week.
 pub fn overlapping(s: &Schedule, i: usize) -> Option<usize> {
     let week = (0..7u8).flat_map(|d| (0..1440u16).map(move |m| (d, m)));
     week.filter(|&(d, m)| s.period[i].since(d, m).is_some())
@@ -2558,7 +2539,7 @@ pub fn show_resources(
 ) {
     ui.global::<Performance>()
         .set_handles(handles.to_string().into());
-    let rising = growth.is_some_and(|g| g > 1.0); // the leak rule (docs/testing.md)
+    let rising = growth.is_some_and(|g| g > 1.0); // growth limit in MB/h
     ui.set_memory(format!("{mb:.1} MB").into());
     ui.set_memory_rising(rising);
     let s = ui.global::<HomeState>();
@@ -2573,11 +2554,11 @@ pub fn show_resources(
     s.set_rising(rising);
 }
 
-/// The times each turn of the shuffle can last, in minutes, as the Home page lists them.
+/// The choices for the length of a shuffle turn, in minutes.
 pub const SHUFFLE_TIMES: [u16; 5] = [5, 15, 30, 60, 24 * 60];
 
-/// Fills the Shuffle card: its settings, and every scene and effect that can take a turn. An effect
-/// that follows a game is left out: without its game it shows nothing.
+/// Fills the Shuffle card: its settings and every scene and effect that can take a turn. Game
+/// effects are left out.
 pub fn show_shuffle(ui: &MainWindow, set: &Shuffle, scenes: &Scenes) {
     let scene = |s: &shimmer_api::Scene| ShuffleChoice {
         name: s.name.as_str().into(),
@@ -2599,7 +2580,7 @@ pub fn show_shuffle(ui: &MainWindow, set: &Shuffle, scenes: &Scenes) {
     let choices: Vec<_> = scenes.scene.iter().map(scene).chain(effects).collect();
     let g = ui.global::<ShuffleState>();
     g.set_count(choices.iter().filter(|c| c.marked).count() as i32);
-    // the same rows are kept, so an open list stays where it was scrolled to
+    // updated in place, so an open list keeps its scroll position
     let shown = g.get_choices();
     if shown.row_count() == choices.len() {
         for (i, c) in choices.into_iter().enumerate() {
@@ -2616,7 +2597,7 @@ pub fn show_shuffle(ui: &MainWindow, set: &Shuffle, scenes: &Scenes) {
     g.set_order((!set.random).into());
 }
 
-/// Marks a scene or effect to take a turn, or takes the mark away.
+/// Adds a scene or effect to the shuffle, or removes it.
 pub fn mark_turn(set: &mut Shuffle, choice: &ShuffleChoice) {
     fn flip<T: PartialEq>(list: &mut Vec<T>, item: T) {
         match list.iter().position(|i| *i == item) {
@@ -2630,8 +2611,8 @@ pub fn mark_turn(set: &mut Shuffle, choice: &ShuffleChoice) {
     }
 }
 
-/// Fills the Home page's "Now" line: what the schedule shows (`scheduled`), else what was set by
-/// hand (`effect`, or the scene named `running`), and whether a change by hand holds the schedule.
+/// Fills the Home page's "Now" line: the schedule's lighting (`scheduled`), else the effect or
+/// scene set by hand; `held` tells that the schedule is paused.
 pub fn show_now(
     ui: &MainWindow,
     scheduled: Option<(&Lighting, String)>,
@@ -2675,7 +2656,7 @@ fn status_index(s: &FoundStatus) -> i32 {
     }
 }
 
-/// Fills Devices, Other devices: the groups that have a device, in the daemon's order.
+/// Fills Devices, Other devices: the devices grouped by status.
 pub fn show_found(ui: &MainWindow, found: &[Found]) {
     let groups: Vec<FoundGroup> = (0..4)
         .filter_map(|g| {
@@ -2714,9 +2695,8 @@ pub fn show_found(ui: &MainWindow, found: &[Found]) {
     s.set_scanned(true);
 }
 
-/// The problem report the About section copies: the version, Windows, how the window runs, the
-/// devices found, and the last lines of the log and of the crash record. The user's profile folder
-/// and account name are replaced, so the report names no one.
+/// The problem report: `head`, the devices found, and the last lines of the log and the crash
+/// record. The profile folder and account name are replaced.
 pub fn problem_report(head: &[(&str, String)], devices: &str, log: &str, crash: &str) -> String {
     let tail = |text: &str, n: usize| {
         let lines: Vec<&str> = text.lines().collect();
@@ -2741,8 +2721,8 @@ pub fn problem_report(head: &[(&str, String)], devices: &str, log: &str, crash: 
     )
 }
 
-/// `text` with the profile folder `profile` written as %USERPROFILE% and the account name
-/// `user` (as a whole word) as <user>; letters compare in either case.
+/// `text` with the folder `profile` replaced by %USERPROFILE% and the whole word `user` by <user>,
+/// in any case.
 pub fn anonymous(text: &str, profile: Option<&str>, user: Option<&str>) -> String {
     let swap = |text: &str, what: &str, with: &str, word: bool| {
         if what.len() < 2 {
@@ -2772,8 +2752,7 @@ pub fn anonymous(text: &str, profile: Option<&str>, user: Option<&str>) -> Strin
     swap(&text, user.unwrap_or(""), "<user>", true)
 }
 
-/// The device report: what was found, with IDs and HID usages, as plain text to attach to a
-/// request for support. Nothing in it identifies one unit (no serial numbers or paths).
+/// The device report as text: each device's IDs and HID usages, without serial numbers or paths.
 pub fn device_report(version: &str, found: &[Found]) -> String {
     let mut out = format!(
         "Shimmer RGB device report\nShimmer RGB version: {version}\nDevices: {}\n",
@@ -2807,9 +2786,8 @@ pub fn device_report(version: &str, found: &[Found]) -> String {
     out
 }
 
-/// The results a report from the Devices page can give, by kind: 0 it works, 1 some LEDs are
-/// wrong, 2 the lights do not change, 3 it stopped answering, 4 something else. Each is one of
-/// the answers the device report form lists, except 3, which has a form of its own.
+/// The results of a report by kind. All but 3 are answers of the device report form; 3 has a form
+/// of its own.
 const RESULTS: [&str; 5] = [
     "Works fully",
     "Works, but some LEDs are wrong",
@@ -2818,10 +2796,8 @@ const RESULTS: [&str; 5] = [
     "Something else went wrong",
 ];
 
-/// A device report's fields, in the order the Devices page shows them: device, USB ID, the model
-/// it is driven as (when several share its ID), its marks, the result, and the versions.
-/// The device and address a report names. A light on the network goes by its maker: its name and
-/// address are the user's own.
+/// The device and address a report names. A network light is named by its maker only, as its name
+/// and address are private.
 fn reported(h: &HeaderView) -> (String, String) {
     match (
         h.network && !(h.usb || h.lamps || h.openrgb),
@@ -2833,6 +2809,7 @@ fn reported(h: &HeaderView) -> (String, String) {
     }
 }
 
+/// A device report's fields, in the order the Devices page shows them.
 fn report_fields(
     h: &HeaderView,
     kind: i32,
@@ -2868,8 +2845,7 @@ fn report_fields(
     fields
 }
 
-/// A device report as plain text, one field a line: what the Devices page shows before it is
-/// sent, and what Copy text copies.
+/// A device report as text, one field a line.
 pub fn report_text(h: &HeaderView, kind: i32, version: &str, windows: &str) -> String {
     report_fields(h, kind, version, windows)
         .iter()
@@ -2878,8 +2854,8 @@ pub fn report_text(h: &HeaderView, kind: i32, version: &str, windows: &str) -> S
         .join("\n")
 }
 
-/// The link that opens the device report form on GitHub with `report_text`'s fields filled in;
-/// a device that stopped answering gets the device problem form.
+/// The link to the device report form on GitHub with the fields filled in, or to the device problem
+/// form for kind 3.
 pub fn report_link(h: &HeaderView, kind: i32, version: &str, windows: &str) -> String {
     let fields = report_fields(h, kind, version, windows);
     let get = |k: &str| {
@@ -2919,7 +2895,7 @@ pub fn report_link(h: &HeaderView, kind: i32, version: &str, windows: &str) -> S
     format!("{ISSUES}/new?{}", query.join("&"))
 }
 
-/// The issue form for a device Shimmer RGB does not know or lists wrongly.
+/// The link to the form for a device that is unknown or listed wrongly.
 pub fn request_link(version: &str, windows: &str) -> String {
     let more = format!("Shimmer RGB {version}, Windows {windows}");
     format!(
@@ -2942,8 +2918,8 @@ fn encode(s: &str) -> String {
         .collect()
 }
 
-/// The name `shimmer_platform::hotkey` knows for a key the window reports as `text`; none for a
-/// modifier on its own or a key a hotkey cannot use.
+/// The name `shimmer_platform::hotkey` uses for the key reported as `text`; `None` for a modifier
+/// alone or a key a hotkey cannot use.
 pub fn key_name(text: &str) -> Option<String> {
     let mut chars = text.chars();
     let (Some(c), None) = (chars.next(), chars.next()) else {
@@ -2988,7 +2964,7 @@ mod key_tests {
     }
 }
 
-/// The games on the Inputs page, in its row order.
+/// The games on the Inputs page, in row order.
 pub const INPUT_GAMES: [Kind; 6] = [
     Kind::CounterStrike,
     Kind::Dota2,
@@ -2998,14 +2974,14 @@ pub const INPUT_GAMES: [Kind; 6] = [
     Kind::FlightSim,
 ];
 
-/// Fills the Inputs page with what the inputs give now and which of them run (`source` bits).
+/// Fills the Inputs page with the input values and the inputs that run (`source` bits).
 pub fn show_inputs(ui: &MainWindow, i: &shimmer_api::Inputs, running: u8) {
     let g = ui.global::<InputsState>();
     g.set_running(running.into());
     g.set_audio(ModelRc::new(VecModel::from(i.audio[..4].to_vec()))); // level, bass, middle, treble
     g.set_load(i.load);
     g.set_graphics_load(i.graphics_load);
-    // four pixels a cell each way, as smooth as the effect draws it
+    // four pixels a grid cell each way
     let picture = |at: fn(f32, f32) -> [f32; 3]| {
         let (w, h) = (shimmer_api::SCREEN.0 * 4, shimmer_api::SCREEN.1 * 4);
         let mut px = slint::SharedPixelBuffer::<slint::Rgb8Pixel>::new(w as u32, h as u32);
@@ -3014,7 +2990,7 @@ pub fn show_inputs(ui: &MainWindow, i: &shimmer_api::Inputs, running: u8) {
             let [r, g, b] = at(x / w as f32, y / h as f32).map(|v| v as u8);
             *p = slint::Rgb8Pixel { r, g, b };
         }
-        slint::Image::from_rgb8(px) // all black when the grid is empty
+        slint::Image::from_rgb8(px) // black when the grid is empty
     };
     if running & shimmer_api::source::SCREEN != 0 {
         g.set_screen(picture(shimmer_api::screen_at));
@@ -3024,16 +3000,15 @@ pub fn show_inputs(ui: &MainWindow, i: &shimmer_api::Inputs, running: u8) {
     }
 }
 
-/// Marks the games on the Inputs page whose data arrives now.
+/// Marks the games on the Inputs page that send data.
 pub fn show_receiving(ui: &MainWindow, games: &[Kind]) {
     let on: Vec<bool> = INPUT_GAMES.iter().map(|k| games.contains(k)).collect();
     ui.global::<InputsState>()
         .set_receiving(ModelRc::new(VecModel::from(on)));
 }
 
-/// Fills the Inputs page's output and display lists (the default and the main one first) and
-/// the sensitivity; returns the ids behind each list's rows. A choice no longer plugged in keeps
-/// a row of its own, so it stays chosen.
+/// Fills the Inputs page's output and display lists (the default first) and the sensitivity;
+/// returns the ids of each list's rows. A chosen device that is missing keeps a row.
 pub fn show_input_choices(
     ui: &MainWindow,
     outputs: &[(String, String)],
@@ -3082,12 +3057,12 @@ pub fn show_games_set_up(ui: &MainWindow, games: &[Kind]) {
         .set_set_up(ModelRc::new(VecModel::from(on)));
 }
 
-/// Seconds of frame counts Settings, Diagnostics keeps.
+/// Seconds of frame counts that Diagnostics keeps.
 pub const DIAG_SECONDS: usize = 60;
 
-/// Fills Settings, Diagnostics from each device's counts (drawn, shown, failed) a second, oldest
-/// first, against `fps` frames a second for each device; a device keeps up when it shows what
-/// was drawn for it (fewer frames are drawn while the lights stand still).
+/// Fills Diagnostics from each device's counts (drawn, shown, failed) per second, oldest first,
+/// against `fps` frames a second. A device keeps up when it shows at least 90 percent of the frames
+/// drawn for it.
 pub fn show_diagnostics(
     ui: &MainWindow,
     devices: &[(String, std::collections::VecDeque<[u32; 3]>)],
@@ -3096,7 +3071,7 @@ pub fn show_diagnostics(
     let g = ui.global::<DiagState>();
     let target = fps * devices.len() as u32;
     let share = |n: u32, of: u32| n as f32 / of.max(1) as f32;
-    // seconds line up at the newest; a device with a shorter history adds nothing to older seconds
+    // seconds line up at the newest
     let total: Vec<DiagSecond> = (0..DIAG_SECONDS)
         .map(|k| {
             let [mut shown, mut missed] = [0u32; 2];
@@ -3115,7 +3090,7 @@ pub fn show_diagnostics(
             }
         })
         .collect();
-    // each device by the name the Devices page gives it; its address when it has none there
+    // each device by its name on the Devices page, or its address without one
     let headers = ui.get_headers();
     let shown_name = |address: &str| {
         let key = address.strip_prefix(shimmer_config::USB).unwrap_or(address);
@@ -3156,8 +3131,8 @@ pub fn show_diagnostics(
     g.set_rows(ModelRc::new(VecModel::from(rows)));
 }
 
-/// A layer's area from the Scenes page (x, y, width, height in canvas pixels), kept on the
-/// canvas and at least 8 pixels each way; none for the whole canvas.
+/// A layer's area (x, y, width, height in canvas pixels), kept on the canvas and at least 8 pixels
+/// each way; `None` for the whole canvas.
 pub fn area_from(on: bool, x: f32, y: f32, w: f32, h: f32) -> Option<[f32; 4]> {
     use shimmer_canvas::{HEIGHT, WIDTH};
     let fit = |v: f32, low: f32, high: f32| {
@@ -3212,7 +3187,6 @@ mod report_tests {
             works.ends_with("&ids=04F2%3A1830&version=0.1.0-beta.1"),
             "{works}"
         );
-        // a light on the network is named by its maker only
         let mut lamp = HeaderView {
             network: true,
             name: "My bedroom".into(),

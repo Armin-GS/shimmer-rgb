@@ -1,5 +1,5 @@
-# Logitech G815. Output reports 11 of 20 bytes on HID interface 1 (usage FF43:0602). Volatile:
-# effects stored on the device, profiles and the save command are never sent.
+# Logitech G815: keys and zones as their ID and colour, then the commit. Volatile: stored effects,
+# profiles and the save command are never sent.
 report = "output"
 length = 20
 per_packet = 116

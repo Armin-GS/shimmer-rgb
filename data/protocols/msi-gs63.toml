@@ -1,5 +1,5 @@
-# MSI GS63 laptop keyboard: three zones. Feature reports 01 of 8 bytes: 02 40, the zone (01 to 07),
-# its colour and EC; zones 4 to 7 black. Volatile: the save command is never sent.
+# MSI GS63 laptop keyboard: 02 40, the zone, its colour, EC. Zones 4 to 7 are black. Volatile: the
+# save command is never sent.
 report = "feature"
 length = 8
 per_packet = 3

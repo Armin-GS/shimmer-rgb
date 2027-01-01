@@ -1,17 +1,15 @@
-//! Diagnostics: allocation counting for tests, the private-memory watchdog and resource statistics.
-//! Used by the daemon to watch its own commit charge and by tests to prove frames do not allocate.
+//! Diagnostics: allocation counting for tests, and this process's memory, CPU and handle use.
 
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
 
 thread_local!(static ALLOCS: Cell<usize> = const { Cell::new(0) });
 
-/// System allocator that counts allocations per thread. Install it with
-/// `#[global_allocator] static A: shimmer_diag::CountingAlloc = shimmer_diag::CountingAlloc;`.
+/// System allocator that counts allocations per thread; install it with `#[global_allocator]`.
 pub struct CountingAlloc;
 
 fn count() {
-    let _ = ALLOCS.try_with(|c| c.set(c.get() + 1)); // no count during thread teardown
+    let _ = ALLOCS.try_with(|c| c.set(c.get() + 1)); // not counted during thread teardown
 }
 
 unsafe impl GlobalAlloc for CountingAlloc {
@@ -28,13 +26,12 @@ unsafe impl GlobalAlloc for CountingAlloc {
     }
 }
 
-/// Allocations and reallocations made so far by the current thread (0 without `CountingAlloc`).
+/// Allocations and reallocations by the current thread (0 without `CountingAlloc`).
 pub fn allocations() -> usize {
     ALLOCS.with(Cell::get)
 }
 
-/// Committed private memory of this process in bytes: Task Manager's "Commit size", the figure
-/// that grows when memory leaks into the pagefile.
+/// Committed private memory of this process in bytes.
 #[cfg(windows)]
 pub fn private_bytes() -> Option<usize> {
     #[repr(C)]
@@ -65,7 +62,7 @@ pub fn private_bytes() -> Option<usize> {
     (ok != 0).then_some(c.private_usage)
 }
 
-/// CPU time this process has used so far (kernel and user, all threads).
+/// CPU time this process has used (kernel and user, all threads).
 #[cfg(windows)]
 pub fn cpu_time() -> Option<std::time::Duration> {
     #[link(name = "kernel32")]
@@ -93,7 +90,7 @@ pub fn cpu_time() -> Option<std::time::Duration> {
     (ok != 0).then(|| std::time::Duration::from_nanos((kernel + user) * 100)) // FILETIME counts 100 ns
 }
 
-/// Open handles of this process; a count that keeps rising is a leak, like memory.
+/// Open handles of this process.
 #[cfg(windows)]
 pub fn handles() -> Option<u32> {
     #[link(name = "kernel32")]
@@ -107,8 +104,8 @@ pub fn handles() -> Option<u32> {
     (ok != 0).then_some(count)
 }
 
-/// Least-squares slope of `(hours, megabytes)` samples, in MB per hour; `None` without two
-/// distinct times. The soak and watchdog rule fails above 1 MB/h (docs/testing.md).
+/// Least-squares slope of `(hours, megabytes)` samples, in MB per hour; `None` without two distinct
+/// times.
 pub fn slope_per_hour(samples: &[(f64, f64)]) -> Option<f64> {
     let n = samples.len() as f64;
     let (mt, mv) = samples
@@ -155,7 +152,7 @@ mod tests {
     #[test]
     fn handles_count_open_files() {
         let before = handles().unwrap();
-        // tests on other threads open and close a few handles meanwhile
+        // tests on other threads open and close handles meanwhile
         let files: Vec<_> = (0..32)
             .map(|_| std::fs::File::open(std::env::current_exe().unwrap()).unwrap())
             .collect();

@@ -1,5 +1,5 @@
-//! Gigabyte RGB Fusion 2 USB motherboard lighting controller (ITE IT5711 and relatives).
-//! Protocol and the reason for every allowed or blocked command: docs/hardware/gigabyte-fusion2-usb.md.
+//! Gigabyte RGB Fusion 2 USB motherboard lighting controller (ITE IT5711 family). Commands and why
+//! each is allowed or blocked: docs/hardware/gigabyte-fusion2-usb.md.
 
 use shimmer_transport::Hid;
 use std::io;
@@ -14,8 +14,7 @@ const REPORT_ID: u8 = 0xCC;
 const LEN: usize = 64;
 const LEDS_PER_PACKET: usize = 19;
 
-/// The addressable headers and their colour-packet header byte, built-in-effect bit and
-/// calibration slot.
+/// The addressable headers, in the order of their calibration slots.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Header {
     Argb1,
@@ -45,7 +44,7 @@ impl Header {
     }
 }
 
-/// A lighting zone of a board: its zone index, whether it is an addressable header, and its name.
+/// A lighting zone of a board: its zone index, whether it is an addressable header, its name.
 #[derive(Debug, PartialEq)]
 pub struct Zone {
     pub led: u8,
@@ -56,7 +55,6 @@ pub struct Zone {
 include!(concat!(env!("OUT_DIR"), "/fusion2_boards.rs"));
 
 impl Zone {
-    /// The header an addressable zone streams to.
     pub fn header(&self) -> Header {
         match self.led {
             3 | 6 => Header::Argb2,
@@ -69,8 +67,8 @@ impl Zone {
     }
 }
 
-/// The zones of the board named `board` (the name the firmware gives) for the controller with
-/// this product ID and device number; the chip's generic list when the board is not listed.
+/// The zones of the board with this firmware name on the controller with this product ID and device
+/// number; an unlisted board gets the chip's generic zones.
 pub fn zones(pid: u16, device_num: u8, board: &str) -> &'static [Zone] {
     let generic = match (device_num, pid) {
         (1, 0x5711) => 4,
@@ -87,7 +85,7 @@ pub fn zones(pid: u16, device_num: u8, board: &str) -> &'static [Zone] {
     LAYOUTS[usize::from(b.2)]
 }
 
-/// What the controller reports about itself (`60`, plus `61` on the IT5711).
+/// What the controller reports about itself (`60`, and `61` on the IT5711).
 #[derive(Debug, PartialEq)]
 pub struct Info {
     pub product: String,
@@ -99,12 +97,12 @@ pub struct Info {
     /// LED-count code per header (0 to 4: 32, 64, 256, 512, 1024 LEDs).
     pub led_count_codes: [u8; 6],
     /// Byte position of red, green and blue in each LED, per header; `None` when the stored
-    /// calibration is not a valid order, and that header is not streamed until the user picks one.
+    /// calibration is no valid order. Such a header is not streamed without a user-set order.
     pub channel_order: [Option<[usize; 3]>; 6],
 }
 
 impl Info {
-    /// Gen2 strip detection is available.
+    /// Whether Gen2 strip detection is available.
     pub fn supports_gen2(&self, pid: u16) -> bool {
         self.device_num == 0
             && [0x5702, 0x5711, 0x8950].contains(&pid)
@@ -122,7 +120,7 @@ fn u32_at(r: &[u8], i: usize) -> u32 {
 }
 
 /// Calibration word to channel positions: bits 16 to 23 hold red's byte position, 8 to 15 green's,
-/// 0 to 7 blue's. Valid only as a permutation of 0, 1, 2.
+/// 0 to 7 blue's. `None` unless they are a permutation of 0, 1, 2.
 fn order(cal: u32) -> Option<[usize; 3]> {
     let o = [
         (cal >> 16 & 0xFF) as usize,
@@ -170,8 +168,8 @@ pub fn parse_info(r60: &[u8], r61: Option<&[u8]>) -> Option<Info> {
     })
 }
 
-/// Whether a report may be sent. Everything that can write the controller's memory, change its
-/// configuration or take it from Windows Dynamic Lighting is refused here, whatever the caller.
+/// Whether a report may be sent. Refuses everything that can write the controller's memory, change
+/// its configuration or turn its LampArray mode on.
 pub fn allowed(r: &[u8]) -> bool {
     if r.len() != LEN || r[0] != REPORT_ID {
         return false;
@@ -198,7 +196,7 @@ pub struct Fusion2<H: Hid> {
     pid: u16,
     /// Headers whose built-in effect is off (bit set), as last sent with `32`.
     builtin_off: u8,
-    /// The controller has a LampArray (Windows Dynamic Lighting) mode, as `info` read it.
+    /// Whether `info` found a LampArray (Windows Dynamic Lighting) mode.
     lamp_array: bool,
 }
 
@@ -220,14 +218,12 @@ impl<H: Hid> Fusion2<H> {
         self.lamp_array
     }
 
-    /// Turns the controller's LampArray mode off (`48 00`). After
-    /// power-up the firmware runs its own effect in that mode, which `32` does not stop and which
-    /// fights the streamed colours. Lost at each restart, so volatile as far as seen.
+    /// Turns the LampArray mode off (`48 00`); it runs a firmware effect that `32` does not stop.
+    /// Volatile.
     pub fn lamp_array_off(&mut self) -> io::Result<()> {
         self.send(&cmd(0x48, 0, 0))
     }
 
-    /// The transport, to look at what was sent (tests).
     pub fn transport(&self) -> &H {
         &self.dev
     }
@@ -259,7 +255,7 @@ impl<H: Hid> Fusion2<H> {
         Ok(r)
     }
 
-    /// Reads product, firmware, header LED-count codes and channel orders. Sends only read requests.
+    /// Reads the controller's description. Sends only read requests.
     pub fn info(&mut self) -> io::Result<Info> {
         let r60 = self.read(0x60)?;
         let r61 = if self.pid == 0x5711 {
@@ -273,17 +269,15 @@ impl<H: Hid> Fusion2<H> {
         Ok(info)
     }
 
-    /// Whether this controller follows the reference sequence for the IT5702 and IT8297: the
-    /// header switch `32 03` at start and colour packets alone in frames, nothing else.
+    /// Whether the controller takes the short sequence: `32 03` at start and colour packets
+    /// alone in frames.
     fn reference(&self) -> bool {
         matches!(self.pid, 0x5702 | 0x8297)
     }
 
     /// The start sequence, all volatile. IT5702 and IT8297: headers 1 and 2 to streamed colours
-    /// (`32 03`). Others: LampArray mode off (when `info` found one), every effect register
-    /// emptied and applied, audio beat off, then every header's built-in effect off, so only
-    /// streamed colours show; without the emptied registers the firmware keeps running its
-    /// power-up rainbow over the streamed colours.
+    /// (`32 03`). Others: LampArray mode off, every effect register emptied and applied (else the
+    /// power-up effect keeps running), audio beat off, every header's built-in effect off.
     pub fn start(&mut self) -> io::Result<()> {
         if self.reference() {
             return self.set_builtin_off(0x03);
@@ -298,7 +292,6 @@ impl<H: Hid> Fusion2<H> {
 
     /// Empties every effect register and applies: all built-in zones off.
     pub fn clear_effects(&mut self) -> io::Result<()> {
-        // the IT5711 has three more effect registers
         let it5711 = self.pid == 0x5711;
         let regs = (0x20..=0x27).chain((0x90..=0x92).filter(|_| it5711));
         for reg in regs {
@@ -307,9 +300,8 @@ impl<H: Hid> Fusion2<H> {
         self.apply()
     }
 
-    /// Gen2 strip detection on one ARGB header: LEDs per detected segment (fan or strip), in chain
-    /// order; empty when nothing answers. The sequence: scan, wait 700 ms, request and
-    /// read the result, then persistent lighting off (`47 00`).
+    /// Gen2 strip detection on one ARGB header: LEDs per detected segment, in chain order. Scans,
+    /// waits 700 ms, reads the result, then turns persistent lighting off (`47 00`).
     pub fn scan_strips(&mut self, header: Header) -> io::Result<Vec<u16>> {
         let delta = match header {
             Header::Argb1 => 4,
@@ -348,16 +340,15 @@ impl<H: Hid> Fusion2<H> {
         Ok(())
     }
 
-    /// `32` with a 50 ms pause after it: the controller needs it before the next
-    /// packet. Sent only when the mask changes (and on a re-claim), never every frame.
+    /// `32` and the 50 ms pause the controller needs after it. Not for every frame.
     fn send_builtin_off(&mut self, mask: u8) -> io::Result<()> {
         self.send(&cmd(0x32, mask, 0))?;
         thread::sleep(Duration::from_millis(50));
         Ok(())
     }
 
-    /// Sends one frame of colours (RGB) to a header in 19-LED packets, bytes placed in the
-    /// header's channel order. Allocates nothing.
+    /// Sends one frame of RGB colours to a header in 19-LED packets, in the header's channel
+    /// order. Allocates nothing.
     pub fn stream(
         &mut self,
         header: Header,
@@ -385,10 +376,8 @@ impl<H: Hid> Fusion2<H> {
         Ok(())
     }
 
-    /// Sends the built-in-effect switch again with the headers streamed so far (not on the IT5702
-    /// and IT8297, which the reference never sends it again to). The controller can
-    /// restart its stored effect a few seconds after a wake; without this the cached mask would
-    /// keep the switch from going out and both effects would fight over the LEDs.
+    /// Sends the built-in-effect switch again, since the controller can restart its stored effect
+    /// after a wake. Does nothing on the IT5702 and IT8297.
     pub fn reassert(&mut self) -> io::Result<()> {
         if self.reference() {
             return Ok(());
@@ -396,8 +385,7 @@ impl<H: Hid> Fusion2<H> {
         self.send_builtin_off(self.builtin_off)
     }
 
-    /// Ends a frame with the apply sent after each direct update (no effect zones chosen); the
-    /// IT5702 and IT8297 take the colour packets alone.
+    /// Ends a frame with the apply; the IT5702 and IT8297 need none.
     pub fn commit(&mut self) -> io::Result<()> {
         if self.reference() {
             return Ok(());
@@ -405,9 +393,8 @@ impl<H: Hid> Fusion2<H> {
         self.send(&cmd(0x28, 0, 0))
     }
 
-    /// Shows one colour on each single-colour zone of `colours` (zone index, RGB): a static effect
-    /// per zone, then the apply (on the IT5702 and IT8297 after each zone, at the reference
-    /// brightness). Volatile.
+    /// Shows one static colour on each single-colour zone (zone index, RGB), then applies; on the
+    /// IT5702 and IT8297 after each zone, at brightness `5A`. Volatile.
     pub fn zone_colours(&mut self, colours: &[(u8, [u8; 3])]) -> io::Result<()> {
         let mut mask = 0u32;
         for &(led, rgb) in colours {
@@ -432,9 +419,8 @@ impl<H: Hid> Fusion2<H> {
         self.send(&r)
     }
 
-    /// Turns every zone off when Shimmer RGB stops (exit, crash path, suspend): headers back on the
-    /// built-in effects, then one static black effect on all zones (the controller has no "off" mode,
-    /// so static black stands for it). Volatile; the lights go off, not back to the stored effect.
+    /// Turns every zone off: headers back to the built-in effects, then static black on all zones
+    /// (the controller has no "off" mode). Volatile.
     pub fn stop(&mut self) -> io::Result<()> {
         self.set_builtin_off(0)?;
         let mut r = cmd(0x20, 0, 0);
@@ -532,9 +518,9 @@ mod tests {
     #[test]
     fn start_sequence_is_volatile_only() {
         let mut f = Fusion2::new(Record::default(), 0x5711);
-        f.lamp_array = true; // as `info` finds it on the IT5711
+        f.lamp_array = true;
         f.start().unwrap();
-        // streaming afterwards needs no further `32`: every header's built-in effect is off already
+        // streaming needs no further `32`: every header's built-in effect is off
         f.stream(Header::Argb3, [0, 1, 2], &[[1, 2, 3]; 4]).unwrap();
         let sent = f.into_inner().sent;
         let cmds: Vec<u8> = sent.iter().map(|r| r[1]).collect();

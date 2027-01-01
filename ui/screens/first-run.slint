@@ -1,11 +1,10 @@
-// First run: risk notice, other lighting apps, the device scan (only when asked) and what the
-// lights show first. Covers the whole window until it is finished.
+// First-run steps: risk notice, other lighting apps, device scan, first lighting.
 import { Button, CheckBox } from "../components/glass.slint";
 import { Theme } from "../theme/steel.slint";
 import { Card, Playing } from "../components/basics.slint";
 import { SectionTitle, ItemText, BodyText, Emphasis, Tiny } from "../components/classes.slint";
 
-// A round mark: a tick when `ok`, an empty ring when not.
+// Round mark: a tick when `ok`, otherwise an empty ring.
 component Mark inherits Rectangle {
     in property <bool> ok;
     width: 20px;
@@ -27,7 +26,7 @@ component Mark inherits Rectangle {
     }
 }
 
-// One line of a list with a mark on the left.
+// List line with a mark on the left.
 component Check inherits HorizontalLayout {
     in property <bool> ok;
     in property <bool> busy;
@@ -42,7 +41,7 @@ component Check inherits HorizontalLayout {
     ItemText { text: root.text; vertical-alignment: center; }
 }
 
-// A choice of what the lights show first.
+// Choice of the first lighting.
 component Start inherits Rectangle {
     in property <string> text;
     in property <brush> look;
@@ -68,11 +67,11 @@ component Start inherits Rectangle {
 export component FirstRun inherits Rectangle {
     // USB lighting devices found
     in property <int> usb-count;
-    // the lighting app that is running and would fight over the lights, if any
+    // running lighting app that conflicts (empty: none)
     in property <string> conflict;
-    // the daemon was started and has reported what it found
+    // the daemon has reported what it found
     in property <bool> scanned;
-    // why the background program could not start, if it could not
+    // why the daemon could not start (empty: none)
     in property <string> problem;
     in-out property <int> step: 0;
     property <bool> understood;
@@ -86,7 +85,7 @@ export component FirstRun inherits Rectangle {
     changed scanned => { root.scanning = false; }
 
     background: Theme.window;
-    // a click anywhere else in the window does nothing while this is shown
+    // blocks clicks to the window below
     TouchArea { }
 
     VerticalLayout {
@@ -98,7 +97,7 @@ export component FirstRun inherits Rectangle {
                 VerticalLayout {
                     padding: 32px;
                     spacing: 22px;
-                    // where the user is, as four bars
+                    // progress through the four steps
                     HorizontalLayout {
                         spacing: 6px;
                         for name[i] in ["Before you start", "Other lighting apps", "Find devices", "First lighting"]: VerticalLayout {

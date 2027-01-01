@@ -1,24 +1,23 @@
-//! Lian Li lighting controllers on HID interface 1 (vendor 0CF2): Uni Hub AL, SL V2, AL V2 and SL
-//! Infinity (fan channels) and the Strimer L Connect (ARGB cables). Only lighting reports are
-//! sent; fan speeds and the motherboard sync setting are never touched. Commands:
-//! docs/hardware/lian-li.md.
+//! Lian Li Uni Hubs (AL, AL V2, SL V2, SL Infinity) and the Strimer L Connect
+//! (docs/hardware/lian-li.md). Sends lighting reports only, never fan speeds or the motherboard
+//! sync setting.
 
 pub const VID: u16 = 0x0CF2;
 pub const INTERFACE: i32 = 1;
 const ID: u8 = 0xE0;
-/// Bytes in a hub report, and in a Strimer report, report ID included.
+/// Bytes of a hub report and of a Strimer report, report ID included.
 pub const HUB_LEN: usize = 353;
 pub const STRIMER_LEN: usize = 255;
-/// Bytes in an AL hub's fan count and show reports, and in its colour reports.
+/// Bytes of an AL hub's fan count and show reports, and of its colour reports.
 pub const AL_LEN: usize = 65;
 pub const AL_COLOURS_LEN: usize = 146;
-/// Wait after each hub report, and least time between Strimer frames. The SL Infinity waits
-/// instead after each channel and after each frame.
+/// Wait after each hub report, and least time between Strimer frames. The SL Infinity waits after
+/// each channel and each frame instead.
 pub const HUB_GAP_MS: u64 = 5;
 pub const STRIMER_FRAME_MS: u64 = 100;
 pub const INFINITY_CHANNEL_MS: u64 = 12;
 pub const INFINITY_FRAME_MS: u64 = 7;
-/// The maker's limit for each LED: red, green and blue together at most 460.
+/// Most red, green and blue together for one LED of a hub.
 const LIMIT: u32 = 460;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -49,14 +48,14 @@ pub fn product(vid: u16, pid: u16) -> Option<(&'static str, Kind)> {
         .map(|p| (p.1, p.2))
 }
 
-/// Most LEDs of each fan channel; the Strimer's two cables have fixed counts.
+/// Most LEDs of a fan channel (the AL as the SL Infinity), and the LEDs of the Strimer's cables.
 pub const SL_V2_LEDS: usize = 96;
 pub const SL_INFINITY_LEDS: usize = 80;
 pub const STRIMER_24_PIN: usize = 6 * 20;
 pub const STRIMER_GPU: usize = 6 * 27;
 pub const STRIMER_DUAL_GPU: usize = 4 * 27;
 
-/// A colour as the controllers take it: R, B, G, scaled down to the maker's limit.
+/// A hub colour: R, B, G, scaled down to `LIMIT`.
 fn rbg(c: [u8; 3]) -> [u8; 3] {
     let sum = u32::from(c[0]) + u32::from(c[1]) + u32::from(c[2]);
     let s = |v: u8| {
@@ -81,13 +80,13 @@ fn put(p: &mut [u8], at: usize, colours: &[[u8; 3]]) {
     }
 }
 
-/// Appends one fan channel's reports to `out`; no colours, no reports.
-/// SL V2: fan count `10 60`, channel in the high nibble; colours `30+channel` for whole fans of
-/// 16; show `10+channel 01 02 00 00` (static, full brightness).
-/// SL Infinity: per fan 8 inner then 12 outer LEDs; inner colours `30+2c`, outer `31+2c`, then
-/// show `10+2c 01 02` and `11+2c 01 02`.
-/// AL: rings split as on the SL Infinity; for each ring the fan count `10 40 channel+1 fans`,
-/// its colours, then its show (`AL_LEN` and `AL_COLOURS_LEN` bytes).
+/// Appends one fan channel's reports to `out`; nothing for no colours.
+/// SL V2: fan count `10 60`, channel in the high nibble; colours `30+channel`; show `10+channel 01
+/// 02 00 00` (static, full brightness).
+/// SL Infinity: per fan 8 inner then 12 outer LEDs; inner colours `30+2c`, outer `31+2c`; show
+/// `10+2c 01 02` and `11+2c 01 02`.
+/// AL: rings as on the SL Infinity; for each, the fan count `10 40 channel+1 fans`, its colours
+/// and its show.
 pub fn channel(kind: Kind, channel: u8, colours: &[[u8; 3]], out: &mut Vec<Vec<u8>>) {
     match kind {
         Kind::SlV2 => {
@@ -146,8 +145,8 @@ pub fn channel(kind: Kind, channel: u8, colours: &[[u8; 3]], out: &mut Vec<Vec<u
     }
 }
 
-/// Feature reports sent once before a Strimer's first colours: `1z 01 02` for each of its
-/// twelve strips (z: 0 to B), which sets them to take colours.
+/// Feature reports sent once before a Strimer's first colours: `1z 01 02` sets strip z (0 to B) to
+/// take colours.
 pub fn strimer_start() -> Vec<Vec<u8>> {
     (0x10..0x1C)
         .map(|z| {
@@ -158,10 +157,10 @@ pub fn strimer_start() -> Vec<Vec<u8>> {
         .collect()
 }
 
-/// Appends a Strimer cable's colour reports to `out` (output reports) and returns its show
-/// report (a feature report); none for no colours. Cable 0, 24-pin: strips `30` to `35` of 20
-/// LEDs, show `2C 00 3F`. Cable 1, GPU: strips `36` to `39` of 27 LEDs for a dual 8-pin cable
-/// (up to 108 LEDs), show `2C 03 C0`, or `36` to `3B` for a triple, show `2C 0F C0`.
+/// Appends a Strimer cable's colour reports (output reports) to `out` and returns its show report
+/// (a feature report). Cable 0, 24-pin: strips `30` to `35` of 20 LEDs, show `2C 00 3F`. Cable 1,
+/// GPU, strips of 27 LEDs: `36` to `39` and show `2C 03 C0` for a dual 8-pin cable (up to 108
+/// LEDs), `36` to `3B` and show `2C 0F C0` for a triple.
 pub fn strimer(cable: u8, colours: &[[u8; 3]], out: &mut Vec<Vec<u8>>) -> Option<Vec<u8>> {
     if colours.is_empty() {
         return None;
@@ -185,9 +184,9 @@ pub fn strimer(cable: u8, colours: &[[u8; 3]], out: &mut Vec<Vec<u8>>) -> Option
     Some(show)
 }
 
-/// Whether a report may be sent: exactly the reports `channel`, `strimer_start` and `strimer`
-/// build. Anything else (other effects, fan speeds and modes, the motherboard sync `10 61` on the
-/// hubs and `10 40` on the Strimer) is refused.
+/// Whether a report may be sent: only the kinds `channel`, `strimer_start` and `strimer` build.
+/// Anything else (other effects, fan speeds and modes, the motherboard sync: `10 61` on the hubs,
+/// `10 40` on the Strimer) is refused.
 pub fn allowed(p: &[u8]) -> bool {
     let zeros = |from: usize| p[from..].iter().all(|&b| b == 0);
     match (p.len(), p.first(), p.get(1)) {

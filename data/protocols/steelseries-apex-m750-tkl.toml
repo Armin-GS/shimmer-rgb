@@ -1,8 +1,5 @@
-# SteelSeries Apex M750 TKL PUBG Edition: every key. Six feature reports of 513 bytes at start
-# (from byte 4: 03 00 81; 01 00 04 01; 05 01 01 01 00 EB 0C 0C; 04 01 00 00 00 01; 03 01 04 00 2D
-# 01; 04 01 00 FE 00 06), then per frame FF 01 03 06 12 from byte 4 with each key place's colour
-# from byte 9, then 03 01 04 00 2D 01, and 2 ms before the next frame. Volatile: profiles and the
-# save command are never sent.
+# SteelSeries Apex M750 TKL PUBG Edition: each key place's colour from byte 9. Volatile: profiles
+# and the save command are never sent.
 report = "feature"
 length = 513
 per_packet = 108

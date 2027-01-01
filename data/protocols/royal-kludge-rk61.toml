@@ -1,7 +1,5 @@
-# Royal Kludge RK61. Feature reports of 65 bytes, report ID 0A, on HID interface 1 (usage page FF00,
-# usage 1). Each frame: one colour buffer, 00 then three bytes (G, R, B) at each key's place,
-# sent as 0A 07 01 06 and buffer bytes 0 to 60, then 0A 07 02 to 05 with 62 bytes each; then
-# 0A 07 06 and 0A 07 07; 1 ms apart. Volatile: effects and the save command are never sent.
+# Royal Kludge RK61. One colour buffer, 00 then three bytes (G, R, B) at each key's place, cut into
+# five reports. Volatile: effects and the save command are never sent.
 report = "feature"
 length = 65
 per_packet = 103

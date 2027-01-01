@@ -1,8 +1,7 @@
-//! Windows wrappers used across the project: the running-app scan, the per-user settings folder,
-//! local named pipes, named mutexes shared with other apps, the tray icon, the file dialogs and
-//! the start-at-login task.
+//! Windows wrappers: processes, registry, settings folder, time, named pipes and mutexes, the tray
+//! icon, file dialogs and the start-at-login task.
 
-// in a simulated build the calls to Windows end in `sim`, so what follows them is unused
+// in a simulated build the calls to Windows end in `sim`, which leaves the code after them unused
 #![cfg_attr(feature = "sim", allow(unused, unreachable_code))]
 
 mod activity;
@@ -30,8 +29,7 @@ use std::io;
 use std::os::windows::io::{AsRawHandle, FromRawHandle};
 use std::path::{Path, PathBuf};
 
-/// Lighting apps that stop Shimmer RGB: they would fight it over the same devices (lower-case
-/// image names).
+/// Lighting apps that Shimmer RGB does not run beside, as lower-case parts of image names.
 pub const BLOCKING_APPS: [&str; 11] = [
     "signalrgb.exe",
     "armourycrate",
@@ -45,10 +43,9 @@ pub const BLOCKING_APPS: [&str; 11] = [
     "alienfx",
     "alienrgb",
 ];
-/// While OpenRGB runs, Shimmer RGB opens no device itself and lights them through OpenRGB's SDK
-/// server.
+/// While OpenRGB runs, devices are lit through its SDK server.
 pub const OPENRGB: &str = "openrgb.exe";
-/// Every app that drives the same devices; the probe tools refuse to run beside any of them.
+/// Every app that drives the same devices; the probe tools refuse to run beside them.
 pub const CONFLICTING_APPS: [&str; 12] = [
     OPENRGB,
     BLOCKING_APPS[0],
@@ -71,8 +68,7 @@ pub fn running(apps: &[&str]) -> io::Result<Option<String>> {
     Ok(first.map(|a| a.trim_end_matches(".exe").to_string()))
 }
 
-/// The program file name of every running process in lower case, from a snapshot of the process
-/// list.
+/// The program file name of every running process, in lower case.
 pub fn images() -> io::Result<Vec<String>> {
     #[cfg(feature = "sim")]
     return Ok(sim::list("apps").iter().map(|a| a.to_lowercase()).collect());
@@ -81,7 +77,8 @@ pub fn images() -> io::Result<Vec<String>> {
         CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW,
         TH32CS_SNAPPROCESS,
     };
-    // SAFETY: the snapshot handle is checked and closed below; the entry is a plain struct sized as the API asks
+    // SAFETY: the snapshot handle is checked and closed below; the entry is a plain struct sized as
+    // the API asks
     let snap = unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) };
     if snap == INVALID_HANDLE_VALUE {
         return Err(io::Error::last_os_error());
@@ -99,7 +96,7 @@ pub fn images() -> io::Result<Vec<String>> {
     Ok(all)
 }
 
-/// The name a person knows a lighting app by, from what `running` returns.
+/// The display name of a lighting app, from what `running` returns.
 pub fn app_name(app: &str) -> &str {
     match app {
         "openrgb" => "OpenRGB",
@@ -176,8 +173,7 @@ pub fn copy_text(text: &str) -> bool {
     }
 }
 
-/// The text value `name` under `key` of `root` (`HKEY_LOCAL_MACHINE` or `HKEY_CURRENT_USER`);
-/// none when it is missing or empty.
+/// The text value `name` under `key` of `root`; none when it is missing or empty.
 fn reg_string(
     root: windows_sys::Win32::System::Registry::HKEY,
     key: &str,
@@ -214,7 +210,6 @@ fn reg_string(
     }
 }
 
-/// The names of the keys directly under `key`.
 fn reg_keys(root: windows_sys::Win32::System::Registry::HKEY, key: &str) -> Vec<String> {
     use windows_sys::Win32::System::Registry::{
         HKEY, KEY_READ, RegCloseKey, RegEnumKeyExW, RegOpenKeyExW,
@@ -248,7 +243,7 @@ fn reg_keys(root: windows_sys::Win32::System::Registry::HKEY, key: &str) -> Vec<
     names
 }
 
-/// A 64-bit number of the registry; none where there is none.
+/// A 64-bit number of the registry.
 fn reg_number(
     root: windows_sys::Win32::System::Registry::HKEY,
     key: &str,
@@ -272,7 +267,7 @@ fn reg_number(
     (read == 0).then_some(v)
 }
 
-/// Windows' build number (22000 and up is Windows 11); none if the registry does not say.
+/// Windows' build number; 22000 and up is Windows 11.
 pub fn windows_build() -> Option<u32> {
     use windows_sys::Win32::System::Registry::HKEY_LOCAL_MACHINE;
     let key = r"SOFTWARE\Microsoft\Windows NT\CurrentVersion";
@@ -281,8 +276,7 @@ pub fn windows_build() -> Option<u32> {
         .ok()
 }
 
-/// Windows' name, release and build as a report shows them, for example "Windows 11 24H2
-/// (build 26100)".
+/// Windows' name, release and build.
 pub fn windows_version() -> String {
     use windows_sys::Win32::System::Registry::HKEY_LOCAL_MACHINE;
     let key = r"SOFTWARE\Microsoft\Windows NT\CurrentVersion";
@@ -296,8 +290,7 @@ pub fn windows_version() -> String {
     format!("{name} {release} (build {build})").replace("  ", " ")
 }
 
-/// PawnIO's install folder: the `InstallLocation` its uninstall entry holds, else the fixed
-/// folder its installer uses.
+/// PawnIO's install folder: from its uninstall entry, else its installer's default.
 pub fn pawnio_folder() -> PathBuf {
     #[cfg(feature = "sim")]
     return sim::dir().join("PawnIO");
@@ -314,13 +307,12 @@ pub fn pawnio_folder() -> PathBuf {
     )
 }
 
-/// Whether PawnIO is installed: its library is in its install folder.
+/// Whether PawnIO's library is in its install folder.
 pub fn pawnio_installed() -> bool {
     pawnio_folder().join("PawnIOLib.dll").exists()
 }
 
-/// Steam's own folder: the path Steam keeps for this user, else the one its installer keeps for
-/// the PC; none without Steam.
+/// Steam's folder: this user's, else the one its installer recorded.
 pub fn steam_folder() -> Option<PathBuf> {
     #[cfg(feature = "sim")]
     return Some(sim::dir().join("Steam")).filter(|d| d.is_dir());
@@ -333,9 +325,8 @@ pub fn steam_folder() -> Option<PathBuf> {
         .map(PathBuf::from)
 }
 
-/// The install folder Windows' list of installed programs gives for entry `key` (for example
-/// `EpicGames-Sugar`, as the Epic Games launcher names a game's entry), for this user or the
-/// whole PC; none when no entry names a folder.
+/// The install folder of entry `key` in Windows' list of installed programs, for this user or the
+/// whole PC.
 pub fn installed_at(key: &str) -> Option<PathBuf> {
     #[cfg(feature = "sim")]
     return Some(sim::dir().join(key)).filter(|d| d.is_dir());
@@ -352,9 +343,9 @@ pub fn installed_at(key: &str) -> Option<PathBuf> {
     .map(PathBuf::from)
 }
 
-/// Whether Windows Dynamic Lighting drives the device whose instance path contains `device` (for
-/// example `VID_048D&PID_5711`): its main switch is on, and the device's own switch is on or was
-/// never set. Unreadable settings count as off.
+/// Whether Windows Dynamic Lighting drives the device whose instance path contains `device`
+/// ("VID_xxxx&PID_xxxx"): its main switch is on, and the device's own is on or unset. Unreadable
+/// settings count as off.
 pub fn dynamic_lighting_uses(device: &str) -> bool {
     #[cfg(feature = "sim")]
     return sim::list("dynamic_lighting").iter().any(|d| d == device);
@@ -368,8 +359,8 @@ pub fn dynamic_lighting_uses(device: &str) -> bool {
     lighting_uses(&found, device)
 }
 
-/// Every `AmbientLightingEnabled` under `path` (subkeys too, to a depth of 4) with its key's
-/// path below `path`, upper case ("" for `path` itself).
+/// Every `AmbientLightingEnabled` under `path`, to a depth of 4, with its key's upper-case path
+/// below `path` ("" for `path` itself).
 fn registry_switches(
     parent: windows_sys::Win32::System::Registry::HKEY,
     path: &str,
@@ -430,12 +421,11 @@ fn registry_switches(
     }
 }
 
-/// `dynamic_lighting_uses` on the switches found: the main one has key "", the device's own
-/// ones a key path containing the device.
+/// `dynamic_lighting_uses` on the switches found; the main one has key "".
 fn lighting_uses(switches: &[(String, bool)], device: &str) -> bool {
     let device = device.to_uppercase();
     let main = switches.iter().any(|(k, on)| k.is_empty() && *on);
-    // Windows may keep an old entry per instance: any one on counts
+    // Windows may keep an entry per instance: any one on counts
     let own: Vec<bool> = switches
         .iter()
         .filter(|(k, _)| !k.is_empty() && k.contains(&device))
@@ -444,16 +434,15 @@ fn lighting_uses(switches: &[(String, bool)], device: &str) -> bool {
     main && (own.is_empty() || own.contains(&true))
 }
 
-/// Sleeps `d` to within about a millisecond, on a high-resolution waitable timer: an ordinary
-/// sleep or wait wakes up to a system timer tick (about 16 ms) late, and this does not raise the
-/// system's timer rate. Falls back to an ordinary sleep where such a timer cannot be made.
+/// Sleeps `d` to within about a millisecond, on a high-resolution timer that does not raise the
+/// system's timer rate; an ordinary sleep where there is none.
 pub fn sleep_precise(d: std::time::Duration) {
     use windows_sys::Win32::System::Threading::{
         CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, CreateWaitableTimerExW, INFINITE, SetWaitableTimer,
         TIMER_ALL_ACCESS, WaitForSingleObject,
     };
     thread_local! {
-        // one timer per thread, kept for the thread's life
+        // one timer per thread, never closed
         static TIMER: usize = unsafe {
             // SAFETY: no name or attributes; a null handle means no timer
             CreateWaitableTimerExW(std::ptr::null(), std::ptr::null(), CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS) as usize
@@ -476,9 +465,8 @@ pub fn sleep_precise(d: std::time::Duration) {
     }
 }
 
-/// Per-user settings folder, `%APPDATA%\Shimmer RGB`. The folder of the app's former name,
-/// `Glint RGB`, becomes it the first time; while it cannot be moved (a file in it open), it is used
-/// as it is.
+/// The per-user settings folder, `%APPDATA%\Shimmer RGB`. A folder under the app's former name is
+/// renamed to it, or used as it is while it cannot be moved.
 pub fn config_dir() -> io::Result<PathBuf> {
     #[cfg(feature = "sim")]
     return Ok(sim::dir().join("settings"));
@@ -496,8 +484,7 @@ fn settings_in(base: &Path) -> PathBuf {
     dir
 }
 
-/// Makes this process per-monitor DPI aware, as screen duplication needs and so display sizes
-/// come in real pixels. Works only before the process makes its first window.
+/// Makes this process per-monitor DPI aware. Must run before the process makes its first window.
 pub fn dpi_aware() {
     use windows_sys::Win32::UI::HiDpi::{
         DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetProcessDpiAwarenessContext,
@@ -506,8 +493,7 @@ pub fn dpi_aware() {
     unsafe { SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) };
 }
 
-/// Libraries loaded by name come only from System32 and the program's own folder, never from
-/// the current folder or `PATH`, so no other folder can slip one in.
+/// Limits libraries loaded by name to System32 and the program's own folder.
 pub fn safe_dll_search() {
     use windows_sys::Win32::System::LibraryLoader::{
         LOAD_LIBRARY_SEARCH_APPLICATION_DIR, LOAD_LIBRARY_SEARCH_SYSTEM32, SetDefaultDllDirectories,
@@ -518,8 +504,8 @@ pub fn safe_dll_search() {
     };
 }
 
-/// Writes every panic of this program to `crash.txt` in the settings folder (the programs have
-/// no console to show it), then reports it as usual.
+/// Writes every panic of this program to `crash.txt` in the settings folder, then reports it as
+/// usual.
 pub fn keep_crashes(program: &'static str) {
     let usual = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
@@ -533,12 +519,11 @@ pub fn record_crash(program: &str, what: &str) {
     note("crash.txt", &format!("{program}: {what}"));
 }
 
-/// The log both programs write to in the settings folder (`note`): what the lighting did and
-/// every problem shown, for a problem report.
+/// The log in the settings folder both programs write to with `note`.
 pub const LOG: &str = "log.txt";
 
-/// Adds a line, after the local date and time, to `file` in the settings folder; past 256 KB the
-/// file is first renamed `<file>.old` (replacing an older one), so it never grows without end.
+/// Adds a line with the local date and time to `file` in the settings folder; past 256 KB the file
+/// is first renamed `<file>.old`, replacing an older one.
 pub fn note(file: &str, line: &str) {
     use std::io::Write;
     use windows_sys::Win32::{Foundation::SYSTEMTIME, System::SystemInformation::GetLocalTime};
@@ -567,8 +552,8 @@ pub fn note(file: &str, line: &str) {
     });
 }
 
-/// Shows the crash report left since the last start in a message box, once: it then moves to the
-/// end of `crash-seen.txt`, for sending on.
+/// Shows a crash report left since the last start in a message box, and moves it to the end of
+/// `crash-seen.txt`.
 pub fn show_last_crash() {
     let Ok(dir) = config_dir() else { return };
     let Ok(text) = std::fs::read_to_string(dir.join("crash.txt")) else {
@@ -585,7 +570,7 @@ pub fn show_last_crash() {
     ));
 }
 
-/// A plain message box with an OK button.
+/// A message box with an OK button.
 pub fn alert(text: &str) {
     #[cfg(feature = "sim")]
     return sim::record("alerts.log", text);
@@ -603,7 +588,7 @@ pub fn alert(text: &str) {
     };
 }
 
-/// Local wall-clock time: weekday (0 Monday to 6 Sunday), minutes since midnight and the second.
+/// Local time: weekday (0 Monday to 6 Sunday), minutes since midnight and the second.
 pub fn local_time() -> (u8, u16, u8) {
     #[cfg(feature = "sim")]
     if let Some(at) = sim::world()["clock"].as_u64() {
@@ -625,10 +610,11 @@ pub fn local_time() -> (u8, u16, u8) {
         ((t.wDayOfWeek + 6) % 7) as u8,
         t.wHour * 60 + t.wMinute,
         t.wSecond as u8,
-    ) // Windows counts from Sunday
+    ) // Windows counts weekdays from Sunday
 }
 
-/// The day of the year (1 to 366) and the minutes local time is ahead of UTC, summer time in it.
+/// The day of the year (1 to 366) and the minutes local time is ahead of UTC, including summer
+/// time.
 pub fn local_date() -> (u16, i16) {
     #[cfg(feature = "sim")]
     {
@@ -648,7 +634,7 @@ pub fn local_date() -> (u16, i16) {
         let (mut t, mut z): (SYSTEMTIME, TIME_ZONE_INFORMATION) = std::mem::zeroed();
         GetLocalTime(&mut t);
         let bias = match GetTimeZoneInformation(&mut z) {
-            2 => z.DaylightBias, // summer time now
+            2 => z.DaylightBias, // summer time
             _ => z.StandardBias,
         };
         (t, z, bias)
@@ -672,8 +658,8 @@ pub fn local_date() -> (u16, i16) {
     (before + t.wDay, -(z.Bias + bias) as i16)
 }
 
-/// About where the PC is, from its time zone alone: the zone's main city, or for a zone not listed
-/// the longitude its clock stands for at a middle latitude (latitude, longitude in degrees).
+/// The PC's approximate latitude and longitude in degrees, from its time zone: the zone's main
+/// city, or for an unlisted zone its clock's longitude at 40 degrees north.
 pub fn rough_place() -> [f32; 2] {
     #[cfg(feature = "sim")]
     let (key, bias) = (sim::text("zone"), 300);
@@ -698,7 +684,7 @@ pub fn rough_place() -> [f32; 2] {
         .map_or([40.0, bias as f32 / -4.0], |c| [c.1, c.2])
 }
 
-/// Which way a pipe from `pipe_server` goes.
+/// The direction of a pipe from `pipe_server`.
 #[derive(Clone, Copy, PartialEq)]
 pub enum Way {
     /// The server reads.
@@ -708,8 +694,8 @@ pub enum Way {
     Both,
 }
 
-/// The server end of a local named pipe `\\.\pipe\<name>`.
-/// One client at a time; fails when another process already serves the name.
+/// The server end of the local named pipe `\\.\pipe\<name>`, for one client at a time; fails when
+/// another process serves the name.
 pub fn pipe_server(name: &str, way: Way) -> io::Result<File> {
     use windows_sys::Win32::{
         Foundation::INVALID_HANDLE_VALUE, Storage::FileSystem::*, System::Pipes::*,
@@ -768,7 +754,7 @@ pub fn wait_for_client(pipe: &File) -> io::Result<()> {
     }
 }
 
-/// Drops the current client of a pipe from `pipe_server`, so `wait_for_client` can take the next.
+/// Drops the current client, so `wait_for_client` can take the next.
 pub fn disconnect_client(pipe: &File) -> io::Result<()> {
     // SAFETY: the handle is a pipe owned by `pipe`
     if unsafe { windows_sys::Win32::System::Pipes::DisconnectNamedPipe(pipe.as_raw_handle()) } != 0
@@ -779,19 +765,17 @@ pub fn disconnect_client(pipe: &File) -> io::Result<()> {
     }
 }
 
-/// A named system-wide mutex that apps sharing a device take before each command, so their
-/// commands never interleave.
+/// A named system-wide mutex that apps sharing a device hold for each command.
 pub struct NamedMutex(windows_sys::Win32::Foundation::HANDLE);
 
-// the handle is only waited on and released, which Windows allows from any thread
+// SAFETY: the handle is only waited on and released, which Windows allows from any thread
 unsafe impl Send for NamedMutex {}
 
 /// Held until dropped.
 pub struct Held<'a>(&'a NamedMutex);
 
 impl NamedMutex {
-    /// Opens the mutex `name` (for example `Global\Name`), creating it open to every account
-    /// when no app has yet, as services that share it must reach it too.
+    /// Opens the mutex `name`, or creates it open to every account, services included.
     pub fn open(name: &str) -> io::Result<Self> {
         #[cfg(feature = "sim")]
         let name = &format!("Local\\shimmer-sim-{}", name.replace('\\', "-"));
@@ -820,8 +804,8 @@ impl NamedMutex {
         Ok(Self(handle))
     }
 
-    /// Takes the mutex, waiting up to `timeout_ms`; one left behind by an app that ended counts
-    /// as taken.
+    /// Takes the mutex, waiting up to `timeout_ms`; one abandoned by an app that ended counts as
+    /// taken.
     pub fn lock(&self, timeout_ms: u32) -> io::Result<Held<'_>> {
         use windows_sys::Win32::Foundation::{WAIT_ABANDONED, WAIT_OBJECT_0};
         use windows_sys::Win32::System::Threading::WaitForSingleObject;
@@ -872,7 +856,6 @@ mod tests {
             "kept"
         );
         assert!(new.join("effects").is_dir() && !old.exists());
-        // an old folder beside the new one is left alone
         std::fs::create_dir(&old).unwrap();
         assert_eq!(super::settings_in(&base), new);
         assert!(old.is_dir());
@@ -923,7 +906,7 @@ mod tests {
         assert!(uses(reg(true, &[false, true])), "one entry on");
         assert!(!uses(reg(true, &[false])), "device switched off");
         assert!(!uses(Vec::new()), "unreadable");
-        // the reader runs on this PC's settings without failing (what it finds is not checked)
+        // only that reading this PC's settings does not fail
         let _ = super::dynamic_lighting_uses("VID_048D&PID_5711");
     }
 

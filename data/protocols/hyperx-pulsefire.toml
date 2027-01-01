@@ -1,7 +1,5 @@
-# HyperX Pulsefire Core and Raid: one or two LED colours in a 264-byte feature report: report
-# ID 07, command 0A (direct colour), the colours, then FF (Core) or A0 (Raid) at byte 8.
-# Volatile: profiles and the save command are never sent, so the stored lighting comes back
-# when the mouse is plugged in again.
+# HyperX Pulsefire Core and Raid: 0A (direct colour), one or two colours, FF (Core) or A0 (Raid) at
+# byte 8. Volatile: profiles and the save command are never sent.
 report = "feature"
 length = 264
 per_packet = 2

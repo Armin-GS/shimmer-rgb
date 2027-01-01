@@ -1,12 +1,12 @@
-//! OpenRGB's SDK server over TCP, protocol version 4 and below. Shimmer RGB reads the device list
-//! and sends colours to zones; the packets that change a device's modes, zone sizes or saved
-//! settings are never built (`docs/hardware/openrgb.md`). Integers are little endian.
+//! OpenRGB's SDK server over TCP, protocol versions 0 to 4 (`docs/hardware/openrgb.md`). Reads the
+//! device list and sends colours to zones; packets that change modes, zone sizes or saved settings
+//! are never built. Integers are little endian.
 
-/// OpenRGB's SDK server port unless the user changed it in OpenRGB.
+/// The server's default port.
 pub const PORT: u16 = if cfg!(feature = "sim") { 36742 } else { 6742 };
-/// The newest protocol version Shimmer RGB reads.
+/// The newest protocol version supported.
 pub const VERSION: u32 = 4;
-/// Most LEDs read for one zone (a colour packet holds four bytes for each).
+/// Most LEDs read for one zone.
 pub const MAX_ZONE_LEDS: u32 = 1 << 16;
 /// Bytes of a packet header: "ORGB", device index, packet id, payload size.
 pub const HEADER: usize = 16;
@@ -18,9 +18,9 @@ pub const SET_CLIENT_NAME: u32 = 50;
 /// Sent by the server, without payload, when its device list changed.
 pub const DEVICE_LIST_UPDATED: u32 = 100;
 pub const UPDATE_ZONE_LEDS: u32 = 1051;
-/// Puts a device in its direct (or nearest custom) mode, which takes streamed colours.
+/// Puts a device in its direct (or nearest custom) mode.
 pub const SET_CUSTOM_MODE: u32 = 1100;
-/// Every packet Shimmer RGB sends.
+/// Every packet sent.
 const SENT: [u32; 6] = [
     REQUEST_CONTROLLER_COUNT,
     REQUEST_CONTROLLER_DATA,
@@ -30,7 +30,7 @@ const SENT: [u32; 6] = [
     SET_CUSTOM_MODE,
 ];
 
-/// Appends a header for `size` payload bytes; any packet outside `SENT` panics.
+/// Appends a header for `size` payload bytes. Panics for a packet outside `SENT`.
 fn header(out: &mut Vec<u8>, device: u32, id: u32, size: usize) {
     assert!(SENT.contains(&id), "packet {id} is never sent");
     out.extend_from_slice(b"ORGB");
@@ -54,7 +54,7 @@ pub fn controller_count(out: &mut Vec<u8>) {
     header(out, 0, REQUEST_CONTROLLER_COUNT, 0);
 }
 
-/// Asks for device `device`'s data at protocol `version` (agreed with the server).
+/// Requests the data of device `device` at the protocol `version` agreed with the server.
 pub fn controller_data(out: &mut Vec<u8>, device: u32, version: u32) {
     if version == 0 {
         header(out, device, REQUEST_CONTROLLER_DATA, 0);
@@ -68,7 +68,7 @@ pub fn custom_mode(out: &mut Vec<u8>, device: u32) {
     header(out, device, SET_CUSTOM_MODE, 0);
 }
 
-/// Appends the colours of every LED of a zone, in order, each as red, green, blue and a zero.
+/// Appends the colours of every LED of a zone, in order, as red, green, blue and a zero.
 pub fn zone_leds(
     out: &mut Vec<u8>,
     device: u32,
@@ -77,7 +77,7 @@ pub fn zone_leds(
 ) {
     let size = 4 + 4 + 2 + 4 * colours.len();
     header(out, device, UPDATE_ZONE_LEDS, size);
-    out.extend_from_slice(&(size as u32).to_le_bytes()); // counts the whole payload
+    out.extend_from_slice(&(size as u32).to_le_bytes()); // size of the whole payload
     out.extend_from_slice(&zone.to_le_bytes());
     out.extend_from_slice(&(colours.len() as u16).to_le_bytes());
     for [r, g, b] in colours {
@@ -85,13 +85,12 @@ pub fn zone_leds(
     }
 }
 
-/// The device index, packet id and payload size of a header; none without the "ORGB" magic.
+/// The device index, packet ID and payload size of a header; `None` without the "ORGB" magic.
 pub fn parse_header(b: &[u8; HEADER]) -> Option<(u32, u32, u32)> {
     let u = |i: usize| u32::from_le_bytes(b[i..i + 4].try_into().unwrap());
     (&b[..4] == b"ORGB").then(|| (u(4), u(8), u(12)))
 }
 
-/// A device in OpenRGB's list, with what Shimmer RGB uses of it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Controller {
     pub name: String,
@@ -102,13 +101,13 @@ pub struct Controller {
 pub struct Zone {
     pub name: String,
     pub leds: u32,
-    /// Row and column of each LED, in LED order, from the zone's matrix map; empty without a
-    /// map or when the map does not hold every LED.
+    /// Row and column of each LED, in LED order; empty unless the zone's matrix map holds every
+    /// LED.
     pub cells: Vec<[u16; 2]>,
 }
 
-/// Each LED's row and column from a matrix map (height, width, then a LED index or an empty
-/// mark for each cell, row by row); empty unless every one of `leds` LEDs is in it.
+/// Each LED's row and column from a matrix map: height, width, then a LED index or an empty mark
+/// per cell, row by row. Empty unless all `leds` LEDs are in it.
 fn cells(map: &[u8], leds: u32) -> Vec<[u16; 2]> {
     let mut r = Reader(map);
     let (Some(h), Some(w)) = (r.u32(), r.u32()) else {
@@ -116,7 +115,7 @@ fn cells(map: &[u8], leds: u32) -> Vec<[u16; 2]> {
     };
     let size = h.saturating_mul(w).min(1 << 16);
     if leds > size {
-        return Vec::new(); // more LEDs than the map can place
+        return Vec::new();
     }
     let mut at = vec![None; leds as usize];
     for i in 0..size {
@@ -147,7 +146,7 @@ impl Reader<'_> {
         self.take(4)
             .map(|b| u32::from_le_bytes(b.try_into().unwrap()))
     }
-    /// A string: its length (counting the closing zero) and its bytes.
+    /// A string: its length (with the closing zero) and its bytes.
     fn string(&mut self) -> Option<String> {
         let n = self.u16()?;
         let b = self.take(n.into())?;
@@ -155,8 +154,7 @@ impl Reader<'_> {
     }
 }
 
-/// Reads the reply to `controller_data` at protocol `version`: the device's name and zones.
-/// Fields after the zones are not read.
+/// Parses the reply to `controller_data` at protocol `version`, up to the zones.
 pub fn parse_controller(payload: &[u8], version: u32) -> Option<Controller> {
     let mut r = Reader(payload);
     r.take(4 + 4)?; // data size, device type
@@ -179,7 +177,7 @@ pub fn parse_controller(payload: &[u8], version: u32) -> Option<Controller> {
     for _ in 0..count {
         let name = r.string()?;
         r.take(4 + 4 + 4)?; // type, fewest and most LEDs
-        let leds = r.u32()?.min(MAX_ZONE_LEDS); // a count past any real zone would size every packet
+        let leds = r.u32()?.min(MAX_ZONE_LEDS);
         let matrix = r.u16()?;
         let cells = cells(r.take(matrix.into())?, leds);
         if version >= 4 {
@@ -193,11 +191,10 @@ pub fn parse_controller(payload: &[u8], version: u32) -> Option<Controller> {
     Some(Controller { name, zones })
 }
 
-/// A zone with LEDs, found by its device's index and its own.
+/// A zone with LEDs.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ZoneAt {
-    /// "<device>/<zone>", the same across restarts; a second device of the same name is
-    /// "<device> #2".
+    /// "<device>/<zone>", stable across restarts; a repeated device name adds " #2", " #3".
     pub key: String,
     /// "<zone> (<device>)".
     pub name: String,
@@ -207,7 +204,7 @@ pub struct ZoneAt {
     pub cells: Vec<[u16; 2]>,
 }
 
-/// Every zone of `controllers` (in OpenRGB's order) that has LEDs.
+/// Every zone with LEDs of `controllers`, which are in OpenRGB's order.
 pub fn zones(controllers: &[Controller]) -> Vec<ZoneAt> {
     let mut out = Vec::new();
     for (d, c) in controllers.iter().enumerate() {
@@ -381,7 +378,6 @@ mod tests {
 
     #[test]
     fn a_matrix_map_places_every_led_or_none() {
-        // one row of two cells holding LEDs 1 and 0
         let map: Vec<u8> = [1u32, 2, 1, 0]
             .iter()
             .flat_map(|v| v.to_le_bytes())

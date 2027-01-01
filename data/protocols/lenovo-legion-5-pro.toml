@@ -1,5 +1,4 @@
-# Lenovo Legion 5 Pro keyboard: four zones. Feature report CC of 33 bytes, usage page FF89:
-# CC 16 01 01 02 and the four colours. Volatile: no other setting is sent.
+# Lenovo Legion 5 Pro keyboard: four zones. Volatile: no other setting is sent.
 report = "feature"
 length = 33
 per_packet = 4

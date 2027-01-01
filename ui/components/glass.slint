@@ -1,7 +1,4 @@
-// The controls every screen uses, standing on the raised and sunken surfaces of the theme in use
-// (`surfaces.slint`). They keep the
-// properties and callbacks of the standard widgets they stand in for, so a screen only changes
-// its import.
+// Controls with the properties and callbacks of the standard widgets, drawn on `surfaces.slint`.
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "../theme/steel.slint";
 import { Space } from "../theme/space.slint";
@@ -10,13 +7,11 @@ import { Raised, Sunken } from "surfaces.slint";
 
 export { ScrollView }
 
-// A list, or what a side panel holds, that scrolls: it reaches past its place above and at the
-// sides by as much as a shadow does, so none is cut off, and its bar stands beside what it holds.
-// Below it ends with its place, so rows never slide under what follows.
+// Scrolling list. It reaches past its place above and at the sides by `Space.shade`, so shadows are
+// not clipped. Never nested in another scrolling region.
 export component ScrollList inherits Rectangle {
     in property <length> spacing: Space.rows;
     vertical-stretch: 1;
-    // what does not fit scrolls, so nothing asks for more room
     min-height: 60px;
     preferred-height: inner.preferred-height;
     view := ScrollView {
@@ -34,7 +29,7 @@ export component ScrollList inherits Rectangle {
     }
 }
 
-// A page that scrolls as a whole: its margin holds the shadows of its cards.
+// Scrolling page; its margin holds the shadows of its cards.
 export component PageScroll inherits Rectangle {
     in property <length> spacing: 12px;
     min-width: inner.min-width;
@@ -51,7 +46,7 @@ export component PageScroll inherits Rectangle {
     }
 }
 
-// A pressed-in well, for fields.
+// Sunken background of a field.
 export component InputWell inherits Rectangle {
     in property <bool> focused;
     Sunken {
@@ -68,7 +63,7 @@ export component InputWell inherits Rectangle {
 export component Button inherits Rectangle {
     in property <string> text;
     in property <bool> enabled: true;
-    // the main action of its group: a little brighter, nothing louder
+    // the main action of its group
     in property <bool> primary;
     in property <bool> checkable;
     in-out property <bool> checked;
@@ -77,7 +72,6 @@ export component Button inherits Rectangle {
     callback clicked;
     min-width: max(Space.control, label.preferred-width + 28px);
     min-height: Space.control;
-    // every control is one height: a row taller than it never stretches it
     max-height: Space.control;
     horizontal-stretch: 0;
     vertical-stretch: 0;
@@ -110,9 +104,9 @@ export component Button inherits Rectangle {
             root.clicked();
         }
     }
-    // no size, so it takes keys (Tab, Space) without standing in front of the clicks
+    // zero size: takes keys, not clicks
     focus := FocusScope {
-        // reached with the Tab key
+        // focused with the Tab key
         property <bool> ring;
         focus-gained(why) => { self.ring = why == FocusReason.tab-navigation; }
         focus-lost(why) => { self.ring = false; }
@@ -138,18 +132,16 @@ export component Button inherits Rectangle {
 
 export component CheckBox inherits Rectangle {
     in property <string> text;
-    // in a list of settings, as low as its lines
+    // as low as a settings line
     in property <bool> low;
     in property <bool> enabled: true;
-    // the state to show; it follows its binding also after a click here, which ends a binding on
-    // checked
+    // the state to show; still followed after a click, unlike a binding on `checked`
     in property <bool> on;
     in-out property <bool> checked: root.on;
     changed on => { root.checked = root.on; }
     out property <bool> has-focus: focus.has-focus;
     callback toggled;
     min-height: root.low ? Space.line : Space.control;
-    // every control is one height: a row taller than it never stretches it
     max-height: root.low ? Space.line : Space.control;
     min-width: row.preferred-width;
     horizontal-stretch: 0;
@@ -204,9 +196,9 @@ export component CheckBox inherits Rectangle {
             root.toggled();
         }
     }
-    // no size, so it takes keys (Tab, Space) without standing in front of the clicks
+    // zero size: takes keys, not clicks
     focus := FocusScope {
-        // reached with the Tab key
+        // focused with the Tab key
         property <bool> ring;
         focus-gained(why) => { self.ring = why == FocusReason.tab-navigation; }
         focus-lost(why) => { self.ring = false; }
@@ -237,14 +229,12 @@ export component CheckBox inherits Rectangle {
 export component Switch inherits Rectangle {
     in property <string> text;
     in property <bool> enabled: true;
-    // the state to show; it follows its binding also after a click here, which ends a binding on
-    // checked
+    // the state to show; still followed after a click, unlike a binding on `checked`
     in property <bool> on;
     in-out property <bool> checked: root.on;
     changed on => { root.checked = root.on; }
     callback toggled;
     min-height: Space.control;
-    // every control is one height: a row taller than it never stretches it
     max-height: Space.control;
     min-width: row.preferred-width;
     horizontal-stretch: 0;
@@ -300,9 +290,9 @@ export component Switch inherits Rectangle {
             root.toggled();
         }
     }
-    // no size, so it takes keys (Tab, Space) without standing in front of the clicks
+    // zero size: takes keys, not clicks
     focus := FocusScope {
-        // reached with the Tab key
+        // focused with the Tab key
         property <bool> ring;
         focus-gained(why) => { self.ring = why == FocusReason.tab-navigation; }
         focus-lost(why) => { self.ring = false; }
@@ -355,7 +345,6 @@ export component Slider inherits Rectangle {
             root.changed(next);
         }
     }
-    // as wide as the slider, in line with what stands above and below it
     Sunken {
         y: (root.height - self.height) / 2;
         width: root.width;
@@ -366,7 +355,7 @@ export component Slider inherits Rectangle {
         opacity: root.enabled ? 1 : 0.5;
         Rectangle {
             x: 0;
-            // to the middle of the knob, which stays within the slider
+            // to the middle of the knob
             width: root.part <= 0 ? 0px : (parent.width - root.knob-size) * root.part + root.knob-size / 2;
             height: parent.height;
             border-radius: self.height / 2;
@@ -409,9 +398,9 @@ export component Slider inherits Rectangle {
             accept
         }
     }
-    // no size, so it takes keys (Tab, Space) without standing in front of the clicks
+    // zero size: takes keys, not clicks
     focus := FocusScope {
-        // reached with the Tab key
+        // focused with the Tab key
         property <bool> ring;
         focus-gained(why) => { self.ring = why == FocusReason.tab-navigation; }
         focus-lost(why) => { self.ring = false; }
@@ -443,7 +432,7 @@ export component Slider inherits Rectangle {
 
 export component LineEdit inherits Rectangle {
     in-out property <string> text <=> input.text;
-    // the text to show; it follows its binding also after typing, which ends a binding on text
+    // the text to show; still followed after typing, unlike a binding on `text`
     in property <string> value;
     changed value => { input.text = root.value; }
     init => { if root.value != "" { input.text = root.value; } }
@@ -461,7 +450,6 @@ export component LineEdit inherits Rectangle {
     public function set-selection-offsets(anchor: int, focus: int) { input.set-selection-offsets(anchor, focus); }
     min-width: 60px;
     min-height: Space.control;
-    // every control is one height: a row taller than it never stretches it
     max-height: Space.control;
     horizontal-stretch: 1;
     vertical-stretch: 0;
@@ -491,9 +479,9 @@ export component LineEdit inherits Rectangle {
         width: root.width - 24px;
         clip: true;
         input := TextInput {
-            // the field around it speaks for it
+            // the component around it has the role
             accessible-role: none;
-            // scrolled so the cursor stays in view
+            // scrolls to keep the cursor in view
             property <length> computed-x;
             width: max(parent.width - self.text-cursor-width, self.preferred-width);
             x: min(0px, max(parent.width - self.width - self.text-cursor-width, self.computed-x));
@@ -532,7 +520,6 @@ export component SpinBox inherits Rectangle {
     }
     min-width: 90px;
     min-height: Space.control;
-    // every control is one height: a row taller than it never stretches it
     max-height: Space.control;
     horizontal-stretch: 1;
     vertical-stretch: 0;
@@ -558,7 +545,7 @@ export component SpinBox inherits Rectangle {
         padding-right: 4px;
         spacing: 2px;
         input := TextInput {
-            // the field around it speaks for it
+            // the component around it has the role
             accessible-role: none;
             text: root.value;
             enabled: root.enabled;
@@ -599,8 +586,7 @@ export component SpinBox inherits Rectangle {
 
 export component ComboBox inherits Rectangle {
     in property <[string]> model;
-    // the entry to show; it follows its binding also after a choice here, which ends a binding
-    // on current-index
+    // the entry to show; still followed after a choice, unlike a binding on `current-index`
     in property <int> index: 0;
     in-out property <int> current-index: root.index;
     changed index => { root.current-index = root.index; }
@@ -609,12 +595,12 @@ export component ComboBox inherits Rectangle {
     out property <bool> has-focus: focus.has-focus;
     callback selected(string);
     property <length> item-height: 28px;
-    // the entry the keys or the mouse are on while the list is open
+    // highlighted entry of the open list
     property <int> marked;
     property <int> rows: Math.min(8, root.model.length);
     changed current-index => { root.current-value = root.model[root.current-index]; }
     changed model => {
-        // -1 stays: nothing chosen
+        // -1: nothing chosen
         root.current-index = root.model.length == 0 ? 0 : Math.clamp(root.current-index, -1, root.model.length - 1);
         root.current-value = root.model[root.current-index];
     }
@@ -626,7 +612,6 @@ export component ComboBox inherits Rectangle {
     }
     min-width: max(120px, value.preferred-width + 48px);
     min-height: Space.control;
-    // every control is one height: a row taller than it never stretches it
     max-height: Space.control;
     horizontal-stretch: 1;
     vertical-stretch: 0;
@@ -678,9 +663,9 @@ export component ComboBox inherits Rectangle {
             accept
         }
     }
-    // no size, so it takes keys (Tab, Space) without standing in front of the clicks
+    // zero size: takes keys, not clicks
     focus := FocusScope {
-        // reached with the Tab key
+        // focused with the Tab key
         property <bool> ring;
         focus-gained(why) => { self.ring = why == FocusReason.tab-navigation; }
         focus-lost(why) => { self.ring = false; }
@@ -710,11 +695,11 @@ export component ComboBox inherits Rectangle {
         Floating {
             radius: 12px;
         }
-        // the open list takes the keys: up and down, Home and End, then Enter or Space picks
+        // takes the keys while the list is open
         keys := FocusScope {
             function mark(i: int) {
                 root.marked = Math.clamp(i, 0, root.model.length - 1);
-                // kept in view
+                // scroll it into view
                 list.content-y = Math.clamp(list.content-y, (root.rows - 1 - root.marked) * root.item-height, -root.marked * root.item-height);
             }
             init => {

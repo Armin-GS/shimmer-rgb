@@ -1,18 +1,13 @@
 <!--
-  Windows Installer package for Shimmer RGB (WiX 5): every file of the release folder into a folder
-  of the user's choice (Program Files\Shimmer RGB unless changed), shortcuts in the Start menu and
-  on the desktop if wanted, and an entry in Installed apps.
-  Built by tools\package.ps1 -Msi:
-    wix build packaging\shimmer.wxs -ext WixToolset.UI.wixext -d Version=1.2.3 -d Dist=<folder>
-  A newer version replaces an older one in place, with the folder and shortcuts chosen before, also
-  without its pages (as the app's own update runs it); settings in %APPDATA%\Shimmer RGB are kept.
-  Without the pages, the choices of a first installation are properties:
-    msiexec /i <file> /qn INSTALLFOLDER="D:\Apps\Shimmer RGB" DESKTOPSHORTCUT=1 STARTMENUSHORTCUT=""
+  Windows Installer package (WiX 5), built by tools\package.ps1 -Msi: every file of the release
+  folder (Dist) and optional shortcuts. An update keeps the folder and shortcuts chosen before.
+  Without the pages, the choices are properties: INSTALLFOLDER (a path), DESKTOPSHORTCUT and
+  STARTMENUSHORTCUT (1, or "" for none).
 -->
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs" xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
   <Package Name="Shimmer RGB" Manufacturer="Shimmer RGB" Version="$(Version)"
            UpgradeCode="2217A06D-A631-4752-89E0-14EEA5D726F5" Scope="perMachine">
-    <!-- pre-releases share their final version's number, so the same number upgrades too -->
+    <!-- pre-releases carry their final version's number -->
     <MajorUpgrade AllowSameVersionUpgrades="yes"
                   DowngradeErrorMessage="A newer version of Shimmer RGB is already installed." />
     <MediaTemplate EmbedCab="yes" />
@@ -21,13 +16,13 @@
     <Property Id="ARPPRODUCTICON" Value="shimmer.ico" />
     <Property Id="ARPURLINFOABOUT" Value="https://github.com/Armin-GS/shimmer-rgb" />
 
-    <!-- â”€â”€ Choices, and those made before â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ -->
+    <!-- ── Choices, kept by an update ─────────────────────────────── -->
     <Property Id="INSTALLFOLDER" Secure="yes">
       <RegistrySearch Root="HKLM" Key="Software\Shimmer RGB" Name="InstallFolder" Type="raw" />
     </Property>
     <Property Id="STARTMENUSHORTCUT" Value="1" Secure="yes" />
     <Property Id="DESKTOPSHORTCUT" Secure="yes" />
-    <!-- "on" or "off"; empty when nothing was installed, or a version without the choice -->
+    <!-- "on", "off", or empty when not recorded -->
     <Property Id="STARTMENUBEFORE">
       <RegistrySearch Root="HKLM" Key="Software\Shimmer RGB" Name="StartMenu" Type="raw" />
     </Property>
@@ -45,11 +40,11 @@
     <SetProperty Id="DESKTOPNOW" Value="on" Before="CostFinalize" Sequence="execute"
                  Condition="DESKTOPSHORTCUT" />
 
-    <!-- â”€â”€ What is installed â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ -->
+    <!-- ── What is installed ──────────────────────────────────────── -->
     <StandardDirectory Id="ProgramFiles64Folder">
       <Directory Id="INSTALLFOLDER" Name="Shimmer RGB">
         <Files Include="$(Dist)\**" />
-        <!-- the app reads the folder to know an installed copy from an unzipped one -->
+        <!-- InstallFolder tells the app that it is an installed copy -->
         <Component Id="Choices">
           <RegistryKey Root="HKLM" Key="Software\Shimmer RGB">
             <RegistryValue Name="InstallFolder" Type="string" Value="[INSTALLFOLDER]" KeyPath="yes" />
@@ -78,7 +73,7 @@
       </Component>
     </StandardDirectory>
 
-    <!-- â”€â”€ Pages: welcome, folder, shortcuts, confirm, done â”€â”€â”€â”€â”€â”€ -->
+    <!-- ── Pages: welcome, folder, shortcuts, confirm, done ───────── -->
     <ui:WixUI Id="WixUI_InstallDir" InstallDirectory="INSTALLFOLDER" />
     <WixVariable Id="WixUIBannerBmp" Value="packaging\installer-banner.bmp" />
     <WixVariable Id="WixUIDialogBmp" Value="packaging\installer-welcome.bmp" />
@@ -112,7 +107,7 @@
           <Publish Event="SpawnDialog" Value="CancelDlg" />
         </Control>
       </Dialog>
-      <!-- the last of a button's pages that apply is the one shown -->
+      <!-- the applicable event with the highest Order wins -->
       <Publish Dialog="WelcomeDlg" Control="Next" Event="NewDialog" Value="InstallDirDlg" Order="9"
                Condition="NOT Installed" />
       <Publish Dialog="InstallDirDlg" Control="Back" Event="NewDialog" Value="WelcomeDlg" Order="9" />
@@ -125,7 +120,7 @@
     </UI>
     <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT" Value="Start Shimmer RGB now" />
     <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOX" Value="1" />
-    <!-- started by the pages, which run as the user, not as the administrator who installs -->
+    <!-- run by the pages, so as the user and not elevated -->
     <CustomAction Id="StartShimmer" Directory="INSTALLFOLDER" Return="asyncNoWait"
                   ExeCommand="&quot;[INSTALLFOLDER]shimmer-ui.exe&quot;" />
   </Package>

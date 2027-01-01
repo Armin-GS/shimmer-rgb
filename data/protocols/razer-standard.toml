@@ -1,14 +1,12 @@
-# Razer standard matrix. Feature reports of 91 bytes: report ID, status, transaction ID, two bytes of packets
-# left, protocol type, data size, command class and ID, 80 argument bytes, XOR of bytes 3 to
-# 88, a reserved byte. Every command here is volatile (nothing is stored on the device).
+# Razer standard matrix. Report layout: docs/hardware/razer.md. Volatile.
 report = "feature"
 length = 91
 per_packet = "cols"
 values = ["rid", "tid", "size", "cols"]
 start = []
-# custom frame, one row of LEDs (row, first and last column, colours)
+# one row of the custom frame: row, first and last column, colours
 frame = "{rid} 00 {tid} 00 00 00 {size} 03 0B FF {row} 00 {last} {rgb} {at 89} {xor 3 88} 00"
-# switch to the custom frame just sent
+# show the custom frame
 then = ["{rid} 00 {tid} 00 00 00 02 03 0A 05 00 {at 89} {xor 3 88} 00"]
 
 [[device]]

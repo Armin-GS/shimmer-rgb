@@ -1,8 +1,5 @@
-# Mountain Everest 60. Feature reports of 65 bytes, report ID 0. Start: 07 46 23 EA, then
-# 16 46 23 EA 01 00 00 00 07, then 34 46 23 EA 64 C0. Each frame: 34 46 23 EA 64 C0, then
-# 35 46 23 EA, the number of keys in the report, 00 00 00 and up to 14 keys as their ID and
-# colour; each frame report is followed by a feature read. Volatile: the save command is never
-# sent.
+# Mountain Everest 60: 35 46 23 EA, the keys in the report, 00 00 00, up to 14 keys' IDs and
+# colours. A feature read follows each frame report. Volatile: the save command is never sent.
 report = "feature"
 length = 65
 per_packet = 14

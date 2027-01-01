@@ -1,9 +1,7 @@
-//! Plays every game event demo ("Try a game event") and saves frames of each, a fifth, half
-//! and four fifths of the way through, in sheets of six events to `target/game-events/*.png`
-//! (each sheet three frames wide, the first sheet of a game starting with its sample match),
-//! and the same frames as a device with few LEDs shows them (`*-keys-*.png`): a grid of 22 by 6
-//! keys, each lit by the point at its centre, with one LED at the canvas centre in the corner.
-//! With `time`, prints how long a whole-canvas frame of each event takes instead.
+//! Renders every game event demo at 20, 50 and 80 percent of its length to
+//! `target/game-events/*.png`, six events a sheet, and the same frames on a grid of 22 by 6 keys to
+//! `*-keys-*.png`. A game's first sheet starts with its sample match. With `time`, prints the time
+//! of a whole-canvas frame of each event instead.
 //!
 //! `cargo run --release -p shimmer-ui --example game_events -- [game name | time]`
 use shimmer_api::{Kind, demo, sample_when_idle};
@@ -30,8 +28,8 @@ fn save(name: &str, frames: &[Vec<[u8; 3]>], cols: usize) {
     enc.write_header().unwrap().write_image_data(&img).unwrap();
 }
 
-/// `frame` as a grid of 22 by 6 keys sees it, each key the colour at its centre, with a
-/// swatch in the top left corner of what one LED at the canvas centre shows.
+/// `frame` on a grid of 22 by 6 keys, each the colour at its centre; the swatch in the top left
+/// corner is one LED at the canvas centre.
 fn keys(frame: &[[u8; 3]]) -> Vec<[u8; 3]> {
     const COLS: usize = 22;
     const ROWS: usize = 6;
@@ -107,7 +105,7 @@ fn main() {
             demo(kind, Some(i as u8));
             let began = Instant::now();
             for at in [0.2, 0.5, 0.8] {
-                // drawn at 50 frames a second, as the devices are, so glides see every step
+                // drawn at 50 frames a second, since effects depend on the time between frames
                 while began.elapsed() < Duration::from_secs_f32(length * at) {
                     e.render(start.elapsed().as_secs_f64(), &mut c);
                     std::thread::sleep(Duration::from_millis(20));

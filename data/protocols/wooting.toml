@@ -1,8 +1,5 @@
-# Wooting 60HE and Two HE. Start: feature report D0 DA 21 of 8 bytes, report ID 0. Each frame:
-# one buffer with two bytes per place, the colour as 5 bits red, 6 green and 5 blue, low byte
-# first, at each key's place; output reports of 65 bytes, report ID 0: D0 DA 0B and buffer bytes 0
-# to 60, then three reports of 64 buffer bytes each. Volatile: the layout query, profiles and
-# analogue settings are never sent.
+# Wooting 60HE and Two HE. One buffer with two bytes at each key's place: 5 bits red, 6 green, 5
+# blue, low byte first. Volatile: the layout query, profiles and analogue settings are never sent.
 report = "output"
 length = 65
 per_packet = 127

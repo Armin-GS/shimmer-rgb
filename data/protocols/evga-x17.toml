@@ -1,7 +1,5 @@
-# EVGA X17 mouse. Feature reports 07 of 40 bytes on HID interface 1 (usage page 8, usage 4B). Each
-# frame: per zone (01, 02) 07 EA, the zone, 02, four LEDs as FF and the colour, and 01 01 01 01 at
-# byte 20; then 07 EA, the zone, 01 01 01 01 01 for each zone. Volatile: DPI, effects, profiles and
-# the save command are never sent.
+# EVGA X17 mouse. Per zone: 07 EA, the zone, 02, four LEDs as FF and the colour; then 07 EA, the
+# zone, 01 01 01 01 01. Volatile: DPI, effects, profiles and the save command are never sent.
 report = "feature"
 length = 40
 per_packet = 4

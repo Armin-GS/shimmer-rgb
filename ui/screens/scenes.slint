@@ -1,8 +1,5 @@
-// Scenes page: the user's scenes, each a stack of effect layers, the top layer winning. A bar picks
-// the scene and the saved layout it uses; the canvas plays the scene over that layout's devices,
-// with a box for each layer area or part of a game effect; the side panel lists the layers with
-// their parts and holds the settings of the one chosen. Running a scene replaces the running
-// effect; scenes can be saved to a file and added from one; the schedule runs them by name.
+// Scenes page: scenes as stacks of effect layers, the top one winning, with a live canvas and the
+// settings of the chosen layer or part.
 import { Button, CheckBox, ComboBox, Slider, LineEdit, ScrollView } from "../components/glass.slint";
 import { LayoutItem, LedDots } from "layout.slint";
 import { BacklightEdge } from "backlight.slint";
@@ -13,8 +10,8 @@ import { Line, EffectList, EffectSettings, EffectState, EventDemo, ParamView } f
 import { Toolbar, Row, Playing, HoldButton, IconButton, Chip } from "../components/basics.slint";
 import { Plate, Tag, BodyText, SectionTitle, ItemTitle, ItemText, Caption, Hint, Tiny } from "../components/classes.slint";
 
-// A part of a layer's effect: `bit` names it, `index` is its switch among the effect's settings,
-// `colour` its first colour; its box in canvas pixels, `whole` when that is the whole canvas.
+// Part of a layer's effect: `bit` names it, `index` is its switch among the settings; its box in
+// canvas pixels, or the `whole` canvas.
 export struct PartView {
     bit: int,
     index: int,
@@ -28,30 +25,29 @@ export struct PartView {
     h: float,
 }
 
-// One layer as the page shows it: `kind` in effect tile order, `target` its place in
-// `SceneState.targets` (0 for everything), `blend` 0 normal, 1 add, 2 replace, 3 lit parts only.
+// Layer of a scene: `kind` in effect tile order, `target` an index in `SceneState.targets`, `blend`
+// 0 normal, 1 add, 2 replace, 3 lit parts only.
 export struct LayerView {
     kind: int,
     target: int,
     blend: int,
     opacity: float,
     visible: bool,
-    // a part of the canvas the effect is squeezed into (x, y, width, height in canvas pixels,
-    // 320 x 200); `area` false is the whole canvas
+    // whether the effect fills a box, and the box in canvas pixels (320 x 200)
     area: bool,
     ax: float,
     ay: float,
     aw: float,
     ah: float,
-    // the space of the scene's layout the area comes from, by its id; -1 for none
+    // id of the canvas the area comes from (-1: none)
     space: int,
-    // what the opacity follows, in `Follows::ALL` order (0 nothing)
+    // what the opacity follows, in `Follows::ALL` order (0: nothing)
     follows: int,
-    // the parts of its effect, the top one first
+    // parts of its effect, the top one first
     parts: [PartView],
 }
 
-// A slot of a part (an ability, an item slot) in canvas pixels, and its name.
+// Named slot of a part, in canvas pixels.
 export struct SceneCell {
     x: float,
     y: float,
@@ -60,9 +56,8 @@ export struct SceneCell {
     label: string,
 }
 
-// A box on a scene's canvas (canvas pixels): a layer's area (`kind` 0) or a part of a layer's
-// effect (1), named by `a` and `b` as `shimmer_scenes::Item` names it (layer, and part); `cells`
-// are the part's slots.
+// Box on the canvas, in canvas pixels: a layer's area (`kind` 0) or a part of its effect (1). `a`,
+// `b`: layer and part, as in `shimmer_scenes::Item`.
 export struct SceneBox {
     kind: int,
     a: int,
@@ -85,13 +80,13 @@ export struct SceneView {
 export global SceneState {
     in property <[SceneView]> scenes;
     in property <[string]> names;
-    // the name of the scene running now, empty for none
+    // name of the running scene (empty: none)
     in property <string> running;
     in-out property <int> selected: -1;
     in-out property <int> layer: 0;
-    // the chosen part, by its place in the chosen layer's `parts` (-1: the layer itself)
+    // index in the chosen layer's `parts` (-1: the layer itself)
     in-out property <int> part: -1;
-    // what a layer can light: everything, then each header and network device by name
+    // what a layer can light: everything, then each output
     in property <[string]> targets: ["All devices"];
     callback add();
     callback delete(int);
@@ -103,79 +98,79 @@ export global SceneState {
     // scene, layer, -1 up or 1 down
     callback move-layer(int, int, int);
     callback set-layer(int, int, LayerView);
-    // scene, layer, setting index (`ParamView.index`) and its new value or colour
+    // scene, layer, setting index (`ParamView.index`), value, colour
     callback set-layer-param(int, int, int, float, color);
-    // scene, layer, whether it has an area, then x, y, width, height in canvas pixels
+    // scene, layer, whether it has an area, x, y, width, height in canvas pixels
     callback set-area(int, int, bool, float, float, float, float);
-    // the canvases of the selected scene's layout by name and id (the main one first), by id its
-    // place in that list plus one, and the one the canvas shows; scene, layer and canvas id (-1
-    // every canvas) puts a layer on a canvas
+    // canvases of the scene's layout, the main one first: names, ids, and by id the index plus one
     in property <[string]> canvas-names: ["Main"];
     in property <[int]> canvas-ids: [0];
     in property <[int]> canvas-at: [1];
+    // the canvas shown
     in-out property <int> canvas: 0;
-    // each canvas's width and height in mm, in `canvas-names` order
+    // width and height of each canvas in mm, in `canvas-names` order
     in property <[float]> canvas-ws: [640];
     in property <[float]> canvas-hs: [400];
     in property <[string]> layer-canvases: ["Every canvas", "Main"];
+    // scene, layer, canvas id (-1: every canvas)
     callback set-layer-space(int, int, int);
-    // save the selected scene to a file, or add the scenes of a file
     callback export(int);
     callback import();
-    // back to the scenes before the last change (true), or forward again; also Ctrl+Z and Ctrl+Y
     in property <bool> can-undo;
     in property <bool> can-redo;
+    // true undoes, false redoes
     callback step(bool);
     // ── The selected scene's canvas ──
-    // the scene drawn on the canvas, and the components of its layout with each LED's colour
+    // picture of the scene, and the components of its layout
     in property <image> preview;
     in property <[LayoutItem]> items;
     in property <[bool]> items-picked;
-    // the boxes from the lowest up, and the things over the whole canvas
+    // boxes from the lowest up, and the items over the whole canvas
     in property <[SceneBox]> boxes;
     in property <[SceneBox]> pills;
-    // how many things are picked, and whether one of them is in a group
+    // number of items picked, and whether one is in a group
     in property <int> picked-count;
     in property <bool> picked-grouped;
-    // components move on the canvas; the boxes stay
+    // components move on the canvas instead of the boxes
     in-out property <bool> edit-components;
     in-out property <bool> snap: true;
-    // "The one in use", then every saved layout; the selected scene's
+    // the layout in use, then the saved ones; and the scene's choice
     in property <[string]> layouts: ["The one in use"];
     in property <int> layout-index;
-    // the settings of the chosen layer or part, and the chosen layer's game events
+    // settings of the chosen layer or part, and the layer's game events
     in property <[ParamView]> details;
     in property <ParamView> events;
-    // the selected scene changed: fill the canvas and the panel
+    // fills the canvas and the panel from the selected scene
     callback show-scene();
-    // the scene list arrived: the layouts its scenes name go to the daemon
+    // sends the layouts named by the scenes to the daemon
     callback send-layouts();
-    // a thing clicked (kind as `SceneBox`, 2 a component; a, b), added to the picked ones or alone
+    // kind (as `SceneBox`, 2 a component), a, b, whether it adds to the picked ones
     callback pick(int, int, int, bool);
     callback clear-pick();
-    // the picked things moved by x, y canvas pixels; one box resized to width, height
+    // x, y in canvas pixels
     callback move-picked(float, float);
+    // kind, a, b, width, height in canvas pixels
     callback resize(int, int, int, float, float);
     callback group();
     callback ungroup();
-    // scene, layout index (in `layouts`); a copy for this scene, which it then uses
+    // scene, index in `layouts`
     callback set-layout(int, int);
+    // copies the layout for this scene
     callback new-layout(int);
-    // scene, layer, part bit, towards the top or not
+    // scene, layer, part bit, towards the top
     callback move-part(int, int, int, bool);
-    // scene, layer, part bit, the whole canvas or a box, then x, y, width, height
+    // scene, layer, part bit, whole canvas, x, y, width, height
     callback set-part-place(int, int, int, bool, float, float, float, float);
 }
 
-// A number of a box (in canvas pixels), kept when Enter is pressed or the field is left.
+// Number of a box in canvas pixels, applied on Enter or when the field is left.
 component AreaNumber inherits HorizontalLayout {
     in property <string> label;
     in property <float> value;
     callback set(float);
     spacing: 4px;
     Caption { text: root.label; vertical-alignment: center; }
-    // typing ends the binding on text: it shows the value kept (a box keeps to the canvas) and
-    // follows it after
+    // typing ends the binding on text: follow the value kept
     changed value => { edit.text = Math.round(root.value); }
     edit := LineEdit {
         width: 64px;
@@ -192,7 +187,7 @@ component AreaNumber inherits HorizontalLayout {
     }
 }
 
-// x, y, w and h of a box in two rows.
+// x, y, width and height of a box.
 component BoxNumbers inherits VerticalLayout {
     in property <float> bx;
     in property <float> by;
@@ -214,20 +209,16 @@ component BoxNumbers inherits VerticalLayout {
     }
 }
 
-// The scene's canvas (320 x 200 pixels, scaled to its width): the scene playing, the components
-// of its layout drawn as on the Layout page with each LED in the colour it gets, and a box for
-// each layer area or part of a game effect, its slots marked, the top one last. A click picks a
-// thing and its group (Ctrl adds or removes one); dragging a picked thing moves every picked
-// one, the corner of a lone picked box resizes it, and the change is kept when the pointer lets
-// go. Components move only while `components` is on, the boxes only while it is off.
+// Canvas of the scene (320 x 200 pixels). A click picks an item and its group (Ctrl adds or removes
+// one); a drag moves the picked ones and applies on release. Components move only while
+// `components` is on, boxes only while it is off.
 component SceneCanvas inherits Rectangle {
     in property <bool> components;
-    // screen length of one canvas pixel across and down (the effect fills the canvas, whatever
-    // its shape), and of one millimetre of the canvas shown
+    // one canvas pixel on screen across and down, and one millimetre
     property <length> k: self.width / 320;
     property <length> ky: self.height / 200;
     property <length> mm: self.width / SceneState.canvas-ws[SceneState.canvas];
-    // the drag in progress, in canvas pixels: a move (dx, dy) or a resize (dw, dh)
+    // current drag in canvas pixels: move (dx, dy), resize (dw, dh)
     property <float> dx;
     property <float> dy;
     property <float> dw;
@@ -334,7 +325,6 @@ component SceneCanvas inherits Rectangle {
         border-width: b.picked ? 2px : 1.5px;
         border-color: b.picked ? Theme.accent : b.colour;
         background: b.picked ? Theme.accent.with-alpha(0.1) : transparent;
-        // the slots, each outlined and named
         for cell in b.cells: Rectangle {
             x: (cell.x - b.x) * root.k;
             y: (cell.y - b.y) * root.ky;
@@ -364,7 +354,6 @@ component SceneCanvas inherits Rectangle {
                 if b.picked { root.drag(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y); }
             }
         }
-        // the name, at the bottom right inside the box
         Rectangle {
             x: parent.width - self.width - 3px;
             y: parent.height - self.height - 3px;
@@ -374,7 +363,7 @@ component SceneCanvas inherits Rectangle {
             background: Theme.under-picture-text;
             name := Text { text: b.label; color: b.picked ? Theme.on-picture : b.colour; font-size: 10px; font-weight: 600; }
         }
-        // the corner that resizes a lone picked box
+        // resize corner of a single picked box
         if b.picked && !root.components && SceneState.picked-count == 1: Rectangle {
             x: parent.width - 10px;
             y: parent.height - 10px;
@@ -429,8 +418,7 @@ component SceneCanvas inherits Rectangle {
     }
 }
 
-// A layer in the list: whether it shows, its effect and what it lights, up and down, remove.
-// A click chooses it.
+// Layer in the list.
 component LayerRow inherits Rectangle {
     in property <LayerView> l;
     in property <int> index;
@@ -477,8 +465,7 @@ component LayerRow inherits Rectangle {
     }
 }
 
-// A part of a layer's effect in the list: its switch, colour, name and place, up and down among
-// the parts. A click chooses it.
+// Part of a layer's effect in the list.
 component PartRow inherits Rectangle {
     in property <PartView> p;
     in property <int> layer;
@@ -513,8 +500,7 @@ component PartRow inherits Rectangle {
     }
 }
 
-// The scene picker. Its label follows the selected scene's name also when the list changes
-// under it (rename, delete, import), where the index alone stays the same.
+// Scene picker; its text follows the selected scene when the list changes.
 component ScenePicker inherits ComboBox {
     property <string> shown: SceneState.selected >= 0 && SceneState.selected < SceneState.names.length ? SceneState.names[SceneState.selected] : "";
     changed shown => { self.current-value = self.shown; }
@@ -523,7 +509,7 @@ component ScenePicker inherits ComboBox {
     selected => { SceneState.selected = self.current-index; }
 }
 
-// A focus scope, so Ctrl+Z and Ctrl+Y reach Undo and Redo while the page has focus.
+// Focus scope for Ctrl+Z and Ctrl+Y.
 export component ScenesPage inherits FocusScope {
     // an output is turned on
     in property <bool> devices-found;
@@ -539,18 +525,16 @@ export component ScenesPage inherits FocusScope {
     property <bool> is-running: root.editing && SceneState.running != "" && root.current.name == SceneState.running;
     property <bool> has-layer: root.editing && SceneState.layer >= 0 && SceneState.layer < root.current.layers.length;
     property <LayerView> shown: root.has-layer ? root.current.layers[SceneState.layer] : { kind: 0 };
-    // where a layer's area sits in `SceneState.area-choices`
-    // where a layer's canvas sits in `SceneState.layer-canvases`
+    // index of the layer's canvas in `SceneState.layer-canvases`
     pure function canvas-choice(l: LayerView) -> int {
         return l.space < 0 ? 0 : SceneState.canvas-at[l.space];
     }
     property <bool> has-part: root.has-layer && SceneState.part >= 0 && SceneState.part < root.shown.parts.length;
     property <PartView> part: root.has-part ? root.shown.parts[SceneState.part] : { bit: 0 };
-    // the effects in tile order, for a layer's effect
+    // effects in tile order
     property <[string]> effects: ["Rainbow wave", "Fire", "Gradient", "Ripple", "Solid colour", "Breathing", "Twinkle", "Spiral", "Colour cycle", "Comet", "Plasma", "Aurora", "Rain", "Lava", "Palettes", "Bubbles", "Scanner", "Candle light", "Fireworks", "Thunderstorm", "Clock", "Audio pulse", "Audio spectrum", "Screen", "Processor load", "Graphics load", "Graphics temperature", "Counter-Strike 2", "Dota 2", "League of Legends", "Forza", "Rocket League", "Flight Simulator", "Typing", "Your effects"];
-    // the scene name is being typed
     property <bool> renaming;
-    // the name typed so far; it counts however the typing ends
+    // scene name typed so far
     property <string> typed;
     function name-typed() {
         if root.renaming && root.typed != "" { SceneState.rename(SceneState.selected, root.typed); }
@@ -620,7 +604,7 @@ export component ScenesPage inherits FocusScope {
                 index: SceneState.layout-index;
                 selected => { SceneState.set-layout(SceneState.selected, self.current-index); }
             }
-            // a copy of the layout that only this scene uses, so its components can move freely
+            // copies the layout for this scene only
             IconButton {
                 label: "Copy layout";
                 enabled: root.editing;
@@ -669,7 +653,7 @@ export component ScenesPage inherits FocusScope {
             area := Rectangle {
                 horizontal-stretch: 1;
                 min-width: 420px;
-                // the canvas shown, at its own shape, fits the space between the tools and the hint
+                // fits the canvas between the tools and the hint
                 property <float> aspect: SceneState.canvas-ws[SceneState.canvas] / SceneState.canvas-hs[SceneState.canvas];
                 property <length> cw: max(100px, min(self.width - 32px, (self.height - 130px) * self.aspect));
                 HorizontalLayout {
@@ -745,7 +729,6 @@ export component ScenesPage inherits FocusScope {
                                 count: l.parts.length;
                                 chosen: SceneState.layer == j && SceneState.part == k;
                             }
-                            // the chosen layer's game events, under its parts
                             if SceneState.layer == j && SceneState.events.kind == 4: HorizontalLayout {
                                 padding-left: 22px;
                                 padding-top: 4px;

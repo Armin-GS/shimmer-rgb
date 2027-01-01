@@ -1,18 +1,10 @@
-// What every control and card stands on, in each theme. Two rules hold in all of them, light and
-// dark: what can be pressed or stands on the page is raised, and lighter than the page; what takes
-// something in (a field, a track) is sunken, and darker than it. Everything that can be used
-// differs from what is behind it by such a fill or shadow, however gently; none by a line alone.
-//
-//   Glass   see-through sheets over the soft light behind the page: a bright rim, a body lighter
-//           at the top, a shadow below. What is chosen is brighter.
-//   Soft    one surface with the page, pushed out or in, lit from the top left: a highlight on that
-//           side and a shade on the other, swapped inside a hollow. What is chosen is pushed in and
-//           takes the accent colour, so it never rests on a shadow alone. What is off is flat.
+// Surfaces of controls and cards: `Raised` is lighter than the page, `Sunken` darker.
+// Glass: translucent sheets with a rim and a shadow; chosen is brighter.
+// Soft: the page's colour, lit from the top left; chosen is pushed in.
 
 import { Theme } from "../theme/steel.slint";
 
-// The edge around a hollow in the soft theme, outside its shape: only the shadow it throws inwards
-// shows. It has the page's colour, which every surface of that theme has.
+// Frame around a hollow in the soft look; only its inward shadow shows.
 component Edge inherits Rectangle {
     in property <length> corner;
     border-width: 12px;
@@ -21,7 +13,7 @@ component Edge inherits Rectangle {
 }
 
 export component Sunken inherits Rectangle {
-    // the reach of the shading inside the edge
+    // reach of the inner shading
     in property <length> depth: 2px;
     background: Theme.well;
     clip: true;
@@ -36,7 +28,7 @@ export component Sunken inherits Rectangle {
         drop-shadow-offset-x: side * root.depth;
         drop-shadow-offset-y: side * root.depth;
     }
-    // glass: the shade under the upper edge
+    // glass: shade under the upper edge
     if !Theme.soft && Theme.light && root.height > 12px: Rectangle {
         border-radius: root.border-radius;
         background: @linear-gradient(180deg, Theme.sunk-shade 0%, transparent 100% * min(1, 9px / root.height));
@@ -50,17 +42,16 @@ export component Raised inherits Rectangle {
     // chosen, or on
     in property <bool> on;
     in property <bool> enabled: true;
-    // how far it stands out: a control, or a card
+    // a card instead of a control
     in property <bool> card;
     private property <bool> pushed: Theme.soft && root.enabled && (root.on || root.down);
     private property <bool> lifted: root.enabled && !root.down && !root.pushed;
-    // how far its shadow falls, and how soft it is: together within `Space.shade` for a control,
-    // within a page's margin for a card
+    // shadow offset and blur: together within `Space.shade` for a control, within the page margin
+    // for a card
     private property <length> far: root.card ? 5px : 2.5px;
     private property <length> softness: root.card ? 16px : 7.5px;
     border-radius: self.height / 2;
-    // soft: the highlight on the lit side, the shade on the other, and over both the page's own
-    // surface, so neither shows through
+    // soft: highlight and shade, each under a page-coloured surface
     if Theme.soft && root.lifted: Rectangle {
         border-radius: root.border-radius;
         background: Theme.window;
@@ -85,7 +76,7 @@ export component Raised inherits Rectangle {
         drop-shadow-color: root.lifted && !Theme.soft ? Theme.shadow : transparent;
         drop-shadow-blur: root.card ? 16px : 8px;
         drop-shadow-offset-y: root.card ? 6px : 2px;
-        // the light catching the top edge: along its straight part only, so a round button has none
+        // highlight along the straight part of the top edge
         Rectangle {
             y: 0;
             height: 1px;

@@ -1,9 +1,7 @@
-# Razer Chroma addressable RGB controller: six ARGB channels of up to 80 LEDs each, set up by the
-# user. Start, on interface 0 (91-byte feature reports, XOR of bytes 3 to 88 at byte 89): software
-# mode (00 04 03), then the custom effect (0F 02 00 00 08 03 88). With writing to the device turned
-# on: full brightness for each channel (0F 04 01 1A to 1F FF) and 80 LEDs on each channel (0F 08),
-# which the controller stores. Each frame, on interface 1: one 321-byte feature report per lit
-# channel (04, or 84 for the sixth: channel twice, 00, LED count, colours).
+# Razer Chroma addressable RGB controller: six channels of up to 80 LEDs, set by the user. Start:
+# software mode (00 04 03), then the custom effect (0F 02). `save` sets full brightness (0F 04) and
+# 80 LEDs (0F 08) for each channel; the controller stores both. Each frame: one report per lit
+# channel (04, or 84 for the sixth: the channel twice, 00, the LED count, the colours).
 report = "feature"
 length = 321
 per_packet = 80

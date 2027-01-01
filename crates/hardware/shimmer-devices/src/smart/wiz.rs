@@ -1,5 +1,4 @@
-//! WiZ bulbs over the local interface WiZ's app uses: JSON packets to UDP port 38899, one colour a
-//! bulb.
+//! WiZ bulbs over their local interface: JSON packets to UDP port 38899, one colour a bulb.
 
 use super::{At, Lamp, Rgb, asked, one, udp};
 use serde_json::{Map, Value, json as j};
@@ -10,7 +9,7 @@ use std::time::Duration;
 pub const PORT: u16 = 38899;
 pub const ASK: &str = r#"{"method":"getPilot","params":{}}"#;
 
-/// What a bulb says it shows, from its answer to `ASK`.
+/// A bulb's state, from its answer to `ASK`.
 pub fn pilot(p: &[u8]) -> Option<Map<String, Value>> {
     let v: Value = serde_json::from_slice(p).ok()?;
     (v["method"] == "getPilot").then(|| v["result"].as_object().cloned())?
@@ -40,7 +39,7 @@ impl Bulb {
     }
 }
 
-/// The settings that bring back what `before` says was shown.
+/// The settings that restore `before`.
 fn back(before: &Map<String, Value>) -> Value {
     if before.get("state") == Some(&Value::Bool(false)) {
         return j!({"state": false});
@@ -65,7 +64,7 @@ impl Lamp for Bulb {
     }
 
     fn check(&mut self) -> io::Result<bool> {
-        // without an answer the colours go out again: a lost packet is made up for
+        // an unanswered check counts as on, so the colours are sent again
         let now = asked(&self.socket, ASK.as_bytes(), pilot);
         Ok(now.map_or(true, |p| p.get("state") != Some(&Value::Bool(false))))
     }

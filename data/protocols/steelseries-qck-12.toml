@@ -1,6 +1,5 @@
-# SteelSeries QcK Prism mats with twelve LEDs around the edge. One feature report of 525 bytes
-# per frame: report ID 0, 0E, 0C at byte 3, then 12 bytes per LED from byte 5: its colour, 01 at
-# its tenth byte and its number at its twelfth; then output report 0D. Volatile: effects and the
+# SteelSeries QcK Prism mats with twelve LEDs: 0E, the LED count at byte 3, then 12 bytes per LED
+# from byte 5: its colour, 01 at the tenth, its number at the twelfth. Volatile: effects and the
 # save command are never sent.
 report = "feature"
 length = 525

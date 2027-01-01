@@ -1,5 +1,5 @@
 name: Device request
-description: Ask for a device that Shimmer RGB does not light yet
+description: Ask for a device that Shimmer RGB does not light
 title: "Device request: "
 labels: [device request]
 body:

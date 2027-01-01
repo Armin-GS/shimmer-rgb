@@ -22,15 +22,14 @@ whose LED counts the user sets.
 | Riing (`1FA5` to `1FB5`), up to 20 LEDs a channel | `thermaltake-riing.toml` | Output, 65 bytes | `32 52`, the channel (`01` to `05`), per-LED mode `18`, the colours (G, R, B) |
 | Riing Quad and LEDBOX (`2260` to `2270`, `232B`), up to 60 LEDs a channel | `thermaltake-riing-quad.toml` | Output, 193 bytes | `32 52`, the channel, direct mode `24`, the colours (G, R, B) |
 
-The start is `FE 33` (volatile). The controllers answer each report; the answers are not read.
-Fan speed (`32 51`) and the speed read (`33 51`) are never sent, so the controllers keep running
-their fans by themselves.
+The start is `FE 33` (volatile). The answers to each report are not read. Fan speed (`32 51`) and
+the speed read (`33 51`) are never sent; the controllers run their fans by themselves.
 
 ## Not driven
 
 - Riing Trio controllers (`2135` to `2145`): each channel goes as a number of 19-LED reports that
-  follows its LED count, which the protocol files cannot express yet.
-- DPSG power supplies: a power supply's controller (`../safety.md` rule 12).
+  follows its LED count, which protocol files cannot express.
+- DPSG power supplies (`../safety.md` rule 12).
 
 ## Tier
 

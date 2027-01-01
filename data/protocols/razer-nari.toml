@@ -1,7 +1,5 @@
-# Razer Nari Essential and Nari Ultimate headsets: one colour for both ear cups. Feature report
-# of 64 bytes with report ID FF on interface 5 (usage page FF00): FF 0A 00 FF 04 12 F1 05 72 and
-# the colour, then 60 ms before the next frame. Volatile: audio settings and the save command
-# are never sent.
+# Razer Nari Essential and Nari Ultimate headsets: one colour for both ear cups. Volatile: audio
+# settings and the save command are never sent.
 report = "feature"
 length = 64
 per_packet = 1

@@ -1,9 +1,8 @@
-//! Renders the built pages to PNG files with demo data, without the daemon or any device, to
-//! check layouts by eye: `cargo run -p shimmer-ui --example screens`. With `--features sim` it also
-//! looks each page over (`common/audit.rs`) and prints what stands too close, overlaps or is out of
-//! line. Each page is drawn at the
-//! design size (1280 x 800) and at about the smallest window (1230 x 640), into `target/screens/`
-//! (`-- soft light 3`: that theme and variant in colour 3, into `target/screens-soft-light-3/`).
+//! Renders the pages to PNG files with demo data, without the daemon or any device:
+//! `cargo run -p shimmer-ui --example screens`. With `--features sim` it also prints each page's
+//! layout faults (`common/audit.rs`). Pages are drawn at 1280 x 800 and 1230 x 640 into
+//! `target/screens/`; `-- soft light 3` picks the theme, variant and colour, and writes to
+//! `target/screens-soft-light-3/`.
 
 slint::include_modules!();
 
@@ -38,10 +37,10 @@ impl Platform for Offscreen {
     }
 }
 
-/// The known case of the demo's Risky memory stick.
+/// Risk text of the demo's memory stick.
 const RISK: &str = "memory of this kind has failed to boot after lighting software moved its controller to another address. Shimmer RGB sends the documented sequence once per start, never after sleep.";
 
-/// Outputs of the demo's Gigabyte board, by part and name, as `Setup::add_zones` takes them.
+/// Outputs of the demo's motherboard, by part and name, as `Setup::add_zones` takes them.
 fn board(parts: &[(&str, &str)]) -> Vec<(String, String, u16, Vec<[f32; 2]>)> {
     parts
         .iter()
@@ -69,8 +68,7 @@ fn fan(name: &str, place: Option<Place>) -> Component {
     }
 }
 
-/// The small desk the README pictures show: two fans and a pump on the board's headers, a desk
-/// strip, a memory stick and a keyboard, all placed.
+/// The setup of the README pictures: every device placed.
 fn small_setup() -> Setup {
     let mut s = Setup::default();
     s.header_mut(1).component = vec![
@@ -95,7 +93,6 @@ fn small_setup() -> Setup {
             }),
         ),
     ];
-    // the rear fan reads its LEDs' slices
     let rear = &mut s.header_mut(1).component[1];
     (rear.slices, rear.led_size) = (true, Some(4.0));
     // a pump placed LED by LED: a ring of 8 and one in the middle, which also lights a second spot
@@ -124,7 +121,7 @@ fn small_setup() -> Setup {
         led_size: Some(24.0),
         ..Default::default()
     }];
-    // a network device placed along the bottom of the desk
+    // a network device along the bottom
     let n = s.add_network().unwrap();
     (s.header_mut(n).name, s.header_mut(n).address) = ("Desk strip".into(), "192.168.1.20".into());
     s.header_mut(n).component[0].name = "Desk strip".into();
@@ -134,7 +131,7 @@ fn small_setup() -> Setup {
         scale_x: 0.75,
         ..Place::CENTRE
     });
-    // a desk lamp lit through OpenRGB (a light Shimmer RGB does not drive itself), top left
+    // a light driven through OpenRGB, top left
     s.add_zones(
         shimmer_config::OPENRGB,
         &[(
@@ -151,7 +148,7 @@ fn small_setup() -> Setup {
         y: 70.0,
         ..Place::CENTRE
     });
-    // a keyboard lit through Windows Dynamic Lighting, its lamps on a 3 by 12 grid, top middle
+    // a keyboard driven through Windows Dynamic Lighting, 3 by 12 lamps, top middle
     let keys: Vec<[f32; 2]> = (0..36)
         .map(|i| {
             [
@@ -169,7 +166,7 @@ fn small_setup() -> Setup {
         y: 60.0,
         ..Place::CENTRE
     });
-    // the Gigabyte board: its three ARGB headers take over outputs 1 to 3 above
+    // a motherboard whose three ARGB headers take over outputs 1 to 3
     s.add_zones(
         shimmer_config::USB,
         &board(&[("1", "header 1"), ("2", "header 2"), ("3", "header 3")]),
@@ -177,12 +174,11 @@ fn small_setup() -> Setup {
     s
 }
 
-/// The small desk with one device of each kind and state the Devices page shows, an unplaced fan
-/// and a second saved layout.
+/// `small_setup` with one device of each kind and state, an unplaced fan and a second layout.
 fn demo_setup() -> Setup {
     let mut s = small_setup();
     s.header_mut(2).component = vec![fan("Top fan", None)];
-    // a USB keyboard driven from a protocol file, turned on, not confirmed on the device yet
+    // a USB keyboard, turned on and untested
     let grid: Vec<[f32; 2]> = (0..132)
         .map(|i| {
             [
@@ -205,7 +201,7 @@ fn demo_setup() -> Setup {
         .find(|h| h.address == "usb:1532:0241")
         .unwrap();
     razer.off = false;
-    // a RAM stick in the Risky tier, its risk not accepted yet
+    // a memory stick whose risk is not accepted
     let stick = [(
         "0000:0001:stick1".to_string(),
         "G.Skill Trident Z5 RGB, stick 1".to_string(),
@@ -214,7 +210,7 @@ fn demo_setup() -> Setup {
     )];
     s.add_zones(shimmer_config::USB, &stick);
     s.set_risks(&[("usb:0000:0001:stick1".into(), RISK.into())]);
-    // two single-colour zones of the board
+    // two single-colour zones of the motherboard
     s.add_zones(
         shimmer_config::USB,
         &board(&[("zone3", "Chipset Accent"), ("zone5", "LED_C")]),
@@ -224,14 +220,14 @@ fn demo_setup() -> Setup {
         "usb:048D:5711:zone3".into(),
         "usb:048D:5711:zone5".into(),
     ]);
-    // one zone driven like a similar device (experimental), not accepted yet
+    // an experimental zone, not accepted
     s.set_sources(&[("usb:048D:5711:zone5".into(), 4)]);
-    // writes to device memory: one known safe, one not
+    // writes to device memory: one safe, one not
     s.set_saves(&[
         ("usb:1532:0241".into(), true),
         ("usb:048D:5711:zone5".into(), false),
     ]);
-    // a Slash bar: no colour, one of its own settings sent from here
+    // a device without colour and with a setting of its own
     let slash = [(
         "0B05:193B:slash".to_string(),
         "ASUS Slash lighting".to_string(),
@@ -247,15 +243,14 @@ fn demo_setup() -> Setup {
     {
         h.kept.battery = Some(true);
     }
-    // a second saved layout, so the picker has a choice
     s.new_layout();
     s.rename_layout("Travel");
     s.switch_layout("Desk");
     s
 }
 
-/// The small desk's strip and light with a TV backlight around them: its ends where the lights
-/// stop, one gap and one overlap; on a canvas beside the desk's when `apart`.
+/// `small_setup` with a backlight around it that has one gap and one overlap; `apart` puts it on a
+/// canvas of its own.
 fn tv_setup(apart: bool) -> Setup {
     use shimmer_config::backlight::{self, Backlight, Edge};
     let mut s = small_setup();
@@ -308,7 +303,7 @@ fn tv_setup(apart: bool) -> Setup {
     s
 }
 
-/// Lights every device of `setup` on the Layout page as the rainbow wave does.
+/// Colours every LED of `setup` on the Layout page with the rainbow wave at 2 s.
 fn light_all(ui: &MainWindow, setup: &mut Setup) {
     let layers = shimmer_scenes::on_tiles(
         &views::effect_layers(setup, shimmer_api::Kind::RainbowWave.defaults()),
@@ -346,8 +341,8 @@ fn light_all(ui: &MainWindow, setup: &mut Setup) {
     }
 }
 
-/// `layers` drawn two seconds in, sampled at up to 32 LEDs on each header of `points`: the
-/// canvas picture and the colours of those LEDs, header after header.
+/// `layers` at 2 s, sampled at up to 32 LEDs on each header of `points`: the canvas picture and the
+/// colours of those LEDs, header after header.
 fn paint(layers: &[shimmer_api::Layer], points: &[Vec<[f32; 2]>]) -> (slint::Image, [[u8; 3]; 96]) {
     let (mut canvas, mut picture) = (
         shimmer_canvas::Canvas::default(),
@@ -367,9 +362,8 @@ fn paint(layers: &[shimmer_api::Layer], points: &[Vec<[f32; 2]>]) -> (slint::Ima
     (views::canvas_image(&picture), out)
 }
 
-/// Shows `setup` on every page: the device list, the Layout page with the rainbow wave running
-/// and the Scenes canvas with `scene`, their dots lit on the three ARGB headers (the board's
-/// when it has taken them over). The Layout page shows `canvas`.
+/// Shows `setup` on every page, with the rainbow wave on the Layout page and `scene` on the Scenes
+/// page, the dots lit on the three ARGB headers.
 fn show_setup(ui: &MainWindow, setup: &mut Setup, scene: &shimmer_api::Scene, canvas: u16) {
     let headers = views::header_views(setup, &[]);
     ui.set_device_counts(views::device_counts(&headers).into());
@@ -400,7 +394,6 @@ fn show_setup(ui: &MainWindow, setup: &mut Setup, scene: &shimmer_api::Scene, ca
             out.get(i * 32 + led).copied().filter(|_| led < 32)
         })
     };
-    // the Layout page: every canvas on its tile; the Scenes page: `canvas`
     let _ = canvas;
     let rainbow = shimmer_scenes::on_tiles(
         &views::effect_layers(setup, shimmer_api::Kind::RainbowWave.defaults()),
@@ -429,7 +422,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     ui.global::<EffectState>()
         .set_thumbs(ModelRc::new(VecModel::from(views::effect_thumbs())));
     let (mut demo, mut small) = (demo_setup(), small_setup());
-    // the README's Scenes picture: the small desk's fans, pump and strip
+    // the setup of the README's Scenes picture
     let mut calm_desk = small_setup();
     calm_desk.header.retain(|h| {
         !h.address.starts_with(shimmer_config::LAMPS)
@@ -439,7 +432,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     ui.set_memory("18.4 MB".into());
     ui.set_start_at_login(true);
     ui.set_ram_lighting(true);
-    ui.set_spd_protection(3); // as an Intel board with the protection on reports it
+    ui.set_spd_protection(3); // on
     ui.global::<LayoutState>().set_previewing(true);
     assert_eq!(
         ui.global::<EffectList>().get_tiles().row_count(),
@@ -449,7 +442,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let effects = ui.global::<EffectState>();
     views::show_effect(&effects, &shimmer_api::Kind::RainbowWave.defaults());
     effects.set_running(0);
-    // Fire playing as under the mouse, on the plain Effects render
+    // the picture of the running tile on the Effects page
     let fire = [shimmer_api::Layer::whole(
         shimmer_api::Kind::Fire.defaults(),
     )];
@@ -533,7 +526,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         shimmer_api::Kind::RainbowWave.defaults(),
         shimmer_api::Kind::Twinkle.defaults(),
     );
-    // Dota 2 with only some parts on
+    // Dota 2 with the parts in `on`
     let dota_parts = |on: u16| {
         let mut e = shimmer_api::Kind::Dota2.defaults();
         e.extra.parts_off = 0xFF & !on;
@@ -558,7 +551,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         ],
         ..Default::default()
     };
-    // twinkles that follow the bass over a rainbow wave
+    // twinkles following the bass over a rainbow wave
     let evening = shimmer_api::Scene {
         name: "Evening".into(),
         layer: vec![
@@ -577,7 +570,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     };
     views::show_scenes(&ui, &scenes);
     views::show_schedule(&ui, &schedule, Some(3), None, None, &scenes);
-    // Wednesday 19:30, the moment every page shows
+    // Wednesday 19:30
     ui.global::<ScheduleState>().set_today(2);
     ui.global::<ScheduleState>().set_now(19 * 60 + 30);
     ui.global::<ScheduleState>().set_selected(3);
@@ -592,7 +585,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         ]),
     );
     ui.global::<AutomaticState>().set_selected(0);
-    // Diagnostics: a minute of frames, the mouse held back by its own pace, a network light failing
+    // Diagnostics: one steady device, one below its rate and one failing
     let minute = |f: &dyn Fn(usize) -> [u32; 3]| {
         (0..views::DIAG_SECONDS)
             .map(f)
@@ -612,8 +605,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     views::show_diagnostics(&ui, &devices, 30);
     let scene_state = ui.global::<SceneState>();
     scene_state.set_running("Gaming".into());
-    // the Gaming canvas with the Abilities part picked, or Evening with nothing picked; the scene
-    // shown is listed first, as the scene box shows the first name until the window runs
+    // Gaming with one part picked, or Evening (`calm`) with nothing picked; the scene shown goes
+    // first, as the scene box shows the first name
     let show_scene = |calm: bool| {
         let mut shown = scenes.clone();
         let picked = if calm {
@@ -631,14 +624,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     };
     show_setup(&ui, &mut demo, &scenes.scene[0], 0);
     show_scene(false);
-    // Home: an hour of steady memory, brightness and the running scene
     views::show_resources(&ui, 18.4, Some(0.0), 0.3, 30.0, 212);
     let keys: Vec<slint::SharedString> = ["Ctrl+Alt+L", "Ctrl+Alt+N", "", "", "F9"]
         .map(Into::into)
         .into();
     ui.global::<Shortcuts>()
         .set_keys(ModelRc::new(VecModel::from(keys)));
-    // Devices, Other devices: one of each kind
     let found = |name: &str, kind: &str, vid, pid, status| shimmer_api::Found {
         name: name.into(),
         vid,
@@ -685,7 +676,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         &scenes,
     );
 
-    // Wednesday 19:30, as on the Schedule page
     ui.global::<HomeState>()
         .set_next(views::next_period(&schedule, 2, 19 * 60 + 30).into());
     views::show_now(
@@ -705,7 +695,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     };
     ui.set_looks(names(themes::LOOKS.to_vec()));
     ui.set_colours(names(themes::COLOURS.iter().map(|c| c.0).collect()));
-    // `-- soft light 3`: every page in that theme and variant, in colour 3, in a folder of its own
+    // `-- soft light 3`: theme, variant and colour
     let args: Vec<String> = std::env::args().skip(1).collect();
     let has = |word: &str| args.iter().any(|a| a == word);
     let (soft, light) = (has("soft"), has("light"));
@@ -721,7 +711,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .join("../../target")
         .join(folder);
     std::fs::create_dir_all(&dir)?;
-    // the small size is about the window's minimum (set by the widest page, Devices)
     let mut showing_small = false;
     let mut home_shown = false;
     let mut drawn = 0;
@@ -795,11 +784,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             (2, "readme-layout"),
             (3, "readme-scenes"),
         ] {
-            // `ONLY=layout`: the pages with that in their name
+            // `ONLY=<text>`: only the pages with that in their name
             if std::env::var("ONLY").is_ok_and(|o| !name.contains(&o)) {
                 continue;
             }
-            // the README pictures show the small desk, the other renders the full one
+            // the README pictures use the small setup
             let (file, name) = (name, name.strip_prefix("readme-").unwrap_or(name));
             if file.starts_with("readme-") != showing_small {
                 showing_small = !showing_small;
@@ -807,8 +796,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 show_setup(&ui, setup, &scenes.scene[usize::from(page == 0)], 0);
                 home_shown = page == 0;
             }
-            // Home runs the Evening scene the schedule holds (its twinkles follow the bass, so
-            // sound is the input in use); the other pages run Gaming
+            // Home runs the Evening scene, the other pages Gaming
             let home = page == 0;
             if home != home_shown {
                 home_shown = home;
@@ -825,8 +813,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 show_setup(&ui, &mut calm_desk, &scenes.scene[1], 0);
             }
             show_scene(calm);
-            // a Desk canvas beside the main one, with the desk keyboard and strip on it, shown
-            // with its own effect; for this page alone
+            // a second canvas with an effect of its own, for this page alone
             let tv_before = ui.global::<LayoutState>().get_framed();
             if name == "layout-spaces" {
                 let mut spaced = demo.clone();
@@ -841,7 +828,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         }
                     }
                 }
-                // a long, low desk under the case
                 spaced.set_canvas_rect(desk, [-120.0, 440.0, 880.0, 260.0], false);
                 spaced.store_layout();
                 show_setup(&ui, &mut spaced, &scenes.scene[0], desk);
@@ -851,7 +837,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 show_setup(&ui, &mut demo, &scenes.scene[0], 0);
                 ui.global::<LayoutState>().set_canvas(0);
             }
-            // a backlight matched to its screen, at one of the steps
+            // the matching sheet at one of its steps
             let step = name.strip_prefix("match-");
             if let Some(step) = step {
                 let all = tv_setup(false).header;
@@ -872,7 +858,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
             }
             ui.global::<MatchState>().set_open(step.is_some());
-            // a TV backlight around the desk's canvas, or on one of its own
+            // a backlight around the main canvas, or on one of its own
             let tv = name.contains("backlight");
             if tv {
                 let mut setup = tv_setup(name == "backlight-carried");
@@ -899,7 +885,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 g.set_back_carried(if carried { "TV backlight" } else { "" }.into());
                 (g.set_back_x(300.0), g.set_back_y(200.0));
             }
-            // the LED editor opens over the Layout page, on the pump
+            // the LED editor, on the pump
             let editing = name.starts_with("led-editor");
             let picks = if name == "led-editor-picked" {
                 vec![false, false, true, true, true, false, false, false]
@@ -917,8 +903,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 ui.global::<LayoutState>().set_selected(pump as i32);
                 ui.global::<LayoutState>().set_led(8);
             }
-            // the Setup check of the devices listed, worked out on every page so the badge, the
-            // Home card and the page agree
+            // worked out on every page, so the badge, the Home card and the page agree
             {
                 let devices = ui
                     .get_headers()
@@ -950,7 +935,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 )));
             }
             ui.set_page(page);
-            // the first-run steps (the second with an app to close, the third after the scan) and the close note
             let step = name
                 .strip_prefix("first-run-")
                 .map_or(0, |s| s.parse::<i32>().unwrap());
@@ -974,10 +958,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 "devices-slash" => 20,
                 _ => 13,
             });
-            ui.set_openrgb_state(2); // its light is lit, so OpenRGB answers
+            ui.set_openrgb_state(2); // answers
             ui.set_lamps_state(if name == "devices-lamps" { 1 } else { 2 });
             ui.global::<LayoutState>().set_can_undo(true);
-            // the model list open on the board's first component, before a search
+            // the model list, open on the first component
             let picker = ui.global::<ModelPicker>();
             picker.set_component(if name == "devices-models" { 0 } else { -1 });
             picker.set_total(shimmer_config::models().len() as i32);
@@ -1016,7 +1000,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 _ if calm => 0,
                 _ => 2,
             });
-            // Abilities, fifth of Dota 2's parts from the top
+            // Abilities is part 4
             ui.global::<SceneState>()
                 .set_part(if name == "scenes-dota" { 4 } else { -1 });
             views::show_details(&ui, &scenes.scene[usize::from(calm)]);
@@ -1031,10 +1015,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             ui.global::<EffectState>()
                 .set_live_for(if name == "effects" { 1 } else { -1 });
             ui.global::<Units>().set_inches(name == "layout-inches");
-            // General settings with RAM lighting just turned on and PawnIO missing
+            // the sheet that offers PawnIO
             ui.global::<PawnState>()
                 .set_state(i32::from(name == "settings"));
-            // an update ready on the Updates section and on Settings in the navigation
+            // an available update
             let u = ui.global::<UpdateState>();
             u.set_available(
                 if name == "settings-updates" {
@@ -1055,7 +1039,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 _ => 0,
             });
             if name == "inputs" {
-                // audio and the sensors run; a sunset on the screen grid; Counter-Strike 2 set up and in a match
+                // a two-colour picture on the screen grid
                 let (w, h) = shimmer_api::SCREEN;
                 let screen: Vec<u32> = (0..w * h)
                     .map(|p| {
@@ -1114,7 +1098,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     125,
                 );
             }
-            // the G.Skill stick's warning hovered: its tooltip, after the pause it waits
             let lit = if name == "home-dark" { 0.0 } else { 80.0 };
             ui.global::<HomeState>().set_brightness(lit);
             let rule = if name == "automatic-display" { 3 } else { 0 };
@@ -1139,13 +1122,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 light,
             );
             let mut buf = vec![PremultipliedRgbaColor::default(); (w * h) as usize];
-            // runs the changed handlers (a combo box shows its new pick after them)
+            // runs the changed handlers, which update the combo boxes
             slint::platform::update_timers_and_animations();
             window.request_redraw();
             window.draw_if_needed(|r| {
                 r.render(&mut buf, w as usize);
             });
-            // `AUDIT_PART=2/6`: draws every sixth page, so runs side by side share the work
+            // `AUDIT_PART=i/n`: draws every n-th page from i
             {
                 let part = std::env::var("AUDIT_PART").unwrap_or("0/1".into());
                 let (i, n) = part.split_once('/').expect("part/of");

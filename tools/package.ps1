@@ -1,17 +1,13 @@
-# Builds Shimmer RGB in release mode and puts it in dist\Shimmer RGB (the window, the background
-# program and shimmerctl; settings live in %APPDATA%\Shimmer RGB), plus a zip of that folder.
-# Run from anywhere: powershell -ExecutionPolicy Bypass -File tools\package.ps1
-# With -Msi, also a Windows Installer package (needs the WiX 5 command `wix` on PATH, with its
-# extension WixToolset.UI.wixext); its
-# version drops a pre-release suffix (0.2.0-beta.1 installs as 0.2.0), which Windows Installer
-# cannot hold.
-# With -Identity, rgbd.exe names its package identity (packaging\rgbd.manifest) and the folder
-# gets the package logo; register that identity afterwards with tools\identity.ps1.
-# Quit Shimmer RGB from its tray icon first if it runs from dist (its files cannot be replaced).
+# Release build into dist\Shimmer RGB, plus a zip of that folder. Shimmer RGB must not be running
+# from dist.
+# -Msi: also a Windows Installer package, its version without a pre-release suffix. Needs the WiX 5
+# command `wix` on PATH, with its extension WixToolset.UI.wixext.
+# -Identity: rgbd.exe names its package identity (packaging\rgbd.manifest) and the folder gets the
+# package logo; tools\identity.ps1 registers it.
 param([switch]$Identity, [switch]$Msi)
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
-# the project-local toolchain and crate cache when present (a CI runner has its own)
+# the project-local toolchain and crate cache, when present
 $local = Test-Path (Join-Path $root ".toolchain")
 if ($local) { . (Join-Path $PSScriptRoot "env.ps1") }
 
@@ -23,7 +19,7 @@ try {
     if ($LASTEXITCODE -ne 0) { throw "The build failed." }
     $version = (Select-String -Path (Join-Path $root "Cargo.toml") -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
     $out = Join-Path $root "dist\Shimmer RGB"
-    # a fresh folder, so files a build no longer ships do not stay behind
+    # a fresh folder
     if (Test-Path $out) { Remove-Item $out -Recurse -Force }
     New-Item -ItemType Directory -Force $out | Out-Null
     foreach ($exe in "rgbd.exe", "shimmer-ui.exe", "shimmerctl.exe") {
@@ -31,12 +27,12 @@ try {
     }
     # the SMBus modules RAM lighting loads into PawnIO, with their licence
     Copy-Item (Join-Path $root "packaging\pawnio\*") $out -Force
-    # PawnIO's latest installer, which RAM lighting runs when PawnIO is missing; kept in
-    # target\pawnio, and shipped only when Windows confirms PawnIO's publisher signed it
+    # PawnIO's latest installer, which RAM lighting runs when PawnIO is missing; cached in
+    # target\pawnio, and shipped only with a valid signature of PawnIO's publisher
     $cache = Join-Path $root "target\pawnio"
     New-Item -ItemType Directory -Force $cache | Out-Null
     try {
-        # the workflow token on a build runner, whose shared address may be rate-limited
+        # the token raises the API rate limit
         $headers = if ($env:GH_TOKEN) { @{ Authorization = "Bearer $env:GH_TOKEN" } } else { @{} }
         $release = Invoke-RestMethod -Headers $headers "https://api.github.com/repos/namazso/PawnIO.Setup/releases/latest"
         $setup = Join-Path $cache "PawnIO_setup-$($release.tag_name).exe"
@@ -45,7 +41,7 @@ try {
             Invoke-WebRequest -UseBasicParsing $asset.browser_download_url -OutFile $setup
         }
     } catch {
-        # offline: the newest one fetched before
+        # offline: the newest cached one
         $setup = Get-ChildItem $cache -Filter "PawnIO_setup-*.exe" | Sort-Object LastWriteTime | Select-Object -Last 1 -ExpandProperty FullName
         if (-not $setup) { throw "Could not fetch PawnIO's installer: $_" }
     }
@@ -70,7 +66,7 @@ try {
         $msiFile = Join-Path $root "dist\Shimmer-RGB-$version-setup.msi"
         wix build (Join-Path $root "packaging\shimmer.wxs") -arch x64 -ext WixToolset.UI.wixext -d "Version=$($version -replace '-.*')" -d "Dist=$out" -o $msiFile
         if ($LASTEXITCODE -ne 0) { throw "The installer build failed." }
-        # the build's debug database is not part of the release
+        # the build's debug database
         Remove-Item ([IO.Path]::ChangeExtension($msiFile, ".wixpdb")) -ErrorAction SilentlyContinue
         Write-Host "Ready: $msiFile"
     }

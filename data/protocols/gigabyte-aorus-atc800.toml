@@ -1,8 +1,7 @@
-# Gigabyte Aorus ATC800 CPU cooler, lighting controller only (its fans run from the motherboard).
-# Feature reports of 9 bytes. With writing to the device turned on: static mode at full brightness
-# for the logo and the ring (C9) and the temperature indicator off (BE), whose storage is not
-# documented. Each frame: the logo colour (BC), then the ring colours two LEDs per report (B0 to
-# B3). No fan command is sent.
+# Gigabyte Aorus ATC800 CPU cooler, lighting controller only. `save` sets static mode at full
+# brightness for the logo and the ring (C9) and turns the temperature indicator off (BE); its
+# storage is not documented. Each frame: the logo (BC), then the ring, two LEDs per report (B0 to
+# B3). Fan commands are never sent.
 report = "feature"
 length = 9
 per_packet = 9

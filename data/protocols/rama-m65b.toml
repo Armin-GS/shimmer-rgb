@@ -1,5 +1,4 @@
-# Rama Works M65-B. Output reports of 64 bytes, report ID 0, usage page FF60, usage 61. Each
-# frame: 07 41, the first LED's index and nine colours per report; then 07 42. Volatile: the save
+# Rama Works M65-B: 07 41, the first LED's index, nine colours; 07 42 shows them. Volatile: the save
 # command is never sent.
 report = "output"
 length = 64

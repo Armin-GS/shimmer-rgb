@@ -1,7 +1,6 @@
-# Logitech G910. Output reports on HID interface 1: the M key lights setup (11 FF 09) at start and
-# the commit as short reports 11 (20 bytes, usage FF43:0602), the keys as their ID and colour in
-# long reports 12 (64 bytes, usage FF43:0604). The G and M keys stay under the keyboard's own
-# control. Volatile: effects stored on the device, profiles and the save command are never sent.
+# Logitech G910: keys as their ID and colour, then the commit. The start sets up the M key lights;
+# the G and M keys stay under the keyboard's own control. Volatile: stored effects, profiles and the
+# save command are never sent.
 report = "output"
 length = 64
 per_packet = 118

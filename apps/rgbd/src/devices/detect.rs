@@ -1,6 +1,6 @@
-//! What is plugged in that has or may have lighting: every HID collection Windows lists, one entry
-//! per product, matched against the vendored device list. Devices with no lighting sign (no
-//! entry in the list, no lighting or vendor-defined collection) are left out.
+//! The devices plugged in that have or may have lighting: every HID collection, one entry per
+//! product, matched against the device list. Devices with no list entry and no lighting or
+//! vendor-defined collection are left out.
 
 use shimmer_api::{Found, FoundStatus};
 use shimmer_transport::HidInfo;
@@ -8,7 +8,7 @@ use shimmer_transport::HidInfo;
 /// HID usage page of Windows Dynamic Lighting (LampArray) devices.
 const LIGHTING_PAGE: u16 = 0x59;
 
-/// The devices in `list` worth showing, controlled first, then by name.
+/// The devices in `list` with lighting, controlled first, then by name.
 pub fn found(list: &[HidInfo]) -> Vec<Found> {
     let mut out: Vec<Found> = Vec::new();
     for h in list {
@@ -75,7 +75,7 @@ mod tests {
             product: product.into(),
         };
         let list = [
-            hid(0x1234, 0x0001, 0x01, "Plain keyboard"), // no lighting sign: left out
+            hid(0x1234, 0x0001, 0x01, "Plain keyboard"), // no lighting sign
             hid(0x1234, 0x0002, 0xFF00, ""),             // vendor page, not in the list
             hid(0x1234, 0x0003, 0x59, "Lamp desk"),
             hid(0x048D, 0x5702, 0xFF89, "ITE Device"),

@@ -1,5 +1,4 @@
-# SteelSeries Apex 3: ten zones. Output reports: report ID 0, command 0B 00, then each zone's
-# colour in order. Volatile: nothing is stored on the keyboard.
+# SteelSeries Apex 3, ten zones. Volatile.
 report = "output"
 length = 33
 per_packet = 10

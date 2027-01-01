@@ -1,8 +1,6 @@
-//! Effects the user adds: each a folder in the effects folder holding `effect.toml` (its name and
-//! settings) and `effect.wasm` (the module `shimmer_effect_host` runs). They are listed under one
-//! kind, `Kind::User`, whose first setting picks the effect; that effect's settings follow,
-//! kept in `Extra` like a built-in effect's. `load` reads the folder again whenever a file in
-//! it changed.
+//! User effects: each a folder holding `effect.toml` (its name and settings) and `effect.wasm` (the
+//! module `shimmer_effect_host` runs). All are listed under `Kind::User`, whose first setting picks
+//! the effect; that effect's settings follow, kept in `Extra`.
 
 use crate::{Effect, Extra, INPUT_BYTES, Kind, NUMBERS, Param, Rgb, TINTS, input_block, source};
 use serde::Deserialize;
@@ -13,7 +11,7 @@ use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError, RwLock};
 use std::time::SystemTime;
 
-/// Most user effects loaded at once (each holds one sandbox instance).
+/// Most user effects loaded at once.
 pub const MOST: usize = 32;
 
 #[derive(Deserialize)]
@@ -22,7 +20,7 @@ struct Manifest {
     name: String,
     #[serde(default, rename = "setting")]
     settings: Vec<Setting>,
-    /// The inputs the effect reads from its input block; only these are started for it.
+    /// The inputs the effect reads; only these are started for it.
     #[serde(default)]
     inputs: Vec<Input>,
 }
@@ -59,7 +57,7 @@ enum Setting {
 }
 
 struct Loaded {
-    /// The number it is saved under (`id_of` its folder).
+    /// The number it is saved under (`id_of`).
     id: u16,
     name: &'static str,
     /// The picker, then the effect's settings (slots: numbers from 1, colours from 0).
@@ -67,31 +65,31 @@ struct Loaded {
     /// `source` bits of the inputs it reads.
     inputs: u8,
     effect: Mutex<Running>,
-    /// Set when its first failure or restart was reported: one message per effect and load.
+    /// Whether a failure or restart was reported since it loaded.
     reported: AtomicBool,
 }
 
 struct Running {
     sandbox: Sandboxed,
-    /// The value last given to each setting, so only changes are sent.
+    /// The value last sent for each setting.
     sent: Vec<Option<f32>>,
-    /// The last frame and when it was drawn: a call within `REUSE` of it with the same settings
-    /// gets it again, so the module draws once however many devices ask for the frame.
+    /// The last frame and when it was drawn; reused within `REUSE` while the settings stay the
+    /// same.
     drawn: Canvas,
     drawn_at: Option<f64>,
 }
 
-/// How long a drawn frame is reused (at most 60 frames a second).
+/// Seconds a drawn frame is reused.
 const REUSE: f64 = 1.0 / 60.0;
 
 static LOADED: RwLock<Vec<Arc<Loaded>>> = RwLock::new(Vec::new());
 /// The compiler and pool, made at the first load that finds an effect.
 static HOST: OnceLock<Result<Host, String>> = OnceLock::new();
-/// Each file of the effects folder at the last load, with when it last changed.
+/// Each effect file at the last load, with its modification time.
 static SEEN: Mutex<Option<Vec<(PathBuf, Option<SystemTime>)>>> = Mutex::new(None);
-/// Failures of loaded effects not yet taken by `problems`.
+/// Failures not yet taken by `problems`.
 static FAILED: Mutex<Vec<String>> = Mutex::new(Vec::new());
-/// When none loaded: the picker alone, with nothing to pick.
+/// The picker alone, for when no effect is loaded.
 const NONE: &[Param] = &[Param::Choice {
     label: "Effect",
     slot: 0,
@@ -99,9 +97,9 @@ const NONE: &[Param] = &[Param::Choice {
     default: 0,
 }];
 
-/// Loads every effect in `dir` (folders in name order, at most `MOST`) when the folder's effects
-/// changed since the last call (or on the first), replacing those loaded before. Returns None
-/// when nothing changed, otherwise a line for each folder that could not be loaded.
+/// Loads every effect in `dir` (folders in name order, at most `MOST`), replacing those loaded
+/// before. Returns None when no file changed since the last call, otherwise a line for each folder
+/// that could not be loaded.
 pub fn load(dir: &Path) -> Option<Vec<String>> {
     let mut problems = Vec::new();
     let mut found = Vec::new();
@@ -125,13 +123,13 @@ pub fn load(dir: &Path) -> Option<Vec<String>> {
         return None;
     }
     *seen = Some(files);
-    // the old effects go first, so their sandboxes are back in the pool for the new ones
+    // cleared first, so their sandboxes return to the pool
     LOADED
         .write()
         .unwrap_or_else(PoisonError::into_inner)
         .clear();
     if folders.is_empty() {
-        return Some(problems); // the sandbox only starts for effects to run
+        return Some(problems);
     }
     let host = match HOST.get_or_init(|| Host::new().map_err(|e| e.to_string())) {
         Ok(h) => h,
@@ -148,9 +146,7 @@ pub fn load(dir: &Path) -> Option<Vec<String>> {
             Err(e) => problems.push(format!("Your effect \"{what}\" could not be loaded.\n{e}")),
         }
     }
-    // the picker lists every name; leaked, as the built-in settings are static
-    // shortcut: each reload leaks the names and settings (a few KB), fine for edits by hand; free
-    // them if effects ever reload often
+    // shortcut: each reload leaks the names and settings (a few KB)
     let names: &'static [&'static str] =
         Vec::leak(found.iter().map(|(_, m, _)| leak(&m.name)).collect());
     let loaded = found
@@ -192,7 +188,7 @@ pub fn load(dir: &Path) -> Option<Vec<String>> {
     Some(problems)
 }
 
-/// Takes the lines saying which loaded effects failed or filled their memory since the last call.
+/// Takes the failures of loaded effects since the last call, one line each.
 pub fn problems() -> Vec<String> {
     std::mem::take(&mut *FAILED.lock().unwrap_or_else(PoisonError::into_inner))
 }
@@ -211,10 +207,9 @@ fn report(l: &Loaded, why: impl FnOnce() -> String) {
     }
 }
 
-/// The number a user effect is saved under in the picker's slot, made from its folder's name so
-/// a saved effect stays itself when folders come and go; numbers below `MOST` pick by place.
-// shortcut: two folder names with the same number pick the first; give the slot more bits if
-// that ever matters
+/// The number a user effect is saved under, made from its folder's name; numbers below `MOST` pick
+/// by place.
+// shortcut: two folder names with the same number pick the first
 fn id_of(folder: &str) -> u16 {
     let h = folder.bytes().fold(0x811c_9dc5_u32, |h, b| {
         (h ^ u32::from(b)).wrapping_mul(0x0100_0193)
@@ -237,7 +232,7 @@ pub fn is_loaded(e: &Effect) -> bool {
     loaded(e.extra.numbers[0]).is_some()
 }
 
-/// The effect made in `folder`, with its defaults.
+/// The effect in `folder`, with its defaults.
 pub fn in_folder(folder: &Path) -> Effect {
     let name = folder.file_name().unwrap_or_default();
     defaults(id_of(&name.to_string_lossy()))
@@ -339,13 +334,13 @@ fn params_of(settings: &[Setting]) -> Vec<Param> {
         .collect()
 }
 
-/// The settings of the user effect saved as `id` (the picker first), or of the first when it
-/// is gone; the picker alone when none loaded.
+/// The settings of user effect `id` (the picker first), or of the first when it is gone; the picker
+/// alone when none is loaded.
 pub(crate) fn params(id: u16) -> &'static [Param] {
     loaded(id).or_else(|| loaded(0)).map_or(NONE, |l| l.params)
 }
 
-/// The inputs (`source` bits) user effect `e` reads; none for another kind of effect.
+/// The inputs (`source` bits) user effect `e` reads; 0 for another kind.
 pub fn inputs(e: &Effect) -> u8 {
     match loaded(e.extra.numbers[0]) {
         Some(l) if e.kind == Kind::User => l.inputs,
@@ -380,7 +375,7 @@ pub(crate) fn render(e: &Effect, t: f64, c: &mut Canvas) {
     };
     let mut r = l.effect.lock().unwrap_or_else(|p| p.into_inner());
     let mut changed = false;
-    // each setting as the module reads it: a number or choice as is, a colour as 0xRRGGBB
+    // a number or choice is sent as is, a colour as 0xRRGGBB
     for (i, p) in l.params[1..].iter().enumerate() {
         let v = match *p {
             Param::Number { slot, .. } | Param::Choice { slot, .. } => {
@@ -498,7 +493,7 @@ mod tests {
         e.extra.colours[0] = [200, 100, 50];
         e.render(0.1, &mut c);
         assert_eq!(c.px[0], [200, 100, 50]);
-        // an effect that is not there draws dark
+        // a missing effect draws dark
         e.extra.numbers[0] = 5;
         e.render(0.2, &mut c);
         assert_eq!(c.px[0], [0; 3]);
@@ -513,7 +508,7 @@ mod tests {
             (func (export "frame") (param f32) (loop $l (br $l))))"#;
         std::fs::write(spin.join("effect.wasm"), wat::parse_str(endless).unwrap()).unwrap();
         assert_eq!(load(&dir).map(|p| p.len()), Some(1), "b-broken still");
-        // a folder sorting before it moves Fill down the picker, and the saved Fill stays Fill
+        // a saved effect stays the same when its place in the picker moves
         fill.render(0.3, &mut c);
         assert_eq!((c.px[0], fill.number(0)), ([10, 20, 30], 1));
         let spinning = defaults(0);
@@ -525,7 +520,7 @@ mod tests {
             ["Your effect \"Spin\" took longer than one frame allows, so it was started again."],
             "reported once"
         );
-        // however many devices ask within a sixtieth of a second, the module draws once
+        // calls within `REUSE` draw once
         let count = dir.join("c-count");
         std::fs::create_dir_all(&count).unwrap();
         std::fs::write(count.join("effect.toml"), "name = \"Count\"").unwrap();

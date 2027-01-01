@@ -1,6 +1,5 @@
-//! The link to smart lights on the network (`shimmer_devices::smart`): a thread for each, so one
-//! that is slow or gone holds up nothing. Each shows the newest colours at the light's own pace,
-//! and gives the light back as it was when it is let go.
+//! The link to smart lights on the network (`shimmer_devices::smart`), one thread per light. Each
+//! shows the newest colours at the light's pace and restores the light when released.
 
 use shimmer_config::NetworkKeys;
 use shimmer_devices::smart::{self, Lamp, Rgb, UPKEEP};
@@ -14,7 +13,7 @@ use std::time::{Duration, Instant};
 
 /// Time between attempts to reach a light.
 const RETRY: Duration = Duration::from_secs(5);
-/// Longest wait at Quit for the lights to go back to what they showed.
+/// Longest wait at Quit for the lights to be restored.
 const LEAVE: Duration = Duration::from_secs(3);
 
 const FINE: u8 = 0;
@@ -57,7 +56,7 @@ struct Worker {
 
 pub struct Link {
     lights: HashMap<String, Worker>,
-    /// Lights let go of whose threads may still be giving them back.
+    /// Threads still restoring their released lights.
     leaving: HashMap<String, JoinHandle<()>>,
     keys: PathBuf,
 }
@@ -71,8 +70,8 @@ impl Link {
         }
     }
 
-    /// Hands the light at `address` its newest colours (none: dark); false while it does not take
-    /// any.
+    /// Hands the light at `address` its newest colours (none: dark); `Some(false)` while it takes
+    /// none.
     pub fn send(&mut self, address: &str, colours: &[Rgb]) -> Option<bool> {
         let w = match self.lights.get(address) {
             Some(w) => w,
@@ -81,7 +80,7 @@ impl Link {
                 let (s, at, keys) = (shared.clone(), address.to_string(), self.keys.clone());
                 let before = self.leaving.remove(address);
                 let thread = std::thread::spawn(move || {
-                    // the thread that had this light finishes with it first
+                    // the light's previous thread finishes first
                     let _ = before.map(JoinHandle::join);
                     drive(&s, &at, &keys);
                 });
@@ -105,7 +104,7 @@ impl Link {
         Some(w.shared.state.load(Relaxed) == FINE)
     }
 
-    /// What keeps the light at `address` from taking colours.
+    /// Why the light at `address` takes no colours.
     pub fn why(&self, address: &str) -> &'static str {
         match self
             .lights
@@ -117,7 +116,7 @@ impl Link {
         }
     }
 
-    /// Lets go of the light at `address`, which goes back to what it showed before.
+    /// Releases the light at `address`, which restores what it showed before.
     pub fn release(&mut self, address: &str) {
         if let Some(w) = self.lights.remove(address) {
             w.shared.want().end = true;
@@ -138,7 +137,7 @@ impl Drop for Link {
     }
 }
 
-/// Keeps the light at `address` showing what is wanted until it is let go.
+/// Keeps the light at `address` showing what is wanted until it is released.
 fn drive(s: &Shared, address: &str, keys: &Path) {
     while !s.want().end {
         let key = shimmer_config::load::<NetworkKeys>(keys)
@@ -176,7 +175,7 @@ fn show(s: &Shared, lamp: &mut dyn Lamp) -> io::Result<()> {
         shown = want.change;
         colours.clone_from(&want.colours);
         drop(want);
-        // on time also while the colours keep changing, as an effect's do
+        // also due while the colours keep changing
         if checked.elapsed() >= UPKEEP {
             checked = Instant::now();
             whole &= !lamp.check()?;

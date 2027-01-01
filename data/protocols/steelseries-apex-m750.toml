@@ -1,7 +1,5 @@
-# SteelSeries Apex M750: every key. Three feature reports of 513 bytes at start (01 00 85, then
-# 03 01 00 FF, then 01 00 85 again, from byte 4), then one per frame: 01 8E 01 03 06 16 from byte
-# 3 and each key place's colour from byte 9. Volatile: profiles and the save command are never
-# sent.
+# SteelSeries Apex M750: each key place's colour from byte 9. Volatile: profiles and the save
+# command are never sent.
 report = "feature"
 length = 513
 per_packet = 128

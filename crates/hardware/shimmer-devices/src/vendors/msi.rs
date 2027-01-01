@@ -5,28 +5,28 @@ use shimmer_transport::Hid;
 use std::io;
 
 pub const VID: u16 = 0x1462;
-/// The other vendor ID, which only `TOMAHAWK_2` is listed under.
+/// The vendor ID of `TOMAHAWK_2`.
 pub const VID_2: u16 = 0x0DB0;
 const TOMAHAWK_2: u16 = 0x0076;
-/// The collection that takes the reports.
+/// Usage page and usage of the command collection.
 pub const PAGE: u16 = 0x0001;
 pub const USAGE: u16 = 0x0000;
-/// Bytes in the configuration report (0x52) and a colour report (0x53), report ID included.
+/// Bytes of the configuration report (0x52) and of a colour report (0x53), report ID included.
 pub const CONFIG_LEN: usize = 185;
 pub const COLOURS_LEN: usize = 725;
-/// Most LEDs an ARGB or Corsair header takes.
+/// Most LEDs of an ARGB or Corsair header.
 pub const MAX_HEADER_LEDS: usize = 120;
-/// Below this many LEDs in all (headers, the board's LEDs and its RGB headers), one colour
-/// report carries everything; from it on, each header has its own.
+/// Below this many LEDs in all (headers, board LEDs and RGB headers) one colour report carries
+/// everything; from it on, each header has its own.
 pub const ONE_REPORT: usize = 235;
-/// Wait after each colour report of a board without Gen 2 headers, when each header has its own.
+/// Wait after each colour report with one report per header, on boards without Gen 2 headers.
 pub const GAP_MS: u64 = 10;
-/// The Risky-tier warning (docs/safety.md rule 13) shown on every output of these boards.
+/// The Risky-tier warning (docs/safety.md rule 13) of every output of these boards.
 pub const RISK: &str = "lighting controllers of some MSI boards stopped working for good after other software set their effects. Shimmer RGB sends the board its direct-colour configuration and colours (on boards without that mode, one static colour per zone), never anything it stores.";
 
-/// A board's lighting: zones of its own LEDs (when driven zone by zone) and LEDs (when driven
-/// LED by LED), 12 V RGB headers (one colour each), ARGB headers, JPIPE LEDs, Corsair headers,
-/// whether it only takes colours zone by zone, and whether its ARGB headers are Gen 2.
+/// A board's lighting: zones of its own LEDs (`Mode::Zones`), its LEDs (`Mode::Leds`), 12 V RGB
+/// headers (one colour each), ARGB headers, JPIPE LEDs, Corsair headers, whether it takes colours
+/// only zone by zone, whether its ARGB headers are Gen 2.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Board {
     pub pid: u16,
@@ -162,15 +162,15 @@ pub const BOARDS: [Board; 94] = [
     b(0x0076, 0, 0, 2, 2, 0, 0, false, true), // X670E Tomahawk
 ];
 
-/// Boards that share a product ID with another but are laid out differently, by the product
-/// name the firmware gives: (name, [zones, LEDs, RGB headers, ARGB headers, JPIPE, Corsair]).
+/// Boards that share a product ID with a different layout, by firmware product name: (name,
+/// [zones, LEDs, RGB headers, ARGB headers, JPIPE, Corsair]).
 pub const BY_NAME: [(&str, [u8; 6]); 3] = [
     ("MAG Z790 TOMAHAWK DDR4 WIFI (MS-7D91)", [0, 0, 1, 3, 0, 0]),
     ("MAG Z790 TOMAHAWK WIFI (MS-7D91)", [0, 0, 1, 3, 0, 0]),
     ("MPG B550 GAMING EDGE WIFI (MS-7C91)", [6, 6, 2, 2, 0, 0]),
 ];
 
-/// The board of a product, laid out for the motherboard the firmware names `name`.
+/// The board of a product, with the layout for the motherboard `name`.
 pub fn board(vid: u16, pid: u16, name: &str) -> Option<Board> {
     if !(vid == VID || (vid, pid) == (VID_2, TOMAHAWK_2)) {
         return None;
@@ -185,7 +185,6 @@ pub fn board(vid: u16, pid: u16, name: &str) -> Option<Board> {
     Some(b)
 }
 
-/// How a board takes colours.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Mode {
     /// LED by LED: a configuration report, then colour reports.
@@ -194,16 +193,15 @@ pub enum Mode {
     Zones,
 }
 
-/// The empty colour report (`53`, then zeros): the board takes colours LED by LED when it
-/// accepts it.
+/// The empty colour report (`53`, then zeros), accepted by boards that take colours LED by LED.
 pub fn probe_report() -> [u8; COLOURS_LEN] {
     let mut p = [0u8; COLOURS_LEN];
     p[0] = 0x53;
     p
 }
 
-/// Finds how `b` takes colours: the probe report first; a board that refuses it, or only takes
-/// zones, is driven zone by zone once its configuration report reads as 185 bytes.
+/// Finds how `b` takes colours. A board that refuses the probe report, or only takes zones, must
+/// return a 185-byte configuration report.
 pub fn probe<H: Hid>(dev: &mut H, b: &Board) -> io::Result<Mode> {
     let leds = dev.send_feature(&probe_report()).is_ok();
     if leds && !b.zone_only {
@@ -220,20 +218,20 @@ pub fn probe<H: Hid>(dev: &mut H, b: &Board) -> io::Result<Mode> {
     Ok(Mode::Zones)
 }
 
-/// The ARGB and Corsair headers driven LED by LED, at most three; a Gen 2 board's Corsair
-/// header is not among them.
+/// The number of ARGB and Corsair headers driven LED by LED, at most three; without the Corsair
+/// header on a Gen 2 board.
 fn headers(b: &Board) -> usize {
     usize::from(b.argb + if b.gen2 { 0 } else { b.corsair }).min(3)
 }
 
-/// Where zone `z` of the configuration report starts: JRGB1, JPIPE1, JPIPE2, JRAINBOW1 to 3
-/// (one byte longer, an LED count), JCORSAIR, the board's ten zones, JRGB2.
+/// Offset of zone `z` in the configuration report: JRGB1, JPIPE1, JPIPE2, JRAINBOW1 to 3 (one
+/// byte longer, an LED count), JCORSAIR, the board's ten zones, JRGB2.
 const fn zone_at(z: usize) -> usize {
     1 + z * 10 + if z > 5 { 3 } else { z.saturating_sub(3) }
 }
 
-/// The zones driven zone by zone, as their index in the configuration report: the board's own,
-/// JPIPE, RGB headers, ARGB headers, Corsair headers.
+/// Configuration report indexes of the zones in `Mode::Zones`: the board's own, JPIPE, RGB
+/// headers, ARGB headers, Corsair headers.
 fn zones(b: &Board) -> impl Iterator<Item = usize> {
     let take = |list: &'static [usize], n: u8| list.iter().take(n.into()).copied();
     take(&[7, 8, 9, 10, 11, 12, 13, 14, 15, 16], b.zones)
@@ -243,9 +241,9 @@ fn zones(b: &Board) -> impl Iterator<Item = usize> {
         .chain(take(&[5, 6], b.corsair))
 }
 
-/// A board's outputs, as fixed LEDs (0 for a header the user sets up). LED by LED: its own LEDs
-/// together with its RGB headers (when it has any), then each ARGB or Corsair header. Zone by
-/// zone: one output with a colour for each zone.
+/// Fixed LEDs of each output (0 for a header with a user-set count). `Mode::Leds`: the board's LEDs
+/// with its RGB headers, if any, then each ARGB or Corsair header. `Mode::Zones`: one output with a
+/// colour per zone.
 pub fn channels(b: &Board, mode: Mode) -> Vec<u16> {
     match mode {
         Mode::Zones => vec![zones(b).count() as u16],
@@ -260,11 +258,10 @@ pub fn channels(b: &Board, mode: Mode) -> Vec<u16> {
     }
 }
 
-/// The configuration report that switches the board to colours by LED, with each header's LED
-/// count (1 for none). Zones as `zone_at` lists them, ten bytes each (effect, colour, options,
-/// colour 2, flags, padding), then the save byte, always 0. With `one` (one colour report for
-/// everything) the headers' colours come with the board's LEDs; otherwise each JRAINBOW zone
-/// takes direct colours (`25`) of its own.
+/// The configuration report for colours by LED, with each header's LED count (at least 1). Zones in
+/// `zone_at` order, ten bytes each (effect, colour, options, colour 2, flags, padding), then the
+/// save byte, always 0. With `one`, the headers' colours come with the board's LEDs; otherwise each
+/// JRAINBOW zone takes its own direct colours (`25`).
 pub fn config(counts: [u8; 3], one: bool) -> [u8; CONFIG_LEN] {
     const ZONE: [u8; 10] = [0x01, 0, 0, 0, 0x28, 0, 0, 0, 0x80, 0];
     let mut p = [0u8; CONFIG_LEN];
@@ -308,9 +305,8 @@ pub fn config(counts: [u8; 3], one: bool) -> [u8; CONFIG_LEN] {
     p
 }
 
-/// The configuration report that gives every zone a static colour, before the zones' colours
-/// (bytes 1 to 3 of each zone) are put in; zones the board does not have stay red. The save
-/// byte is 0.
+/// The configuration report with a static colour per zone (bytes 1 to 3 of each, red until set).
+/// The save byte is 0.
 pub const ZONES: [u8; CONFIG_LEN] = {
     const ZONE: [u8; 10] = [0x01, 0xFF, 0, 0, 0x28, 0xFF, 0, 0, 0, 0];
     let mut p = [0u8; CONFIG_LEN];
@@ -330,7 +326,7 @@ pub const ZONES: [u8; CONFIG_LEN] = {
     p
 };
 
-/// What a board was last sent, so that only what changed is sent again.
+/// What a board was last sent.
 #[derive(Default)]
 pub struct Sent {
     counts: Option<[u8; 3]>,
@@ -339,8 +335,8 @@ pub struct Sent {
     zones: Vec<u8>,
 }
 
-/// Fills `report` with a colour report for `which`: `53 25`, `which`, `00`, then `colours`,
-/// cut or padded to the report's length.
+/// Fills `report` with a colour report: `53 25`, `which`, `00`, then `colours`, cut or padded to
+/// the report's length.
 fn colour_report(report: &mut Vec<u8>, which: [u8; 2], colours: impl Iterator<Item = [u8; 3]>) {
     report.clear();
     report.extend_from_slice(&[0x53, 0x25, which[0], which[1], 0x00]);
@@ -348,13 +344,13 @@ fn colour_report(report: &mut Vec<u8>, which: [u8; 2], colours: impl Iterator<It
     report.resize(COLOURS_LEN, 0);
 }
 
-/// Sends one frame of `b`: `colours` per output as `channels` lists them, empty for one not
-/// lit. Each report goes to `send` with the wait after it in milliseconds.
+/// Sends one frame of `b`. `colours` is per output in `channels` order, empty for an unlit one.
+/// `send` takes each report and the wait after it in ms.
 ///
-/// Zone by zone, the zone report when a colour changed. LED by LED, the configuration first
-/// and again when a header's LED count changes; then, below `ONE_REPORT` LEDs, one colour
-/// report with the board's LEDs, its RGB headers and each header (one dark LED for an empty
-/// one); otherwise each header's report and then the board's, each only when it changed.
+/// `Mode::Zones`: the zone report, when a colour changed. `Mode::Leds`: the configuration, when a
+/// header's LED count changed; then, below `ONE_REPORT` LEDs, one colour report with the board's
+/// LEDs, its RGB headers and each header (one dark LED for an empty one); otherwise each header's
+/// report, then the board's, when they changed.
 pub fn frame(
     b: &Board,
     mode: Mode,
@@ -427,9 +423,9 @@ pub fn frame(
     Ok(())
 }
 
-/// Whether a report may be sent: the configuration report as `config` builds it, the zone
-/// report with any colours in its zones, a colour report, or the probe. Anything else (other
-/// effects, the save byte set, the 162 and 112-byte controllers' reports) is refused here.
+/// Whether a report may be sent: the configuration report of `config`, the zone report with any
+/// colours, a colour report or the probe. Anything else (other effects, the save byte set, reports
+/// of the 162 and 112-byte controllers) is refused.
 pub fn allowed(p: &[u8]) -> bool {
     match (p.first(), p.len()) {
         (Some(0x52), CONFIG_LEN) => {
@@ -594,7 +590,7 @@ mod tests {
 
     #[test]
     fn zone_boards_get_a_static_colour_per_zone() {
-        let b = board(VID, 0x7C37, "").unwrap(); // X570 Gaming Edge: 7 zones, 2 RGB, 2 ARGB
+        let b = board(VID, 0x7C37, "").unwrap(); // 7 zones, 2 RGB, 2 ARGB
         let n = usize::from(channels(&b, Mode::Zones)[0]);
         let colours = [(0..n as u8).map(|i| [i, i, i]).collect::<Vec<_>>()];
         let mut sent = Sent::default();

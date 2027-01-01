@@ -1,5 +1,4 @@
-# Cooler Master MP750 mats: one colour. Output reports of 65 bytes, report ID 0: 01 04 and the
-# colour, then 06. Volatile: effects and the save command are never sent.
+# Cooler Master MP750 mats, one colour. Volatile: effects and the save command are never sent.
 report = "output"
 length = 65
 per_packet = 1

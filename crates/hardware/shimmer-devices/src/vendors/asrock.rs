@@ -1,27 +1,25 @@
-//! ASRock Polychrome USB motherboards (vendor 26CE, product 01A2). Two configuration tables are
-//! read (which zones exist, and their LED counts); colours then go out as one stream of
-//! 65-byte output reports. Nothing is written to the board's configuration. Commands:
-//! docs/hardware/asrock-polychrome-usb.md.
+//! ASRock Polychrome USB motherboards (docs/hardware/asrock-polychrome-usb.md). Reads two
+//! configuration tables (zones and their LED counts) and streams colours as 65-byte output reports.
+//! Never writes the board's configuration.
 
 use shimmer_transport::Hid;
 use std::io;
 
 pub const VID: u16 = 0x26CE;
 pub const PID: u16 = 0x01A2;
-/// The Risky-tier warning (docs/safety.md rule 13) shown on every output of these boards.
+/// The Risky-tier warning (docs/safety.md rule 13) of every output of these boards.
 pub const RISK: &str = "a lighting controller of this kind was reported stuck on a few colours after other software drove it. Shimmer RGB reads the board's zone table and sends colours only, never an effect or a save.";
 const LEN: usize = 65;
-/// Most LEDs of an ARGB header: its slot in the stream holds 80.
+/// LEDs of an ARGB header's slot in the stream.
 pub const MAX_HEADER_LEDS: usize = 80;
-/// The LED count a zone reports when it is not there.
+/// The LED count of an absent zone.
 const ABSENT: u8 = 0x1E;
-/// Colour bytes in a frame: 54 in the first report, 57 in each of the 15 after it.
+/// Colour bytes in a frame: 54 in the first report, 57 in each of the other 15.
 const FRAME_BYTES: usize = 54 + 15 * 57;
 
-/// The board's zones, from its configuration tables.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Layout {
-    /// 12 V RGB headers lit (0 to 2, one LED each).
+    /// 12 V RGB headers, one LED each (0 to 2).
     pub rgb: usize,
     /// ARGB headers 1, 2 and 3.
     pub argb: [bool; 3],
@@ -30,16 +28,16 @@ pub struct Layout {
 }
 
 impl Layout {
-    /// The board's own LEDs: the 12 V headers, then the chipset, I/O cover and edge zones.
+    /// LEDs of the 12 V headers, then the chipset, I/O cover and edge zones.
     pub fn board_leds(&self) -> usize {
         self.rgb + self.board.iter().map(|&n| usize::from(n)).sum::<usize>()
     }
 }
 
-/// The zones that two table replies describe: `counts` (table 2, LED counts of 12 V headers 1
-/// and 2, ARGB headers 1 and 2, chipset, I/O cover, edge, ARGB header 3 from byte 4) and `on`
-/// (table 1, byte 4: bit n set for each zone that is there). A zone counts when its bit is set
-/// and its count is not `1E`.
+/// The zones of two table replies. `counts` is table 2: from byte 4, the LED counts of 12 V
+/// headers 1 and 2, ARGB headers 1 and 2, chipset, I/O cover, edge and ARGB header 3. `on` is
+/// table 1: bit n of byte 4 is set when zone n is present. An absent zone has a clear bit or count
+/// `1E`.
 pub fn layout(counts: &[u8], on: &[u8]) -> Layout {
     let zone = |z: usize| {
         let n = counts[4 + z];
@@ -66,7 +64,7 @@ fn request(table: u8) -> [u8; LEN] {
     p
 }
 
-/// The board laid out differently from its tables, by the motherboard name the firmware gives.
+/// A board with a fixed layout in place of its tables, by motherboard name.
 pub const BY_NAME: (&str, Layout) = (
     "X570 Taichi Razer Edition",
     Layout {
@@ -76,8 +74,8 @@ pub const BY_NAME: (&str, Layout) = (
     },
 );
 
-/// Reads tables 2 and 1 after dropping any reply left waiting, and returns the zones they
-/// describe, or `BY_NAME`'s on the motherboard it names.
+/// Drops waiting replies, reads tables 2 and 1 and returns their zones, or `BY_NAME`'s for that
+/// motherboard.
 pub fn read_layout<H: Hid>(dev: &mut H, name: &str) -> io::Result<Layout> {
     let mut r = [0; LEN];
     while dev.read(&mut r, 0)? > 0 {}
@@ -100,9 +98,9 @@ pub fn read_layout<H: Hid>(dev: &mut H, name: &str) -> io::Result<Layout> {
     Ok(layout(&counts, &on))
 }
 
-/// Fills `out` with one frame: the 12 V headers, ARGB headers 1 and 2 (80 LEDs each, always
-/// there), the chipset, I/O cover and edge LEDs, then ARGB header 3 when the board has it; R G B
-/// per LED, split over 16 reports. `board` holds the board's own LEDs as `board_leds` orders them.
+/// Fills `out` with one frame of 16 reports, R G B per LED: the 12 V headers, ARGB headers 1 and 2
+/// (80 LEDs each, always present), the chipset, I/O cover and edge LEDs, then ARGB header 3 if the
+/// board has it. `board` is in the order of `board_leds`.
 pub fn frame(l: &Layout, board: &[[u8; 3]], headers: [&[[u8; 3]]; 3], out: &mut Vec<[u8; LEN]>) {
     let mut data = Vec::with_capacity(FRAME_BYTES);
     let mut add = |c: &[[u8; 3]], n: usize| {
@@ -161,7 +159,7 @@ mod tests {
     #[test]
     fn zones_come_from_the_tables() {
         let mut dev = Record::default();
-        dev.replies.push_back(Vec::new()); // nothing waiting
+        dev.replies.push_back(Vec::new());
         dev.replies.push_back(reply(&[1, 1, 80, 80, 6, 7, 12, 100]));
         dev.replies.push_back(reply(&[0b1110_1101]));
         let l = read_layout(&mut dev, "").unwrap();

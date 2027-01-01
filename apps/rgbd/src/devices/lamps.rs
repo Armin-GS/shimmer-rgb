@@ -1,15 +1,14 @@
-//! The link to Windows Dynamic Lighting, used while Shimmer RGB drives the devices itself: it lists
-//! the lamp arrays Windows offers that Shimmer RGB does not drive directly, looks for added or
-//! removed arrays every few seconds, and sends each array its colours when they change, no
-//! sooner than the array's own shortest update time (`docs/hardware/windows-dynamic-lighting.md`).
+//! The link to Windows Dynamic Lighting, used while Shimmer RGB drives the devices: lists the lamp
+//! arrays it does not drive directly and sends each its colours, no sooner than the array's
+//! shortest update time (`docs/hardware/windows-dynamic-lighting.md`).
 
 use shimmer_api::Event;
 use shimmer_devices::providers::lamparray::{self, Array};
 use std::time::{Duration, Instant};
 
-/// Time between looks for added or removed arrays.
+/// Time between array lists.
 const RELIST: Duration = Duration::from_secs(10);
-/// Time between looks at whether Windows lets Shimmer RGB light the arrays.
+/// Time between checks whether Windows lets Shimmer RGB light the arrays.
 const LOOK: Duration = Duration::from_secs(1);
 
 pub(super) struct Link {
@@ -20,12 +19,12 @@ pub(super) struct Link {
     available: bool,
     relist: Instant,
     look: Instant,
-    /// Whether the UI was told of a failure since the list last changed.
+    /// A failure was reported since the list last changed.
     told: bool,
 }
 
 impl Link {
-    /// Tells the UI that Dynamic Lighting is looked for; the first look is at the first `upkeep`.
+    /// The first list is read at the first `upkeep`.
     pub fn new(on_event: &impl Fn(Event)) -> Self {
         on_event(Event::Lamps {
             arrays: Vec::new(),
@@ -69,8 +68,8 @@ impl Link {
         }
     }
 
-    /// Opens the arrays again when Windows' list changed, and tells the UI of the list and of
-    /// whether the arrays can be lit; returns when to look again.
+    /// Opens the arrays again when the list changed, and tells the UI of a change in the list or in
+    /// whether they can be lit; returns when to look again.
     pub fn upkeep(&mut self, now: Instant, on_event: &impl Fn(Event)) -> Instant {
         if now < self.look {
             return self.look;
@@ -100,11 +99,9 @@ impl Link {
         self.look
     }
 
-    /// Sends `colours` to the array at `address` ("lamparray:" and its key), if Windows has it;
-    /// colours that come before the array can take them wait for a later frame, except the
-    /// dark ones sent when lighting stops (empty `colours`).
-    /// Whether the lamp array at `address` shows `colours`: `None` while it is not there or
-    /// its own pace holds the frame back.
+    /// Sends `colours` to the array at `address` ("lamparray:" and its key); empty `colours` turn
+    /// it dark at once. Returns whether it shows them, `None` while it is missing or its pace holds
+    /// the frame back.
     pub fn send(
         &mut self,
         address: &str,

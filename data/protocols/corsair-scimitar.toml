@@ -1,6 +1,5 @@
-# Corsair Scimitar, Corsair Scimitar Pro, Corsair Scimitar Elite. Output reports of 65 bytes on the
-# collection with usage page FFC2. Start: 00 07 05 02; 00 07 04 02. Each frame: 1 reports carrying
-# the colours. Volatile: DPI, profiles, hardware lighting and the save command are never sent.
+# Corsair Scimitar, Scimitar Pro and Scimitar Elite. Volatile: DPI, profiles, hardware lighting and
+# the save command are never sent.
 report = "output"
 length = 65
 per_packet = 5

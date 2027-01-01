@@ -1,21 +1,19 @@
-//! WLED lights over its UDP realtime protocol (DNRGB). Every packet is volatile: WLED shows the
-//! colours until `TIMEOUT_S` seconds after the last packet, then goes back to its own lighting.
-//! Nothing is written to its settings (`docs/hardware/wled.md`).
+//! WLED lights over its UDP realtime protocol (DNRGB), `docs/hardware/wled.md`. Volatile: WLED
+//! returns to its own lighting `TIMEOUT_S` seconds after the last packet.
 
-/// WLED's realtime UDP port unless the user changed it in WLED.
+/// WLED's default realtime UDP port.
 pub const PORT: u16 = 21324;
 /// LEDs one DNRGB packet carries.
 pub const PER_PACKET: usize = 489;
-/// Most LEDs Shimmer RGB streams to one WLED device.
+/// Most LEDs streamed to one device.
 pub const MAX_LEDS: usize = 1500;
-/// Seconds WLED keeps the streamed colours after the last packet.
+/// Seconds WLED keeps the colours after the last packet.
 pub const TIMEOUT_S: u8 = 2;
 /// Bytes of the largest packet.
 pub const PACKET: usize = 4 + PER_PACKET * 3;
 const DNRGB: u8 = 4;
 
-/// Builds the packets for `leds` (at most `MAX_LEDS`) one at a time in `buf` and hands each to
-/// `send`.
+/// Builds the packets for `leds` (at most `MAX_LEDS`) in `buf`, handing each to `send`.
 pub fn send_frame<E>(
     leds: &[[u8; 3]],
     buf: &mut [u8; PACKET],

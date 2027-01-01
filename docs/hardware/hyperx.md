@@ -17,15 +17,15 @@ on interface 3 (usage page `FF90`).
 | `04 F2` | `04 F2`, `02` at byte 8; before each colour | Pulsefire Haste (wired) | Direct lighting | Volatile |
 | `81` | `81 R G B`, `02` at byte 8 | Pulsefire Haste (wired) | Colour of the logo | Volatile |
 
-Nothing else is sent: no profile, brightness, sensitivity, polling rate, button or save
-command, so the stored lighting comes back when the mouse is plugged in again.
+No profile, brightness, sensitivity, polling rate, button or save command is sent; the stored
+lighting comes back when the mouse is plugged in again.
 
 ## Not driven
 
 - Pulsefire Haste wireless: its commands go through the receiver and their storage is not
-  documented (`04 02` with `AA 55` at the end, `03` with `AA 55`); none of them can be sent
-  under rule 3 of `../safety.md`. The wired Haste never gets them, nor any DPI command.
-- Cloud Flight headset: no lighting (battery and microphone state only).
+  documented (`04 02` with `AA 55` at the end, `03` with `AA 55`), so they are never sent
+  (`../safety.md` rule 3).
+- Cloud Flight headset: no lighting.
 
 ## Alloy Origins, Origins 60 and Origins 65 keyboards
 
@@ -64,7 +64,7 @@ report ID `00` on interface 2.
 
 | Command | Bytes after the report ID | What it does | Storage |
 |---|---|---|---|
-| `10`, `15`, `13`, `14`, `95`, `20`, `B0` | The keyboard's setup, 36 reports | Not documented | Not documented: sent once after the start, only with writing to the device turned on (green: an established lighting app sends it at every start) |
+| `10`, `15`, `13`, `14`, `95`, `20`, `B0` | The keyboard's setup, 36 reports | Not documented | Not documented: sent once after the start, only with writing to the device turned on |
 | `A2` | Packet number, `00`, byte count, then the colours by channel | Colour of each key, 7 reports per frame | Volatile |
 
 ## Tier

@@ -8,7 +8,7 @@ edition = "2024"
 license = "MIT"
 publish = false
 
-# Effects draw 64,000 pixels a frame: optimized even in debug builds, so a test run's CPU use is real.
+# the per-pixel crates are optimized in debug builds too
 [profile.dev.package.shimmer-effects]
 opt-level = 3
 
@@ -18,12 +18,12 @@ opt-level = 3
 [profile.dev.package.shimmer-scenes]
 opt-level = 3
 
-# Release builds for the package (tools/package.ps1): smaller and faster binaries
+# the package's binaries (tools/package.ps1)
 [profile.release]
 lto = "thin"
 codegen-units = 1
 strip = true
 
-# the window is one large crate: in four parts it builds in 60% of the time, 10% larger
+# builds faster in four units, 10% larger
 [profile.release.package.shimmer-ui]
 codegen-units = 4

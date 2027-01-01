@@ -1,5 +1,5 @@
-# LED layouts of fans, strips, pump heads and other parts: each LED in chain order, in mm from
-# the part's centre, LED 1 first. Generated; edit the generator, not this file.
+# LED layouts of fans, strips, pump heads and other parts: each LED in chain order, in mm from the
+# part's centre. Generated; edit the generator, not this file.
 
 [[component]]
 name = "Duo 12"

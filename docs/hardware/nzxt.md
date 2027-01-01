@@ -29,8 +29,9 @@ is read.
 ## Kraken X2 and M2
 
 Driven from `data/protocols/nzxt-kraken-x2.toml` (`170E`: X42, X52, X62, X72; `1715`: M22). Each
-frame is two 64-byte output reports, 1 ms apart: `02 4C 02 00 04` with the ring's nine colours (R, G,
-B), then `02 4C 01 00 04` with the logo's colour (G, R, B). No pump, fan or status command is sent.
+frame is two 64-byte output reports, 1 ms apart: `02 4C 02 00 04` with the ring's nine colours (R,
+G, B), then `02 4C 01 00 04` with the logo's colour (G, R, B). No pump, fan or status command is
+sent.
 
 ## Kraken Z3
 
@@ -38,8 +39,8 @@ Driven from `data/protocols/nzxt-kraken-z3.toml` (`3008`): its addressable heade
 of up to 40 LEDs set up by the user. Each frame is three 64-byte output reports with report ID
 `22`: `22 10 01 00` with LEDs 1 to 20, `22 11 01 00` with LEDs 21 to 40 (G, R, B), then the
 submit `22 A0 01 00 01 00 00 28 00 00 80 00 32 00 00 01`. Volatile. Pump speed (`72 01`), fan
-speed (`72 02`) and the status read (`74 01`) are never sent, so the cooler runs its pump and
-fans by itself. Lighting only, risk 4 and off until the user accepts it (`../safety.md` rule 12).
+speed (`72 02`) and the status read (`74 01`) are never sent; the cooler runs its pump and fans by
+itself. Lighting only, risk 4 and off until the user accepts it (`../safety.md` rule 12).
 
 Not driven: the 12 V RGB header of the N7 boards and the Kraken 2024 Plus (`3014`, its own
 512-byte reports).

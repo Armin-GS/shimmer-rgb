@@ -1,7 +1,5 @@
-# Corsair Dark Core RGB Pro SE (cable). Output reports of 65 bytes. Start: software control
-# (08 01 03 00 02), the lighting endpoint (08 0D 00 01) and full brightness (08 01 02 00 E8 03).
-# Each frame: 5 reports carrying the colours. Volatile: DPI, profiles, hardware lighting and the
-# save command are never sent.
+# Corsair Dark Core RGB Pro SE (cable). Volatile: DPI, profiles, hardware lighting and the save
+# command are never sent.
 report = "output"
 length = 65
 per_packet = 10

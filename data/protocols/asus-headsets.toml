@@ -1,7 +1,6 @@
-# ASUS ROG headsets and their dock lit in one colour: the static mode command with the colour,
-# sent for every frame. Output reports (32 bytes, padded to the device's own length) with report
-# ID CC: 51 28 00 00, mode 01 (static), then each model's two settings bytes (full brightness, or
-# the mode's own byte) and the colour. Volatile: the save command (50 55) is never sent.
+# ASUS ROG headsets and their dock, one colour: 51 28 00 00, mode 01 (static), the model's two
+# settings bytes (full brightness, or the mode's own byte), the colour. Volatile: the save command
+# (50 55) is never sent.
 source = 3
 report = "output"
 length = 32

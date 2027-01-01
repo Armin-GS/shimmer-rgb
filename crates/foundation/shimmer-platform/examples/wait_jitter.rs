@@ -1,4 +1,4 @@
-//! How late a 33 ms and a 16 ms wait wake up: an ordinary channel wait and `sleep_precise`.
+//! Measures how late an ordinary channel wait and `sleep_precise` end, for 33 ms and 16 ms.
 use std::time::{Duration, Instant};
 
 fn report(name: &str, gap: Duration, mut wait: impl FnMut(Duration)) {

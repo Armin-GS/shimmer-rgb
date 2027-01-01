@@ -6,8 +6,7 @@ body:
   - type: markdown
     attributes:
       value: >-
-        Shimmer RGB follows games only through the data a game publishes for this purpose (such as
-        Game State Integration or a local game API). It never reads game memory or injects into
+        Shimmer RGB follows games only through the data a game publishes for this purpose. It never reads game memory or injects into
         a game, so a game without such data cannot be supported.
   - type: input
     id: game

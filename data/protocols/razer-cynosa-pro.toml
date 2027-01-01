@@ -1,8 +1,5 @@
-# Razer Cynosa Chroma Pro: a grid of 7 rows of 25 places. Feature reports of 91 bytes: report ID,
-# status, transaction ID 1F, two bytes of packets left, protocol type, data size, command class
-# and ID, 80 argument bytes, XOR of bytes 3 to 88, a reserved byte. Start: device mode 03 (00 04
-# 03). Each frame: one row command per row (0F 03, the row, columns 00 to 16, 25 colours), 1 ms
-# apart. Every command here is volatile (nothing is stored on the keyboard).
+# Razer Cynosa Chroma Pro: 7 rows of 25 places. Report layout: docs/hardware/razer.md. Start: device
+# mode 03 (00 04 03). Each frame: one row command (0F 03) per row. Volatile.
 report = "feature"
 length = 91
 per_packet = 25

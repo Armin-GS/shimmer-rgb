@@ -1,7 +1,5 @@
-# SteelSeries Rival and Rival 300 mice: logo and wheel. Output reports: report ID 0, command
-# 08, the zone (01 logo, 02 wheel), then the colour. The start packets set each zone's steady
-# effect (07 <zone> 01). Volatile: the mouse keeps a change only after its save command (09 00),
-# which is never sent.
+# SteelSeries Rival and Rival 300: 08, the zone (01 logo, 02 wheel), the colour. The start sets each
+# steady effect (07, the zone, 01). Volatile: the save command (09 00) is never sent.
 report = "output"
 length = 6
 per_packet = 1

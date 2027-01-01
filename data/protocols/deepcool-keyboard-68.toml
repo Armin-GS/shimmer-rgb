@@ -1,7 +1,5 @@
-# Deepcool keyboard, 68 per cent layout (shares its product ID with the tenkeyless board). Output
-# reports of 64 bytes, report ID 01, on HID interface 2. Each frame: 8 reports (01 0F 00 00, the
-# report number, 36) with each key's red, green and blue at its own offset. Volatile: effects and
-# the save command are never sent.
+# Deepcool keyboard, 68 per cent layout (same product ID as the tenkeyless one). Volatile: effects
+# and the save command are never sent.
 report = "output"
 length = 64
 per_packet = 68

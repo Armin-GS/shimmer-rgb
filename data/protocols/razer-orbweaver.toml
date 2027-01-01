@@ -1,9 +1,6 @@
-# Razer Orbweaver Chroma: 20 keys in four rows of five; the last row starts with the thumb key,
-# then a place without a key, then four keys. Feature reports of 91 bytes: report ID, status,
-# transaction ID 3F, two bytes of packets left, protocol type, data size, command class and ID, 80
-# argument bytes, XOR of bytes 3 to 88, a reserved byte. Each frame: one custom-frame row per row
-# (03 0B FF, the row 01 to 04, columns 01 to 05, or 01 to 06 on the last row), then the custom
-# effect (03 0A 05 00). Volatile.
+# Razer Orbweaver Chroma: four rows of five keys; the last row is the thumb key, a place without a
+# key, then four keys. Report layout: docs/hardware/razer.md. Each frame: one row command (03 0B FF)
+# per row, then the custom effect (03 0A 05 00). Volatile.
 report = "feature"
 length = 91
 per_packet = 5

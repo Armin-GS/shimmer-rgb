@@ -1,11 +1,9 @@
-//! The simulated devices: an entry of the world's `devices` list for each HID collection Shimmer
-//! RGB can drive. They are made from the app's own device data, so they show that the app talks to
-//! a device as that data says, never that the data is right.
+//! The simulated devices: an entry of the world's `devices` list for each HID collection the app
+//! can drive. They are made from the app's device data, so they cannot show that the data is right.
 
 use serde_json::{Value, json};
 use shimmer_devices::{protocols, vendors};
 
-/// One device: its name and the collections it has.
 #[derive(Clone)]
 pub struct Device {
     pub name: String,
@@ -15,7 +13,7 @@ pub struct Device {
 }
 
 impl Device {
-    /// Its key on the Devices page, as `Event::Usb` gives it (a board's outputs add to it).
+    /// Its key in `Event::Usb`; a board's outputs add to it.
     pub fn key(&self) -> String {
         format!("{:04X}:{:04X}", self.vid, self.pid)
     }
@@ -29,7 +27,7 @@ impl Device {
         }
     }
 
-    /// Adds a collection that gives `answers` (hex starts of reports sent and their replies).
+    /// Adds a collection that gives `answers` (the start of a sent report in hex, and the reply).
     fn with(
         mut self,
         (interface, page, usage): (i32, u16, u16),
@@ -47,7 +45,7 @@ impl Device {
     }
 }
 
-/// `n` zero bytes with `at` put in at their places.
+/// `n` zero bytes with each slice of `at` at its index.
 fn reply(n: usize, at: &[(usize, &[u8])]) -> Vec<u8> {
     let mut b = vec![0; n];
     for (i, v) in at {
@@ -56,7 +54,7 @@ fn reply(n: usize, at: &[(usize, &[u8])]) -> Vec<u8> {
     b
 }
 
-/// Every device a protocol file drives, one per product.
+/// Every device of the protocol files, one per product.
 pub fn from_protocols() -> Vec<Device> {
     let mut all: Vec<Device> = Vec::new();
     for d in protocols::all() {
@@ -83,7 +81,7 @@ pub fn from_protocols() -> Vec<Device> {
     all
 }
 
-/// The boards and hubs driven by code of their own, with the answers their drivers ask for.
+/// The boards and hubs that have drivers of their own, with the answers the drivers ask for.
 pub fn boards() -> Vec<Device> {
     let mut all = Vec::new();
     {
@@ -157,7 +155,7 @@ pub fn boards() -> Vec<Device> {
     }
     {
         use vendors::asrock as a;
-        // LED counts of the zones, then which of them are there
+        // the zones' LED counts, then a mask of the zones present
         let counts = reply(65, &[(4, &[1, 1, 10, 10, 5, 3, 2, 40])]);
         let on = reply(65, &[(4, &[0xFF])]);
         all.push(

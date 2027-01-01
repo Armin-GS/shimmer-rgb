@@ -1,7 +1,5 @@
-# ROCCAT Vulcan II Mini. Start: feature reports on HID interface 1 (usage page FF01): the lighting
-# setup and 0E 05 01 (software control). Each frame: output reports of 65 bytes, report ID 0, on
-# interface 3 (usage page FF00): A1, the report number and the key colours. Volatile: key
-# assignments, profiles and the save command are never sent.
+# ROCCAT Vulcan II Mini: A1, the report number, the key colours. Volatile: key assignments, profiles
+# and the save command are never sent.
 report = "output"
 length = 65
 per_packet = 68

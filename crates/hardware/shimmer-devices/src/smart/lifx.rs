@@ -1,5 +1,5 @@
-//! LIFX lights over LIFX's published LAN protocol (UDP port 56700). A bulb takes one colour; a strip
-//! or beam takes one for each of its zones in a single message.
+//! LIFX lights over the LIFX LAN protocol (UDP port 56700). A bulb takes one colour; a strip or
+//! beam takes one per zone.
 
 use super::{At, Lamp, Rgb, asked, hsv, one, udp};
 use std::io;
@@ -7,7 +7,7 @@ use std::net::UdpSocket;
 use std::time::Duration;
 
 pub const PORT: u16 = 56700;
-/// This program in the messages, so answers can be told from those to others.
+/// Identifies this program's messages and the answers to them.
 const SOURCE: u32 = 0x5247_4253;
 pub const GET_SERVICE: u16 = 2;
 const GET_LIGHT: u16 = 101;
@@ -19,12 +19,12 @@ const GET_ZONES: u16 = 511;
 const ZONES: u16 = 512;
 /// Zones in one message.
 const PER_MESSAGE: usize = 82;
-/// The white of a colour without saturation, in kelvin, and how long a change takes, in ms.
+/// `WHITE`: the white point of every colour, in kelvin. `FADE`: the time of a change, in ms.
 const WHITE: u16 = 6500;
 const FADE: u32 = 60;
 const HEADER: usize = 36;
 
-/// A message of `kind` to the light with serial number `serial` (zeros: every light, `tagged`).
+/// A message of `kind` to the light with this serial number (zeros: every light, `tagged`).
 pub fn message(kind: u16, serial: [u8; 6], sequence: u8, payload: &[u8]) -> Vec<u8> {
     let mut m = Vec::with_capacity(HEADER + payload.len());
     m.extend(((HEADER + payload.len()) as u16).to_le_bytes());
@@ -32,7 +32,7 @@ pub fn message(kind: u16, serial: [u8; 6], sequence: u8, payload: &[u8]) -> Vec<
     m.extend((1024u16 | 0x1000 | tagged).to_le_bytes());
     m.extend(SOURCE.to_le_bytes());
     m.extend(serial);
-    m.extend([0; 9]); // the serial number's last two bytes, six reserved, no answers wanted
+    m.extend([0; 9]); // the serial number's last two bytes, six reserved, no answer requested
     m.push(sequence);
     m.extend([0; 8]);
     m.extend(kind.to_le_bytes());
@@ -67,7 +67,7 @@ fn colour(hsbk: &[u8], fade: u32) -> Vec<u8> {
     p
 }
 
-/// `zones` from the zone `first` on, shown at once.
+/// The payload setting `zones` from zone `first` on, shown at once.
 fn zones(first: usize, zones: &[[u8; 8]]) -> Vec<u8> {
     let mut p = FADE.to_le_bytes().to_vec();
     p.push(1);
@@ -83,7 +83,7 @@ pub fn serial(hex: &str) -> [u8; 6] {
     std::array::from_fn(|i| byte(i).unwrap_or(0))
 }
 
-/// How many zones the light at `s` has; none for a bulb.
+/// The zones of the light at `s`; `None` for a bulb.
 pub fn zone_count(s: &UdpSocket, serial: [u8; 6]) -> Option<u16> {
     let got = |m: &[u8]| {
         let (kind, _, p) = read(m)?;
@@ -98,7 +98,7 @@ pub struct Light {
     sequence: u8,
     /// Its colour and power before.
     before: ([u8; 8], [u8; 2]),
-    /// The colours of its zones before (the first message's), for a strip.
+    /// A strip's zone colours before, as many as one message holds.
     zones_before: Vec<[u8; 8]>,
 }
 
@@ -170,11 +170,11 @@ impl Lamp for Light {
     }
 
     fn gap(&self) -> Duration {
-        Duration::from_millis(60) // a light takes at most 20 messages a second
+        Duration::from_millis(60) // at most 20 messages a second
     }
 
     fn check(&mut self) -> io::Result<bool> {
-        // a colour does not switch it on, and one lost on the way is made up for
+        // colours do not switch a light on, so they can always be sent again
         Ok(true)
     }
 

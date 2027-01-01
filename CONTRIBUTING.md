@@ -5,19 +5,16 @@ Shimmer RGB is a Windows lighting controller in Rust with a Slint UI. Pull reque
 ## Issues, pull requests and releases
 
 - Every bug, device request and device test report is an issue, from the forms under **New
-  issue**. Testing a device marked "needs testing" and reporting the result is one of the most
-  useful contributions.
-- Open an issue before a large change, so its approach can be agreed before the work.
+  issue**.
+- Open an issue before a large change, to agree on its approach.
 - One change per pull request, on a branch named `feature/<name>` or `fix/<name>`. Its
-  description says "Fixes #12" for the issue it settles, so the issue closes when it merges.
+  description says "Fixes #N" for the issue it settles.
 - Pull requests are squash-merged: each lands on `main` as one commit, titled in the commit
   style below.
 - A release is a `release: vX.Y.Z` commit that sets the version, tagged `vX.Y.Z`
-  ([semantic versioning](https://semver.org)). Test builds carry a suffix and are published as
-  pre-releases: `vX.Y.Z-beta.N` while features still change, `vX.Y.Z-rc.N` when only fixes
-  remain. Pushing the tag builds the installer and the portable zip and publishes them; the notes
-  list the new features, fixes and speed-ups since the previous tag, taken from the commit
-  subjects, with the issues each settles.
+  ([semantic versioning](https://semver.org)). Pre-releases are `vX.Y.Z-beta.N` while features
+  change and `vX.Y.Z-rc.N` for fixes only. Pushing the tag publishes the installer and the
+  portable zip; the notes list the `feat`, `fix` and `perf` commits since the previous tag.
 
 ## Build
 
@@ -42,10 +39,9 @@ cargo test --workspace
 cargo run -p shimmer-ui --example screens
 ```
 
-The first command formats the code (CI checks it). The last one draws every page with demo
-data into `target/screens/*.png`, without devices or the background program: look at the pages
-a change touches, at both sizes. CI runs the same checks, plus Clippy and a dependency policy
-(`deny.toml`).
+The last command draws every page with demo data into `target/screens/*.png`, without devices or
+the background program: look at the pages a change touches, at both sizes. CI runs the same
+checks, plus Clippy and a dependency policy (`deny.toml`).
 
 ## Rules that keep hardware and the project safe
 
@@ -68,8 +64,9 @@ Screens, theme and strings live in `ui/` and hold no logic; every UI action is a
 
 ## Style
 
-- Comments describe what the code does now, in plain English; Canadian spelling in prose.
+- Comments and documents state what the code does, in plain English and as briefly as possible;
+  no examples, scenarios or history. Canadian spelling in prose.
 - Commit subjects: `type(area): summary`, where type is `feat` (a new device or feature), `fix`
-  (something wrong now works), `perf`, `refactor`, `docs`, `test`, `ci`, `build` or `chore`. A
-  `feat`, `fix` or `perf` summary is written for users: the release notes list it as it is under
-  New, Fixes or Faster. The body has a few one-line bullets, and "Fixes #12" for the issue it settles.
+  (something wrong now works), `perf`, `refactor`, `docs`, `test`, `ci`, `build` or `chore`.
+  `feat`, `fix` and `perf` summaries are written for users: the release notes list them under New,
+  Fixes and Faster. The body has a few one-line bullets.

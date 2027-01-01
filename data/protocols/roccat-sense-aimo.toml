@@ -1,6 +1,5 @@
-# ROCCAT Sense AIMO. Feature reports. Start: 01 FF (5 bytes). Each frame: 03 and two colours, each
-# followed by FF (9 bytes). Volatile: DPI, polling rate, profiles and the save command are never
-# sent.
+# ROCCAT Sense AIMO: 03 and two colours, each followed by FF. Volatile: profiles and the save
+# command are never sent.
 report = "feature"
 length = 9
 per_packet = 2

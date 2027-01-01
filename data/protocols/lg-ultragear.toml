@@ -1,8 +1,6 @@
-# LG UltraGear 27GN950 and 38GL950G back lighting: 48 LEDs. Output reports of 65 bytes, report ID 0.
-# With writing to the device turned on: the light's video sync mode (53 43 CA 02 02 03 08 D1 45 44),
-# a monitor setting whose storage is not documented. Each frame: one command cut into three reports:
-# 53 43 C1 02 91 00, each LED's red, green and blue (no channel below 1), the XOR of the command's
-# bytes so far, then 45 44.
+# LG UltraGear 27GN950 and 38GL950G back lighting. `save` sets the light's video sync mode, a
+# monitor setting whose storage is not documented. Each frame is one command cut into three reports:
+# 53 43 C1 02 91 00, the colours (no channel below 1), the XOR of the command's bytes so far, 45 44.
 report = "output"
 length = 65
 per_packet = 48

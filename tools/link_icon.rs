@@ -1,6 +1,6 @@
 // Included by the apps' build scripts: compiles ui/icons/shimmer.rc (the app icon as resource 1)
-// with llvm-windres from the toolchain and links it into the binaries. With SHIMMER_IDENTITY set,
-// rgbd gets packaging/rgbd.rc instead: the icon and the manifest naming its package identity.
+// with llvm-windres and links it into the binaries. With SHIMMER_IDENTITY set, rgbd gets
+// packaging/rgbd.rc instead: the icon and the manifest naming its package identity.
 fn link_icon() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let identity = std::env::var_os("SHIMMER_IDENTITY").is_some() && env!("CARGO_PKG_NAME") == "rgbd";

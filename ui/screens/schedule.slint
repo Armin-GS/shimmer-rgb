@@ -1,7 +1,4 @@
-// Schedule page: a week of periods, each with
-// its lighting and brightness; the background program follows it. Periods can run past midnight
-// and are dragged on the week to move or resize them; each fades in as chosen and can be
-// previewed. The day view and choosing devices come later.
+// Schedule page: a week of periods, each with its lighting and brightness. The daemon follows it.
 import { Button, CheckBox, LineEdit, ComboBox, Slider, ScrollList } from "../components/glass.slint";
 import { Theme } from "../theme/steel.slint";
 import { Space } from "../theme/space.slint";
@@ -16,7 +13,7 @@ export struct PeriodView {
     end: int,
     from: string,
     to: string,
-    // each time: 0 by the clock, 1 from sunrise, 2 from sunset, and how long before or after it
+    // each end: 0 clock time, 1 sunrise, 2 sunset, and the index of its offset
     start-sun: int,
     start-offset: int,
     start-offsets: [string],
@@ -26,10 +23,10 @@ export struct PeriodView {
     // 0 lights off, 1 own lighting, 2 and up the effects in tile order
     lighting: int,
     brightness: float,
-    // the fade-in as typed, in seconds or, when `fade-minutes`, minutes
+    // fade-in as typed, in seconds or (`fade-minutes`) minutes
     fade: string,
     fade-minutes: bool,
-    // the name of another period on at the same time, if any
+    // another period on at the same time (empty: none)
     overlaps: string,
     label: string,
     colour: color,
@@ -37,7 +34,7 @@ export struct PeriodView {
 
 export global ScheduleState {
     in property <[PeriodView]> periods;
-    // the lighting choices: lights off, own lighting, the effects, then the scenes
+    // lights off, own lighting, the effects, then the scenes
     in property <[string]> lightings;
     in property <bool> on;
     in property <bool> hold-until-back;
@@ -55,21 +52,20 @@ export global ScheduleState {
     callback set-name(int, string);
     callback toggle-day(int, int);
     callback set-times(int, string, string);
-    // the start or (true) the end, what it follows, which of its offsets
+    // period, the end instead of the start, what it follows, index of the offset
     callback set-sun(int, bool, int, int);
     callback set-lighting(int, int);
     callback set-brightness(int, float);
     callback set-fade(int, string, bool);
     callback preview(int);
     callback end-preview();
-    // period, start and end in minutes, either may run past midnight
+    // period, start and end in minutes; either may run past midnight
     callback set-span(int, int, int);
     callback back();
 }
 
-// One piece of a period on a day row, from minute `from` to `to`: a period past midnight has a
-// second piece at the start of the next day. Drag the middle to move the period, an edge to
-// change its start or end; steps of 15 minutes.
+// Part of a period on one day, from minute `from` to `to`. The middle moves the period, an edge its
+// start or end, in steps of 15 minutes.
 component Block inherits Rectangle {
     in property <PeriodView> p;
     in property <int> index;
@@ -115,7 +111,7 @@ component Block inherits Rectangle {
                 root.dx = 0;
             }
         }
-        // the block moves with the pointer, so each event adds only the new movement
+        // the block moves with the pointer: each event adds only the new movement
         moved => { root.dx += self.mouse-x - self.pressed-x; }
     }
     if root.has-start: TouchArea {
@@ -144,15 +140,14 @@ component Block inherits Rectangle {
     }
 }
 
-// One end of a period: a time by the clock, or so long before or after sunrise or sunset, with the
-// time that makes today.
+// One end of a period: a clock time, or an offset from sunrise or sunset.
 component TimeRow inherits VerticalLayout {
     in property <string> label;
     in property <string> time;
     in property <int> sun;
     in property <int> offset;
     in property <[string]> offsets;
-    // the time as typed; the one that makes today while it follows the sun
+    // time as typed; today's time while it follows the sun
     out property <string> typed: root.sun > 0 ? root.time : edit.text;
     public function show() {
         edit.text = root.time;
@@ -198,7 +193,7 @@ export component SchedulePage inherits Rectangle {
     property <bool> editing: ScheduleState.selected >= 0 && ScheduleState.selected < ScheduleState.periods.length;
     property <bool> on-state: ScheduleState.on;
     property <bool> hold: ScheduleState.hold-until-back;
-    // the period "Preview now" shows (-1: none), for `PREVIEW` (10 s) from the last click
+    // previewed period (-1: none), for `PREVIEW` (10 s) from the last click
     property <int> previewing: -1;
     property <int> preview-round;
     preview-timer := Timer {
@@ -206,7 +201,7 @@ export component SchedulePage inherits Rectangle {
         running: root.previewing >= 0;
         triggered => { root.previewing = -1; }
     }
-    // controls the user changed lose their bindings: these keep them showing the data
+    // a changed control loses its binding: set it from the data
     changed current => {
         name-edit.text = self.current.name;
         from.show();
@@ -264,7 +259,7 @@ export component SchedulePage inherits Rectangle {
                 spacing: 4px;
                 HorizontalLayout {
                     padding-left: 48px;
-                    // each label centred on its hour mark
+                    // centred on its hour
                     scale := Rectangle {
                         height: 14px;
                         for h in 9: Tiny {
@@ -304,7 +299,7 @@ export component SchedulePage inherits Rectangle {
                             y: 3px;
                             height: row.height - 6px;
                         }
-                        // the part after midnight of a period that began the day before
+                        // part after midnight of the previous day's period
                         for p[i] in ScheduleState.periods: Block {
                             visible: p.end < p.start && p.days[Math.mod(d + 6, 7)];
                             p: p;
@@ -385,7 +380,6 @@ export component SchedulePage inherits Rectangle {
                 padding: Space.card;
                 padding-top: Space.page;
                 spacing: 12px;
-                // what does not fit in a low window scrolls; the buttons stay
                 ScrollList {
                         spacing: 12px;
                         name-edit := LineEdit {
@@ -402,7 +396,6 @@ export component SchedulePage inherits Rectangle {
                                     width: Space.control;
                                     height: Space.control;
                                     border-radius: Space.control / 2;
-                                    // a chosen day is pushed in where the theme does so
                                     Raised {
                                         width: 100%;
                                         height: 100%;
@@ -469,7 +462,7 @@ export component SchedulePage inherits Rectangle {
                                     width: 80px;
                                     value: root.current.fade;
                                     input-type: decimal;
-                                    enabled: root.current.lighting != 0; // nothing to fade with the lights off
+                                    enabled: root.current.lighting != 0; // 0: lights off
                                     accepted(t) => { ScheduleState.set-fade(ScheduleState.selected, t, fade-unit.current-index == 1); }
                                     changed has-focus => {
                                         if !self.has-focus { ScheduleState.set-fade(ScheduleState.selected, self.text, fade-unit.current-index == 1); }

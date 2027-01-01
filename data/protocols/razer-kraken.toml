@@ -1,7 +1,5 @@
-# Razer Kraken V3 and Kraken Ultimate headsets: one colour for both ear cups. Output reports of
-# 9 bytes with report ID 40 on the consumer collection of interface 3: 40 01 00 00 08 once at
-# start, then 40 03 00 and the colour each frame, 1 ms apart. Volatile: audio settings and the
-# save command are never sent.
+# Razer Kraken V3 and Kraken Ultimate headsets: one colour for both ear cups. Volatile: audio
+# settings and the save command are never sent.
 report = "output"
 length = 9
 per_packet = 1

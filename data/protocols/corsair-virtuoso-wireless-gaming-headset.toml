@@ -1,4 +1,5 @@
-# Corsair Virtuoso Wireless Gaming Headset. Output reports of 64 bytes. Start: 02 09 01 03 00 02; 02 09 0D 00 01. Each frame: 1 report carrying the colours. Volatile: DPI, profiles, hardware lighting and the save command are never sent.
+# Corsair Virtuoso Wireless Gaming headset. Volatile: profiles, hardware lighting and the save
+# command are never sent.
 report = "output"
 length = 64
 per_packet = 3

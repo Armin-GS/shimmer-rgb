@@ -1,10 +1,7 @@
-# Soak test (docs/testing.md): samples the background program (rgbd) every -IntervalSeconds for
-# -Hours: private bytes, handle count and thread count, into a CSV. Then, after the -WarmupHours,
-# fits a straight line to each and prints the slopes with pass or FAIL: private bytes must grow by
-# less than -MaxSlopeMB per hour, handles by less than -MaxHandleSlope per hour.
-# Start Shimmer RGB first with the lighting to test (an effect at full frame rate), close the window,
-# then run this from the project folder. Stopping it early (Ctrl+C) keeps the CSV; run again with
-# -Report <csv> to get the slopes of what was recorded.
+# Soak test (docs/testing.md): samples the running rgbd every -IntervalSeconds for -Hours (private
+# bytes, handles, threads) into a CSV, then prints the slope of each after -WarmupHours. Passes when
+# private bytes grow by less than -MaxSlopeMB and handles by less than -MaxHandleSlope per hour.
+# -Report <csv> prints the slopes of a recorded CSV; a run stopped early keeps its CSV.
 param(
     [double]$Hours = 72,
     [int]$IntervalSeconds = 60,
@@ -32,7 +29,7 @@ function Get-Slope([double[]]$x, [double[]]$y) {
 }
 
 function Show-Report([string]$path) {
-    # the file is written with invariant numbers; read them the same way
+    # the CSV holds invariant-culture numbers
     [Threading.Thread]::CurrentThread.CurrentCulture = [cultureinfo]::InvariantCulture
     $rows = @(Import-Csv $path | Where-Object { [double]$_.Hours -ge $WarmupHours })
     if ($rows.Count -lt 10) { Write-Host "Not enough samples after the $WarmupHours h warm-up ($($rows.Count))."; return }

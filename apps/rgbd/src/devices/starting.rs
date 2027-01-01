@@ -1,21 +1,20 @@
-//! Which devices are being started, on disk: a device whose start took the program or the PC down is
-//! still named there at the next start, and is left alone until the user turns it off and on.
-//! Devices start side by side, so after a crash with several of them starting, the next start tries
-//! these one at a time; if it happens again, the one named then is to blame.
-//! `devices-starting.txt` in the settings folder holds a line for each: its state, then its key.
+//! Records on disk which devices are being started. A device whose start took the program or the PC
+//! down is held until the user turns it off and on. When several were starting, the next start
+//! tries them one at a time to find the one at fault. `devices-starting.txt` in the settings folder
+//! holds a line for each: its state, then its key.
 
 use std::collections::BTreeMap;
 use std::io::{self, Write};
 use std::path::PathBuf;
 use std::sync::Mutex;
 
-/// What the search for memory modules is noted as.
+/// The key of the memory module search.
 pub const RAM: &str = "ram";
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum State {
     Starting,
-    /// Starting beside others when the program went down.
+    /// Was starting beside others when the program went down.
     Suspect,
     Held,
 }
@@ -39,7 +38,7 @@ pub enum May {
 struct Noted {
     file: PathBuf,
     all: BTreeMap<String, State>,
-    /// One at a time, until this program ends.
+    /// Devices start one at a time until this program ends.
     one_by_one: bool,
 }
 
@@ -72,8 +71,7 @@ pub fn read(file: PathBuf) {
 }
 
 impl Noted {
-    /// Writes the file through to the disk, so it outlives a crash of the PC; none when nothing is
-    /// noted.
+    /// Writes the file through to the disk; removes it when nothing is noted.
     fn write(&self) -> io::Result<()> {
         let text: String = (self.all.iter())
             .filter_map(|(key, s)| Some(format!("{} {key}\n", WORDS.iter().find(|w| w.1 == *s)?.0)))
@@ -92,7 +90,7 @@ impl Noted {
     }
 }
 
-/// Device `key` is to be started now: notes it, unless it must wait.
+/// Notes that device `key` starts, unless it must wait.
 pub fn begin(key: &str) -> May {
     let mut noted = NOTED.lock().unwrap();
     let Some(n) = noted.as_mut() else {
@@ -105,16 +103,16 @@ pub fn begin(key: &str) -> May {
         return May::Later;
     }
     n.all.insert(key.into(), State::Starting);
-    let _ = n.write(); // unwritten, a crash only goes unnoticed
+    let _ = n.write(); // if this fails, a crash goes unnoticed
     May::Yes
 }
 
-/// Device `key` showed a frame or failed without harm.
+/// Device `key` showed a frame, or failed without a crash.
 pub fn end(key: &str) {
     drop_if(key, |s| s == State::Starting);
 }
 
-/// The user turned device `key` off: it may be started again.
+/// The user turned device `key` off: it may start again.
 pub fn release(key: &str) {
     drop_if(key, |_| true);
 }
@@ -144,12 +142,12 @@ mod tests {
         );
         end("shown");
         assert_eq!(on_disk(), "starting bad\nstarting good\n");
-        // down with two starting: the next start takes them one at a time
+        // two were starting: one at a time
         read(file.clone());
         assert_eq!([begin("good"), begin("bad")], [May::Yes, May::Later]);
         end("good");
         assert_eq!([begin("bad"), begin("good")], [May::Yes, May::Later]);
-        // down again, with one: that one is held, the others start side by side
+        // one was starting: it is held
         read(file.clone());
         assert_eq!(
             [begin("bad"), begin("good"), begin("shown")],

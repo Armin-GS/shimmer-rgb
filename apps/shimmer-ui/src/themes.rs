@@ -1,12 +1,11 @@
-//! The window's colours, each filling the same roles of the `Theme` global in `ui/theme/`, and what
-//! each theme (the look of the surfaces, `ui/components/surfaces.slint`) and its light variant make
-//! of them.
+//! The window's colours for the `Theme` global in `ui/theme/`, and their variants for each theme
+//! (`ui/components/surfaces.slint`) and light mode.
 
 use crate::{MainWindow, Theme};
 use slint::{Color, ComponentHandle};
 
 /// Name, then window, panel, raised, hover, line, selected, text high, mid, low, accent, verified,
-/// attention, danger. Steel, the default, comes first.
+/// attention, danger. The first is the default.
 pub const COLOURS: [(&str, [u32; 13]); 11] = [
     (
         "Steel",
@@ -90,19 +89,19 @@ pub const COLOURS: [(&str, [u32; 13]); 11] = [
 /// The themes by name; the first is the default.
 pub const LOOKS: [&str; 2] = ["Glass", "Soft"];
 
-/// The index of the colour called `name`, Steel when there is none.
+/// The index of the colour called `name`, or 0.
 pub fn index(name: &str) -> usize {
     COLOURS.iter().position(|t| t.0 == name).unwrap_or(0)
 }
 
-/// `a` moved towards `b` by `f` (0 to 1).
+/// Linear mix from `a` to `b` by `f` (0 to 1).
 fn mix(a: u32, b: u32, f: f32) -> Color {
     let ch = |v: u32, s: u32| ((v >> s) & 0xFF) as f32;
     let m = |s| (ch(a, s) + (ch(b, s) - ch(a, s)) * f).round() as u8;
     Color::from_rgb_u8(m(16), m(8), m(0))
 }
 
-/// Luminance of a colour, and the contrast of two, as WCAG 2.2 defines them.
+/// WCAG 2.2 relative luminance.
 fn luminance(v: u32) -> f32 {
     let ch = |s: u32| {
         let c = ((v >> s) & 0xFF) as f32 / 255.0;
@@ -124,8 +123,7 @@ fn number(c: Color) -> u32 {
     u32::from(c.red()) << 16 | u32::from(c.green()) << 8 | u32::from(c.blue())
 }
 
-/// `v` darkened until it stands out from `ground` by `ratio`: every channel lowered alike, which
-/// keeps a colour vivid where mixing with black dulls it.
+/// `v` with every channel lowered alike until its contrast with `ground` is at least `ratio`.
 fn reads(v: u32, ground: u32, ratio: f32) -> u32 {
     let lower = |by: u32| -> u32 {
         let ch = |s: u32| ((v >> s) & 0xFF).saturating_sub(by) << s;
@@ -137,7 +135,7 @@ fn reads(v: u32, ground: u32, ratio: f32) -> u32 {
         .unwrap_or(0)
 }
 
-/// `v` lightened until it stands out from `ground` by `ratio`, every channel raised alike.
+/// `v` with every channel raised alike until its contrast with `ground` is at least `ratio`.
 fn glows(v: u32, ground: u32, ratio: f32) -> u32 {
     let raise = |by: u32| -> u32 {
         let ch = |s: u32| (((v >> s) & 0xFF) + by).min(255) << s;
@@ -149,9 +147,7 @@ fn glows(v: u32, ground: u32, ratio: f32) -> u32 {
         .unwrap_or(0xFF_FFFF)
 }
 
-/// The light variant of colour `c`: its deepest tone becomes the text, its fill tints the window and
-/// what is raised on it, and its accents keep their hue, darkened until they read. A soft theme's
-/// page is a little deeper, so the highlight on its raised parts has white to go to.
+/// The light variant of colour `c`. `soft` has a darker page, so highlights stay lighter than it.
 pub fn light(c: &[u32; 13], soft: bool) -> [u32; 13] {
     const WHITE: u32 = 0xFF_FFFF;
     let base = if soft { 0.13 } else { 0.10 };
@@ -176,10 +172,10 @@ pub fn light(c: &[u32; 13], soft: bool) -> [u32; 13] {
     ]
 }
 
-/// Colour `c` for the dark soft theme: the page is its panel tone, just light enough for a shade to
-/// be darker than it, and what stands on it is lightened until it reads there.
+/// The variant of colour `c` for the dark soft theme: the page is its panel tone, lightened to
+/// `LEAST`, and text and accents are lightened to contrast with it.
 pub fn soft_dark(c: &[u32; 13]) -> [u32; 13] {
-    // a page darker than this swallows the shades that shape the surfaces
+    // least page luminance at which shadows stay visible
     const LEAST: f32 = 0.009;
     let window = (0..=64)
         .map(|by| {
@@ -207,7 +203,7 @@ pub fn soft_dark(c: &[u32; 13]) -> [u32; 13] {
     ]
 }
 
-/// Colour `i` in the variant a theme shows.
+/// Colour `i` in the variant for a theme and mode.
 pub fn variant(i: usize, soft: bool, as_light: bool) -> [u32; 13] {
     let (_, c) = COLOURS[i.min(COLOURS.len() - 1)];
     match (soft, as_light) {
@@ -217,8 +213,7 @@ pub fn variant(i: usize, soft: bool, as_light: bool) -> [u32; 13] {
     }
 }
 
-/// Shows the window in colour `i` and theme `look`, light or dark. Link text is the accent lifted towards the body text, and
-/// the notice fill a little of the attention colour on the window colour (Steel keeps its own).
+/// Shows the window in colour `i` and theme `look` (index in `LOOKS`), light or dark.
 pub fn apply(ui: &MainWindow, i: usize, look: usize, as_light: bool) {
     let soft = look == 1;
     let c = variant(i, soft, as_light);
@@ -265,7 +260,7 @@ mod tests {
         for (i, (name, _)) in COLOURS.iter().enumerate() {
             for (soft, as_light) in [(false, true), (true, true), (true, false)] {
                 let c = variant(i, soft, as_light);
-                // text, its quieter kinds and the words in a status colour, and marks, on the page
+                // text, status text and marks on the page
                 for (role, ratio) in [
                     (6, 7.0),
                     (7, 7.0),
@@ -283,7 +278,7 @@ mod tests {
                 }
                 let page = luminance(c[0]);
                 match (soft, as_light) {
-                    // a highlight has to be lighter than the page, and a shade darker
+                    // a highlight must be lighter than the page and a shade darker
                     (true, true) => assert!((0.6..0.88).contains(&page), "{name}: {page:.2}"),
                     (true, false) => assert!((0.008..0.03).contains(&page), "{name}: {page:.3}"),
                     _ => assert!(page > 0.7, "{name}: {page:.2}"),

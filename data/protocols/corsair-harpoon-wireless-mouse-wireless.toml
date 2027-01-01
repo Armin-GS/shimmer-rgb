@@ -1,4 +1,5 @@
-# Corsair Harpoon Wireless - Wireless. Output reports of 65 bytes. Start: 00 09 01 03 00 02; 00 09 0D 00 01; 00 09 0D 00 02. Each frame: 1 report carrying the colours. Volatile: DPI, profiles, hardware lighting and the save command are never sent.
+# Corsair Harpoon Wireless (receiver). Volatile: DPI, profiles, hardware lighting and the save
+# command are never sent.
 report = "output"
 length = 65
 per_packet = 2

@@ -1,8 +1,6 @@
-# ASUS ROG Claymore, per-key colours by key ID. The detachable numpad sits on either side, which
-# moves the keys' IDs and places: each side is a model of its own. Output reports of 65 bytes:
-# report ID 0, C0 81, 0F, 00, then 15 places of four bytes (the key's ID and its colour), eight
-# reports a frame (120 places); places past the keys are FF FF FF FF. Start: 41 02. Volatile:
-# effects, profiles and the save command (50 55) are never sent.
+# ASUS ROG Claymore. The numpad's side changes the keys' IDs and places, so each side is a model of
+# its own. Reports: C0 81, 0F, 00, then 15 places of a key's ID and colour; places past the keys are
+# FF FF FF FF. Volatile: effects, profiles and the save command (50 55) are never sent.
 report = "output"
 length = 65
 per_packet = 15

@@ -1,8 +1,5 @@
-# HyperX Alloy Origins, Origins 60 and Origins 65 keyboards: every frame opens with feature
-# report 04 F2 (byte 9: the number of colour reports that follow on most models), then the
-# colour buffer in feature reports of 16 slots, each slot 81 and the key's colour. Each key has
-# its own slot; slots without a key stay dark. Volatile: profiles, effects and the save command
-# are never sent, so the stored lighting comes back when the keyboard is plugged in again.
+# HyperX Alloy Origins, Origins 60 and Origins 65: 16 slots a report, each 81 and the key's colour;
+# slots without a key stay dark. Volatile: profiles, effects and the save command are never sent.
 report = "feature"
 length = 65
 per_packet = 16

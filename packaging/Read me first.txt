@@ -1,21 +1,20 @@
 Shimmer RGB, a lighting controller for Windows 10 and 11 (64-bit)
 ==================================================================
 
-This is an early version. Thank you for trying it.
-
 Starting it
 -----------
-1. Run the installer (Shimmer-RGB-x.y.z-setup.msi; it asks for the folder and shortcuts), or unzip the portable zip anywhere, for example in Documents.
-2. Quit other lighting apps first (Armoury Crate, G-Helper, SignalRGB, iCUE, Synapse,
-   SteelSeries GG, G HUB, RGB Fusion, MSI Center, Mystic Light, NZXT CAM, L-Connect, ASRock
-   Polychrome, Alienware Command Center or AlienFX tools), also from the system tray. Shimmer RGB
-   does not start while Armoury Crate, G-Helper, SignalRGB, iCUE, NZXT CAM, MSI Dragon Center,
-   MSI Center's Mystic Light service (LEDKeeper, LightKeeperService), Alienware Command Center
-   (its background services too) or AlienFX tools runs, and says which one it found; for MSI, uninstall Mystic
-   Light in MSI Center or stop its service. If OpenRGB runs, Shimmer RGB opens no device itself
-   and lights everything through OpenRGB's SDK server instead.
-3. Start Shimmer RGB from the installer's last page or its shortcut, or shimmer-ui.exe in the unzipped folder. If Windows warns
-   about an unknown publisher (an unsigned copy), choose "More info", then "Run anyway".
+1. Run the installer (Shimmer-RGB-x.y.z-setup.msi; it asks for the folder and shortcuts), or
+   unzip the portable zip anywhere.
+2. Quit other lighting apps first, also from the system tray. Shimmer RGB does not start while
+   Armoury Crate, G-Helper, SignalRGB, iCUE, NZXT CAM, MSI Dragon Center, MSI Center's Mystic
+   Light service (LEDKeeper, LightKeeperService), Alienware Command Center (its background
+   services too) or AlienFX tools runs, and says which one it found. For MSI, uninstall Mystic
+   Light in MSI Center or stop its service. Also quit Synapse, SteelSeries GG, G HUB, RGB Fusion,
+   MSI Center, L-Connect and ASRock Polychrome. If OpenRGB runs, Shimmer RGB opens
+   no device itself and lights everything through OpenRGB's SDK server instead.
+3. Start Shimmer RGB from the installer's last page or its shortcut, or shimmer-ui.exe in the
+   unzipped folder. If Windows warns about an unknown publisher (an unsigned copy), choose
+   "More info", then "Run anyway".
 4. Read the short notice, then press Scan on the Devices page.
 
 The window can be closed: the lighting keeps running from the tray icon (a ring of colours).
@@ -40,7 +39,7 @@ selected one off the canvas until you place it again from the row under it.
 Devices marked "needs testing"
 ------------------------------
 Devices with a flask mark are driven from documented protocols that have not been confirmed
-on that device yet. To try one, open it on the Devices page and tick On. Shimmer RGB sends it
+on that device. To try one, open it on the Devices page and tick On. Shimmer RGB sends it
 colours only, so unplugging it brings back its own lighting.
 
 Devices that can store their lighting
@@ -53,17 +52,17 @@ running.
 
 Devices marked with a warning triangle
 --------------------------------------
-Some device families have a known case of a lighting controller failing after software drove
-it (for example MSI Mystic Light and ASRock Polychrome USB boards). They stay off and their
-panel names the case. Shimmer RGB avoids the commands involved, but if you would rather not take
-the risk, leave them off. To light one, tick "I understand" on its panel, then On.
+These device families have a known case of a lighting controller failing after software drove it.
+They stay off and their panel names the case. Shimmer RGB avoids the commands involved; to take
+no risk, leave them off. To light one, tick "I understand" on its panel, then On.
 
-ARGB headers on motherboards (Gigabyte, ASUS, MSI, ASRock) and channels of lighting hubs
-(NZXT, Corsair, Lian Li, Razer, Cooler Master and others) start empty: on the header's page,
-add what is plugged in, in chain
-order, with its number of LEDs (a fan's box or manual gives it). Fans on a splitter that show
-the same colours are one item with copies. For Lian Li hubs, turn off motherboard sync in
-L-Connect first. If a strip shows the wrong colours, set its colour order on its page.
+Headers and hubs
+----------------
+ARGB headers on motherboards and channels of lighting hubs start empty: on the header's page, add
+what is plugged in, in chain order, with its number of LEDs (the part's box or manual gives it).
+Fans on a splitter that show the same colours are one item with copies. For Lian Li hubs, turn off
+motherboard sync in L-Connect first. If a strip shows the wrong colours, set its colour order on
+its page.
 
 RAM lighting
 ------------
@@ -78,27 +77,25 @@ To light them:
 1. In Shimmer RGB, Settings > General, tick Start at login. Windows asks once; from then on the
    background program runs with administrator rights, started at login or by the window.
 2. Quit Shimmer RGB from the tray icon and open it again, so it starts with those rights.
-3. Tick RAM lighting. If PawnIO (https://pawnio.eu) is not installed yet, press Install PawnIO
+3. Tick RAM lighting. If PawnIO (https://pawnio.eu) is not installed, press Install PawnIO
    below it: Shimmer RGB includes PawnIO's signed installer, and Windows asks for permission once.
 4. Press Scan on the Devices page: the sticks appear as one device, each stick an output.
 
-Keeping memory safe (please read before turning RAM lighting on):
+Keeping memory safe (read before turning RAM lighting on):
 - In the BIOS, keep SPD write protection on where the board has it (often "SPD Write Disable"
   set to Enabled). It stops any program from changing the data the memory needs to start.
-  Shimmer RGB never writes that data, so it works with the protection on. On Intel boards, once
-  RAM lighting is on, Settings > General shows what the board reports: a green tick when the
-  protection is on, a red cross when it is off. AMD boards do not report it.
-- Some other lighting software needs that protection off to light some memory. If you turned
-  it off for that, turn it back on.
-- Most memory failures reported with lighting software happened at wake from sleep, or while
-  another program read the memory bus at the same time. Shimmer RGB looks for the modules once
-  per start, never after sleep, waits 10 seconds after a wake before lighting them again, and
-  waits its turn on the bus for every transfer.
-- While RAM lighting is on, turn off memory or SMBus scanning in hardware monitors such as
-  HWiNFO and AIDA64, and in other RGB or memory tools, or close them.
+  Shimmer RGB never writes that data and works with the protection on. If you turned it off for
+  other lighting software, turn it back on. On Intel boards, once RAM lighting is on,
+  Settings > General shows a green tick when the protection is on and a red cross when it is off.
+  AMD boards do not report it.
+- While RAM lighting is on, turn off memory or SMBus scanning in hardware monitors (HWiNFO,
+  AIDA64) and in other RGB or memory tools, or close them. Memory failures have been reported
+  with two programs on the bus, and at wake from sleep.
+- Shimmer RGB looks for the modules once per start, never after sleep, waits 10 seconds after a
+  wake before lighting them again, and waits its turn on the bus for every transfer.
 
-What to send back
------------------
+Reporting a device or a problem
+-------------------------------
 - On the Devices page, under Other devices: "Export device report". It lists the devices with
   their IDs, no serial numbers. Read it before sending.
 - For each device you turned on: its name and the USB ID shown on its panel, whether it lit up,

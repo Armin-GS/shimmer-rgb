@@ -1,6 +1,5 @@
 //! TP-Link Kasa colour bulbs and light strips over their local interface: JSON on TCP port 9999,
-//! each byte mixed with the one before. Newer Kasa and Tapo lights, which ask for the owner's
-//! account, are not driven.
+//! each byte XORed with the one before. Lights that need an account are not supported.
 
 use super::{At, Lamp, Rgb, WAIT, hsv, json, one};
 use serde_json::{Value, json as j};
@@ -10,7 +9,7 @@ use std::time::Duration;
 
 pub const PORT: u16 = 9999;
 pub const ASK: &str = r#"{"system":{"get_sysinfo":{}}}"#;
-/// Largest answer read.
+/// Most bytes of an answer read.
 const MOST: usize = 16 << 10;
 
 pub fn mixed(text: &[u8]) -> Vec<u8> {
@@ -28,7 +27,7 @@ pub fn unmixed(bytes: &[u8]) -> Vec<u8> {
     bytes.iter().map(unmix).collect()
 }
 
-/// What a light says of itself, when it takes colours: its name, and whether it is a strip.
+/// A colour light's name and whether it is a strip; `None` for any other device.
 pub fn about(info: &Value) -> Option<(String, bool)> {
     let i = &info["system"]["get_sysinfo"];
     let strip = i["model"].as_str()?.starts_with("KL4");
@@ -99,7 +98,7 @@ impl Bulb {
     }
 }
 
-/// The change that brings back `before`.
+/// The change that restores `before`.
 fn back(before: &Value, strip: bool) -> Value {
     let names = ["mode", "hue", "saturation", "color_temp", "brightness"];
     let mut l = j!({"on_off": before["on_off"]});

@@ -1,7 +1,5 @@
-# HyperX Pulsefire Mat: two LEDs, bottom left and top right. Every frame opens with feature
-# report 04 F2 (byte 9: 02), then one feature report with each LED as 81 and its colour.
-# Volatile: effects and the save command are never sent, so the stored lighting comes back
-# when the mat is plugged in again.
+# HyperX Pulsefire Mat: two LEDs, bottom left and top right, each 81 and its colour. Volatile:
+# effects and the save command are never sent.
 report = "feature"
 length = 65
 per_packet = 2

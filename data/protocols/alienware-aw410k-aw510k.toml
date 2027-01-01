@@ -1,8 +1,7 @@
-# Alienware AW410K and AW510K keyboards, HID interface 2 (usage page FF00). Each frame: feature
-# report 0E, the key count, 00 01 (65 bytes, report ID 0), then 10 ms; then output reports of 65
-# bytes: 0E 01 00, the report number from 1, and four keys of 15 bytes each: the key's ID, 81 00
-# A5 00 0A, its colour, 00 00 00 00 01 00 (past the last key: ID 0, black). No mode, effect,
-# profile, brightness or save command is sent.
+# Alienware AW410K and AW510K keyboards. Each frame: a feature report with the key count, then
+# output reports with their number from 1 and four keys of 15 bytes: the ID, 81 00 A5 00 0A, the
+# colour, 00 00 00 00 01 00 (past the last key: ID 0, black). Mode, effect, profile, brightness and
+# save commands are never sent.
 report = "output"
 length = 65
 per_packet = 4

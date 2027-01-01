@@ -1,7 +1,5 @@
-# HyperX Alloy Origins Core. Output reports of 65 bytes. With writing to the device turned on, its
-# setup goes once after the start: 36 reports (10, 15, 13, 14, 95, 20 and B0 for each key group),
-# whose storage is not documented. Each frame: 7 reports (A2, packet number, 00, byte count,
-# colours).
+# HyperX Alloy Origins Core. `save` is the keyboard's setup, whose storage is not documented. Each
+# frame: A2, the packet number, 00, the byte count, the colours.
 report = "output"
 length = 65
 per_packet = 87

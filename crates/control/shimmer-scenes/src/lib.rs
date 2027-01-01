@@ -1,6 +1,4 @@
-//! Scenes: a stack of effect layers, each on every header or one, blended
-//! at each LED from the bottom layer up, so the top layer wins. A single running effect is a
-//! one-layer stack.
+//! Scenes: stacks of effect layers, blended at each LED from the bottom layer up.
 
 use serde::{Deserialize, Serialize};
 use shimmer_canvas::{Canvas, HEIGHT, Rgb, Samples, WIDTH, squeeze};
@@ -9,31 +7,31 @@ use shimmer_effects::Effect;
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Scene {
     pub name: String,
-    /// Top layer first, as the Scenes page lists them.
+    /// Top layer first.
     #[serde(default)]
     pub layer: Vec<Layer>,
-    /// The saved layout the devices follow while the scene runs; empty: the one in use.
+    /// The saved layout used while the scene runs; empty: the one in use.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub layout: String,
-    /// Things on the scene's canvas that move and resize together.
+    /// Groups of things that move and resize together.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub group: Vec<Vec<Item>>,
 }
 
-/// One thing on a scene's canvas.
+/// A thing on a scene's canvas.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Item {
-    /// A layer's area (by its place in `Scene::layer`).
+    /// A layer's area, by its index in `Scene::layer`.
     Layer(usize),
-    /// A part of a layer's effect (`shimmer_effects::Param::Part`).
+    /// A part of a layer's effect (`shimmer_effects::Param::Part`), by layer index and part.
     Part(usize, u8),
-    /// A component of the scene's layout: its header and its place in the header's chain.
+    /// A component of the scene's layout, by header number and index in the header's chain.
     Component(u8, usize),
 }
 
 impl Scene {
-    /// Keeps the groups right after layers move: `to(j)` is layer `j`'s new place, none where it
-    /// is gone; a group left with fewer than two things is dropped.
+    /// Updates the groups after layers move: `to(j)` is layer `j`'s new index, None when removed.
+    /// Groups left with fewer than two things are dropped.
     pub fn renumber(&mut self, to: impl Fn(usize) -> Option<usize>) {
         for g in &mut self.group {
             g.retain_mut(|i| match i {
@@ -62,21 +60,20 @@ pub struct Layer {
     /// 0 to 100.
     pub opacity: u8,
     pub visible: bool,
-    /// An input the opacity follows (none by default).
+    /// An input that scales the opacity.
     #[serde(default, skip_serializing_if = "Follows::is_nothing")]
     pub follows: Follows,
-    /// A part of the canvas (x, y, width, height in pixels) the effect is drawn squeezed into;
-    /// LEDs outside it see the layers under it. None covers the whole canvas.
+    /// The part of the canvas (x, y, width, height in pixels) the effect is squeezed into; None:
+    /// the whole canvas. LEDs outside it are not covered.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub area: Option<[f32; 4]>,
-    /// The canvas of the scene's layout it is drawn on (0 the main one, else a space's id); none:
-    /// every canvas, each its own copy. `area` is a part of that canvas.
+    /// The canvas it is drawn on (0: the main one, else a space's id); None: every canvas, a copy
+    /// on each. `area` is relative to that canvas.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub space: Option<u16>,
 }
 
-/// An input a layer's opacity follows: the layer shows as much as the input is high, so any
-/// effect can pulse with the music or rise with the load.
+/// An input that scales a layer's opacity.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Follows {
     #[default]
@@ -89,7 +86,7 @@ pub enum Follows {
 }
 
 impl Follows {
-    /// In the order the Scenes page lists them.
+    /// In display order.
     pub const ALL: [Follows; 6] = [
         Follows::Nothing,
         Follows::Level,
@@ -103,12 +100,12 @@ impl Follows {
         *self == Follows::Nothing
     }
 
-    /// Whether it listens to what Windows plays.
+    /// Whether it needs the sound input.
     pub fn hears(self) -> bool {
         matches!(self, Follows::Level | Follows::Bass | Follows::Treble)
     }
 
-    /// Its value now, 0 to 1; none when it follows nothing.
+    /// The input's value, 0 to 1; None for `Nothing`.
     fn value(self) -> Option<f32> {
         let a = shimmer_effects::audio();
         match self {
@@ -126,7 +123,7 @@ impl Follows {
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Target {
     All,
-    /// One output: a motherboard ARGB header (1 to 3) or a network device (4 on).
+    /// One output, by its number.
     Header(u8),
 }
 
@@ -137,16 +134,14 @@ pub enum Blend {
     Normal,
     /// Adds its light to what is under it.
     Add,
-    /// Drops what is under it, then shows itself (dimmed by its opacity).
+    /// Drops what is under it; opacity dims the layer.
     Replace,
-    /// Shows only its lit parts: black is see-through and a colour covers what is under it as
-    /// much as it is bright (the brightest channel), so a reactive effect's marks sit on top
-    /// of the layers under it.
+    /// Covers what is under it in proportion to its brightest channel; black is transparent.
     Lit,
 }
 
 impl Layer {
-    /// An effect on every LED, fully on top.
+    /// An effect on every LED at full opacity.
     pub fn whole(effect: Effect) -> Self {
         Self {
             effect,
@@ -169,7 +164,7 @@ impl Layer {
 }
 
 fn mix(blend: Blend, under: Rgb, over: Rgb, opacity: u16) -> Rgb {
-    // the share of `over` out of 25,500: its opacity, times its brightness for `Lit`
+    // the share of `over` out of 25,500: opacity, times brightness for `Lit`
     let share = match blend {
         Blend::Lit => opacity * u16::from(over.into_iter().max().unwrap_or(0)),
         _ => opacity * 255,
@@ -184,13 +179,8 @@ fn mix(blend: Blend, under: Rgb, over: Rgb, opacity: u16) -> Rgb {
     })
 }
 
-/// Draws `layers` at time `t` into `out`, one colour per LED of `samples` with `per_header` LEDs
-/// per header. `canvas` and `scratch` (as long as `out`) are working space. With `picture`, the
-/// layers that cover every header are also blended there pixel by pixel, for a preview.
-/// Allocates nothing.
-/// Where each canvas of a layout sits on the one canvas the engine draws: `ids` (the main
-/// canvas first) in a grid of equal tiles, left to right then down. One canvas or none: no
-/// tiles, it is the whole canvas.
+/// The tile of each canvas on the engine's canvas: `ids` (the main canvas first) in a grid of
+/// equal tiles, left to right, then down. Empty for fewer than two canvases.
 pub fn tiles(ids: &[u16]) -> Vec<(u16, [f32; 4])> {
     if ids.len() < 2 {
         return Vec::new();
@@ -204,15 +194,14 @@ pub fn tiles(ids: &[u16]) -> Vec<(u16, [f32; 4])> {
         .collect()
 }
 
-/// A point or box of a canvas, given in that canvas's own pixels, on its tile.
+/// Maps a box in a canvas's own pixels onto its tile.
 pub fn on_tile(tile: [f32; 4], [x, y, w, h]: [f32; 4]) -> [f32; 4] {
     let (sx, sy) = (tile[2] / WIDTH as f32, tile[3] / HEIGHT as f32);
     [tile[0] + x * sx, tile[1] + y * sy, w * sx, h * sy]
 }
 
-/// The layers as the engine draws them on the tiles of a layout's canvases: each on its own
-/// canvas's tile, or one copy on every tile; a layer on a canvas the layout lacks is dropped.
-/// No tiles: unchanged.
+/// The layers mapped onto `tiles`: each on its canvas's tile, or a copy on every tile. A layer on
+/// a missing canvas is dropped; without tiles the layers are unchanged.
 pub fn on_tiles(layers: &[Layer], tiles: &[(u16, [f32; 4])]) -> Vec<Layer> {
     if tiles.is_empty() {
         return layers.to_vec();
@@ -232,6 +221,9 @@ pub fn on_tiles(layers: &[Layer], tiles: &[(u16, [f32; 4])]) -> Vec<Layer> {
         .collect()
 }
 
+/// Draws `layers` at time `t` into `out`, one colour per LED of `samples`, `per_header` LEDs per
+/// header. `canvas` and `scratch` (as long as `out`) are working space. `picture` receives the
+/// layers that cover every header, blended by pixel. Does not allocate.
 pub fn draw(
     layers: &[Layer],
     t: f64,
@@ -248,13 +240,13 @@ pub fn draw(
     }
     for l in layers.iter().rev().filter(|l| l.visible) {
         let opacity = u16::from(l.opacity.min(100));
-        // a game layer playing a demo of its events shows whatever its opacity follows
+        // while an effect plays its demo, the followed input does not dim it
         let follows = (!shimmer_effects::demo_playing(l.effect.kind)).then(|| l.follows.value());
         let opacity = follows
             .flatten()
             .map_or(opacity, |v| (f32::from(opacity) * v.clamp(0.0, 1.0)) as u16);
-        // without a picture to show, the effect draws only the pixels under the LEDs; squeezed
-        // into an area it reads anywhere on the canvas
+        // without a picture only the pixels under the LEDs are needed, but a squeezed effect is
+        // read anywhere on the canvas
         canvas.paint_only((picture.is_none() && l.area.is_none()).then_some(samples));
         l.effect.render(t, canvas);
         match l.area {
@@ -310,7 +302,7 @@ mod tests {
             ],
             ..Default::default()
         };
-        // layer 1 removed: the first group keeps one thing and goes, the second moves up
+        // layer 1 removed: the first group drops to one thing, the second renumbers
         s.renumber(|j| match j {
             1 => None,
             j if j > 1 => Some(j - 1),
@@ -354,7 +346,7 @@ mod tests {
             Some(&mut picture),
         );
         assert_eq!(shimmer_diag::allocations(), before, "drawing allocated");
-        // bottom blue everywhere, green added at half, red on header 2 only; the hidden layer not at all
+        // blue at the bottom, green added at half, red on header 2 only
         assert_eq!(
             out,
             [
@@ -394,7 +386,7 @@ mod tests {
 
     #[test]
     fn without_a_picture_the_leds_get_the_same_colours() {
-        // inputs left out: the other tests change them at the same time
+        // effects that follow inputs are left out: other tests change the inputs concurrently
         let samples = Samples::new((0..40).map(|i| (i as f32 * 7.9, i as f32 * 4.9)));
         let (mut whole, mut partial, mut picture) =
             (Canvas::default(), Canvas::default(), Canvas::default());

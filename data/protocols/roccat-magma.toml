@@ -1,6 +1,4 @@
-# ROCCAT Magma and Magma Mini, five zones. Start: feature report 0E 05 01 00 00 (software control)
-# on HID interface 1 (usage page FF01). Each frame: one output report of 65 bytes on interface 3
-# (usage page FF00), report ID 0: A1 01 40, the five reds, the five greens, the five blues.
+# ROCCAT Magma and Magma Mini, five zones: A1 01 40, the five reds, the five greens, the five blues.
 # Volatile: key assignments, profiles and lighting modes are never sent.
 report = "output"
 length = 65

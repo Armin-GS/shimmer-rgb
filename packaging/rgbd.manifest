@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<!-- Embedded in rgbd.exe by tools\package.ps1 -Identity: names the package (packaging\AppxManifest.xml)
-     whose identity the program runs with once that package is registered. -->
+<!-- Embedded in rgbd.exe by tools\package.ps1 -Identity: names the package that gives it its identity
+     (packaging\AppxManifest.xml). -->
 <assembly manifestVersion="1.0" xmlns="urn:schemas-microsoft-com:asm.v1">
   <assemblyIdentity version="1.0.0.0" name="ShimmerRGB.rgbd" />
   <msix xmlns="urn:schemas-microsoft-com:msix.v1" publisher="CN=Shimmer RGB" packageName="ShimmerRGB" applicationId="rgbd" />

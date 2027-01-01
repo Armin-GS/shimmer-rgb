@@ -1,6 +1,5 @@
-# SteelSeries Apex 3 TKL: eight zones. Output reports: report ID 0. Start: 90 00 00 00. Each
-# frame: command 21 FF, each zone's colour in order, FF at byte 57, then 23 10 to show it.
-# Volatile: nothing is stored on the keyboard.
+# SteelSeries Apex 3 TKL, eight zones: 21 FF, each zone's colour, FF at byte 57; 23 10 shows them.
+# Volatile.
 report = "output"
 length = 65
 per_packet = 8

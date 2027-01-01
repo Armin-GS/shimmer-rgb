@@ -1,7 +1,5 @@
-# Points the current Git Bash shell at the project-local toolchain in .toolchain/:
-# Rust (x86_64-pc-windows-gnullvm) and llvm-mingw (clang, lld, llvm-dlltool, C/C++ compiler).
-# Nothing outside this shell changes (no PATH, registry or profile edits).
-# Usage, from anywhere: source <project>/tools/env.sh
+# Points the current Git Bash shell, and nothing else, at the toolchain in .toolchain/: Rust
+# (x86_64-pc-windows-gnullvm) and llvm-mingw. Usage: source <project>/tools/env.sh
 _shimmer_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 export RUSTUP_HOME="$_shimmer_root/.toolchain/rustup"
 export CARGO_HOME="$_shimmer_root/.toolchain/cargo"

@@ -1,7 +1,5 @@
-# ASUS ROG Clavis and Cetra RGB lit in one colour: the static mode command, sent for every frame.
-# Output reports (32 bytes, padded to the device's own length) with report ID CC: 51 28 00 00,
-# mode 01 (static), 00 (not animated), the model's two settings bytes, 00, then the colour.
-# Volatile: the save command (50 55) is never sent.
+# ASUS ROG Clavis and Cetra RGB, one colour: 51 28 00 00, mode 01 (static), 00 (not animated), the
+# model's two settings bytes, 00, the colour. Volatile: the save command (50 55) is never sent.
 source = 3
 report = "output"
 length = 32

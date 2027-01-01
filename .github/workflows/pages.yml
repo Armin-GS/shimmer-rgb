@@ -1,5 +1,4 @@
-# Publishes the website (site/, plus the screenshots and the icon) to GitHub Pages whenever it
-# changes on main.
+# Publishes site/, the screenshots and the icon to GitHub Pages when they change on main.
 name: Website
 
 on:

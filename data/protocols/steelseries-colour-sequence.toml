@@ -1,8 +1,6 @@
-# SteelSeries Rival 310, Sensei 310 and Sensei TEN: logo (LED 0) and wheel (LED 1). Feature
-# reports: report ID 0, command 5B 00, then a colour sequence of one colour: the LED, the
-# duration 1000 ms (E8 03), the repeat flag at byte 20, no trigger buttons, the colour count
-# (1) at byte 28, the starting colour, the colour and its position 0. Volatile: the mouse keeps
-# a change only after its save command (09), which is never sent.
+# SteelSeries Rival 310 and Sensei TEN editions. A sequence of one colour: 5B 00, the LED (0 logo, 1
+# wheel), the duration 1000 ms (E8 03), the repeat flag at byte 20, the colour count at byte 28, the
+# starting colour, the colour and its position 0. Volatile: the save command (09) is never sent.
 report = "feature"
 length = 36
 per_packet = 1

@@ -1,6 +1,5 @@
-//! Matching a backlight to the screen it sits behind (`ui/screens/match.slint`): what the screen
-//! and the light show at each step, and what the matches made by eye say about the light
-//! (`shimmer_config::tune`). Nothing is kept until the last step is done.
+//! The steps that match a backlight to its screen (`ui/screens/match.slint`): what the screen and
+//! the light show at each, and the matches made by eye (`shimmer_config::tune`).
 
 use crate::{MainWindow, MatchState};
 use shimmer_api::Command;
@@ -12,8 +11,8 @@ use slint::{ComponentHandle, ModelRc, VecModel};
 const LOOK: usize = 5;
 const PICKED: usize = 6;
 
-/// The pad: its size, how far its edges are from the middle in hue, and its two directions, to
-/// cooler and to greener looks.
+/// The pad: its size in pixels, the hue distance from its middle to its edges, and its two
+/// directions, towards cooler and greener colours.
 const PAD: (u32, u32) = (270, 190);
 const REACH: f32 = 0.09;
 const COOLER: [f32; 2] = [-0.74, -0.67];
@@ -24,12 +23,12 @@ fn shift(x: f32, y: f32) -> [f32; 2] {
 }
 
 pub struct Matching {
-    /// The output's number, the component's place on it and its first LED.
+    /// The output's number, the component's index on it and its first LED.
     pub header: u8,
     pub index: usize,
     first_led: u16,
     before: Component,
-    /// The shape of its canvas, and where each zone's middle is on it (0 to 1).
+    /// The shape of its canvas, and the middle of each zone on it (0 to 1).
     shape: f32,
     middles: Vec<[f32; 2]>,
     step: usize,
@@ -43,7 +42,7 @@ pub struct Matching {
 }
 
 impl Matching {
-    /// Starts with component `c`; `look`: at the test picture, with the matches it has.
+    /// Starts with component `c`; `look` starts at the test picture with the matches `c` has.
     pub fn new(
         (header, index, first_led): (u8, usize, u16),
         c: &Component,
@@ -81,7 +80,7 @@ impl Matching {
         }
     }
 
-    /// The values that make the wall look like the colour of this step with the dot at `x`, `y`.
+    /// The values to send for this step's colour with the dot at `x`, `y`.
     fn sent(&self, x: f32, y: f32) -> [u8; 3] {
         let light = tune::moved(self.colour(), shift(x, y));
         (self.light.values(light)).map(|v| (v * 255.0).round() as u8)
@@ -105,7 +104,7 @@ impl Matching {
         self.zones.glow = (part / 100.0).clamp(0.0, 1.0) * backlight::GLOW;
     }
 
-    /// The next step, the dot at `x`, `y` kept as a match; false after the last.
+    /// Goes to the next step and keeps the dot at `x`, `y` as a match; false after the last.
     pub fn next(&mut self, x: f32, y: f32) -> bool {
         match self.step {
             0 => self.step = 1,
@@ -125,7 +124,7 @@ impl Matching {
         true
     }
 
-    /// The step before, without what was matched since; false before the first.
+    /// Goes a step back and drops the matches made since; false at the first.
     pub fn back(&mut self) -> bool {
         match self.step {
             n if n == self.first_step => return false,
@@ -139,7 +138,7 @@ impl Matching {
         true
     }
 
-    /// What it has the light show now; `before`: the test picture as it was before the matching.
+    /// The colours the light shows at this step; `before` uses the component without this matching.
     pub fn show(&self, x: f32, y: f32, before: bool) -> Command {
         let mut values: Vec<[u8; 3]> = (self.middles.iter())
             .map(|&[x, y]| match self.step {
@@ -182,7 +181,7 @@ impl Matching {
         }
     }
 
-    /// Component `c` with what was matched.
+    /// `c` with the order, matches and glow of this matching.
     pub fn after(&self, mut c: Component) -> Component {
         let name: String = (self.order.iter())
             .map(|&i| ["R", "G", "B"][usize::from(i.min(2))])
@@ -193,7 +192,7 @@ impl Matching {
         c
     }
 
-    /// Puts this step on the screen.
+    /// Shows this step in the window.
     pub fn draw(&self, ui: &MainWindow) {
         let g = ui.global::<MatchState>();
         let colour = |[r, g, b]: [u8; 3]| slint::Color::from_rgb_u8(r, g, b);
@@ -222,7 +221,7 @@ impl Matching {
     }
 }
 
-/// The looks around `colour` that the dot can give the wall, with round corners.
+/// The colours around `colour` that the dot can pick, with round corners.
 fn pad(colour: [u8; 3]) -> slint::Image {
     let (w, h) = PAD;
     const ROUND: f32 = 12.0;
@@ -285,7 +284,6 @@ mod tests {
             (done.matches.len(), done.order.as_deref()),
             (4, Some("GRB"))
         );
-        // a colour picked in the picture adds one more; leaving it adds none
         m.pick(3);
         assert!(m.back() && m.step == LOOK && m.found.len() == 4);
         m.pick(3);
@@ -294,7 +292,7 @@ mod tests {
         assert!(m.back() && m.step == 4 && m.found.len() == 3);
         (0..4).for_each(|_| assert!(m.back()));
         assert!(!m.back(), "left");
-        // the test picture alone: before and after differ once something is matched
+        // `before` and after differ once something is matched
         let mut m = Matching::new((4, 0, 0), &light(), 1.78, true).unwrap();
         assert_eq!(
             values(m.show(0.0, 0.0, false)),

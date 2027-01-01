@@ -1,6 +1,5 @@
-//! Draws the app icon, a thick ring of six colours on a dark rounded square, into
-//! `ui/icons/shimmer.png` (256 px, the window icon) and `ui/icons/shimmer.ico` (16 to 256 px, the
-//! executables and the tray). Run after changing the drawing: `cargo run -p shimmer-ui --example make_icon`.
+//! Draws the app icon into `ui/icons/shimmer.png` (256 px) and `ui/icons/shimmer.ico` (16 to 256
+//! px): `cargo run -p shimmer-ui --example make_icon`.
 
 use std::f32::consts::TAU;
 
@@ -17,7 +16,7 @@ fn draw(size: u32) -> Vec<u8> {
                     let x = ((px * S + sx) as f32 + 0.5) / (size * S) as f32 * 2.0 - 1.0;
                     let y = ((py * S + sy) as f32 + 0.5) / (size * S) as f32 * 2.0 - 1.0;
                     let [r, g, b, a] = sample(x, y);
-                    // premultiplied while summing, so edges blend correctly
+                    // premultiplied while summing
                     acc[0] += r * a;
                     acc[1] += g * a;
                     acc[2] += b * a;

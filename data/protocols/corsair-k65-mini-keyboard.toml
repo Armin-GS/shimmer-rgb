@@ -1,6 +1,4 @@
-# Corsair K65 Mini. Output reports of 1025 bytes. Start: 00 08 01 03 00 02; 00 08 02 6E; 00 08 0D 01
-# 22. Each frame: 1 report carrying the colours. Volatile: DPI, profiles, hardware lighting and the
-# save command are never sent.
+# Corsair K65 Mini. Volatile: profiles, hardware lighting and the save command are never sent.
 report = "output"
 length = 1025
 per_packet = 64

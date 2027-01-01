@@ -1,13 +1,11 @@
 //! The game effects, one function per game. Each draws its parts (`draw_parts`) from the game's
-//! state (`game`) and its moments (`clock` stamps), with shapes that read on a grid of keys as
-//! well as on a strip: stars circling while stunned, a cross while silenced, rings closing in
-//! during a teleport, fireworks on a win.
+//! state (`game`) and the `clock` seconds of its moments.
 
 use super::*;
 
 // ─── Shapes and patterns ────────────────────────────────────────────
 
-/// Each part's box as its width over its height, so round shapes stay round in a wide box.
+/// Each part's box as its width over its height.
 fn aspects(e: &Effect) -> [f32; PARTS] {
     std::array::from_fn(|bit| {
         let [_, _, w, h] = e.place(bit as u8);
@@ -36,14 +34,14 @@ fn soft(d: f32, width: f32) -> f32 {
     x * x * (3.0 - 2.0 * x)
 }
 
-/// `a` lightened by `b` at strength `v` (each channel added, kept to 255).
+/// `a` plus `b` at strength `v`, each channel kept to 255.
 fn add(a: Rgb, b: Rgb, v: f32) -> Rgb {
     let v = v.clamp(0.0, 1.0);
     std::array::from_fn(|i| (f32::from(a[i]) + f32::from(b[i]) * v).min(255.0) as u8)
 }
 
-/// Where across a bar that fills as `fill` (`FILLS`) the point (u, v) is: 0 at the bottom (or
-/// the left for bars filling up or down), 1 at the other side.
+/// Where (u, v) is across a bar that fills as `fill` (`FILLS`): 0 at the bottom (the left for bars
+/// filling up or down), 1 at the other side.
 fn across(u: f32, v: f32, fill: u16) -> f32 {
     match fill {
         2 | 3 => u,
@@ -51,14 +49,14 @@ fn across(u: f32, v: f32, fill: u16) -> f32 {
     }
 }
 
-/// A heartbeat at `bpm`: two beats close together, then a rest; 0 to 1.
+/// A heartbeat at `bpm`: two close beats, then a rest; 0 to 1.
 fn heartbeat(t: f32, bpm: f32) -> f32 {
     let p = (t * bpm / 60.0).fract();
     soft(p - 0.08, 0.08).max(0.6 * soft(p - 0.3, 0.08))
 }
 
-/// Points shimmering now and then on a grid of `cells` (across, down): a share `density` of the
-/// cells shimmer, each about `rate` times a second at its own pace; 0 to 1.
+/// Shimmering points on a grid of `cells` (across, down): a share `density` of them, each about
+/// `rate` times a second; 0 to 1.
 fn sparkle(u: f32, v: f32, t: f32, cells: (f32, f32), rate: f32, density: f32) -> f32 {
     let (cx, cy) = ((u * cells.0).floor() as i32, (v * cells.1).floor() as i32);
     let n = noise((cx as u32).wrapping_mul(7919) ^ (cy as u32).wrapping_mul(104_729));
@@ -76,14 +74,14 @@ fn fog(u: f32, v: f32, aspect: f32, t: f32) -> f32 {
         + 0.4 * value_noise(x * 6.0 - t * 0.4, v * 6.0 + t * 0.2)
 }
 
-/// Near the box's edge: 1 on it, 0 from `width` (of its shorter side) in.
+/// 1 on the box's edge, easing to 0 at `width` (of its shorter side) in.
 fn rim(u: f32, v: f32, aspect: f32, width: f32) -> f32 {
     let (dx, dy) = centred(u, v, aspect);
     let (hx, hy) = centred(1.0, 1.0, aspect);
     soft((hx - dx.abs()).min(hy - dy.abs()), width)
 }
 
-/// Three stars circling the box's centre, each with a short fading trail; 0 to 1.
+/// Three stars with short trails circling the box's centre; 0 to 1.
 fn stars(u: f32, v: f32, aspect: f32, t: f32) -> f32 {
     let (dx, dy) = centred(u, v, aspect);
     let (rx, ry) = if aspect >= 1.0 {
@@ -115,14 +113,14 @@ fn hatch(u: f32, v: f32, aspect: f32, t: f32) -> f32 {
     )
 }
 
-/// Rings spreading out from the centre, fading towards the edge; 0 to 1.
+/// Rings spreading from the centre, fading towards the edge; 0 to 1.
 fn ripples(u: f32, v: f32, aspect: f32, t: f32) -> f32 {
     let r = radius(u, v, aspect);
     (0.5 + 0.5 * (TAU * (r * 3.0 - t * 0.8)).cos()) * (1.0 - r).max(0.0)
 }
 
-/// Fireworks: three bursts at a time, each a flash then a ring spreading and fading, a new
-/// one somewhere else every `every` seconds; 0 to 1.
+/// Three bursts at a time, each a flash then a fading ring, in a new place every `every` seconds; 0
+/// to 1.
 fn fireworks(u: f32, v: f32, aspect: f32, t: f32, every: f32) -> f32 {
     let (dx, dy) = centred(u, v, aspect);
     let mut lit = 0.0f32;
@@ -137,14 +135,13 @@ fn fireworks(u: f32, v: f32, aspect: f32, t: f32, every: f32) -> f32 {
     lit
 }
 
-/// Where a level up stamped `at` is: its line's height (1 at the bottom) and strength, while it
-/// plays (worked out once a frame: reading the clock for each pixel is slow).
+/// The height (1 at the bottom) and strength of the line of a level up stamped `at`, while it
+/// plays. Called once a frame, not per pixel: it reads the clock.
 fn levelling(at: f32) -> Option<(f32, f32)> {
     since(at, 1.2).map(|p| (1.0 - p, burst(at, 1.2)))
 }
 
-/// A level up (`levelling`): a gold line rising from the bottom over 1.2 s, sparkles falling
-/// behind it.
+/// A level up (`levelling`): a gold line rising from the bottom, sparkles falling behind it.
 fn level_up(levelling: Option<(f32, f32)>, u: f32, v: f32, t: f32) -> Option<(Rgb, f32)> {
     let (rise, fade) = levelling?;
     let line = soft(v - rise, 0.15) * fade;
@@ -157,7 +154,7 @@ fn level_up(levelling: Option<(f32, f32)>, u: f32, v: f32, t: f32) -> Option<(Rg
     (a > 0.0).then_some((mix([255, 190, 40], [255, 245, 200], line * line), a))
 }
 
-/// The brightest of `layers` (colour, how much it covers), if any covers anything.
+/// The strongest of `layers` (colour, how much it covers), if any covers anything.
 fn top(layers: &[(Rgb, f32)]) -> Option<(Rgb, f32)> {
     layers
         .iter()
@@ -166,33 +163,31 @@ fn top(layers: &[(Rgb, f32)]) -> Option<(Rgb, f32)> {
         .filter(|m| m.1 > 0.0)
 }
 
-/// Eased out: quick at first, landing gently; 0 to 1.
+/// Cubic ease-out, 0 to 1.
 fn ease_out(p: f32) -> f32 {
     let q = 1.0 - p.clamp(0.0, 1.0);
     1.0 - q * q * q
 }
 
-/// How strongly a moment shows at any LED count: its `envelope` over time (which even a single
-/// LED shows as a flash in the moment's colour and rhythm) with `detail` (0 to 1, the shapes a
-/// grid of LEDs shows) over it, never below `floor` of the envelope.
+/// The strength of a moment: its `envelope` over time shaped by `detail` over the box (0 to 1),
+/// never below `floor` of the envelope.
 fn reads(envelope: f32, detail: f32, floor: f32) -> f32 {
     envelope * (floor + (1.0 - floor) * detail.clamp(0.0, 1.0))
 }
 
-/// How far a state that turns on and off shows now, fading in and out (glide `FADES + i`).
+/// The strength of a state that fades in and out as `on` changes (glide `FADES + i`).
 fn fade(game: Kind, i: usize, on: bool) -> f32 {
     glide(game, FADES + i, if on { 1.0 } else { 0.0 })
 }
 
-/// Seconds since a moment stamped `at` (by `clock`), at the clock second `now`, while under
-/// `length`; none before, after, or when it never happened.
+/// Seconds from a moment stamped `at` to `now` (`clock` seconds), while under `length`; none when
+/// `at` is 0.
 fn age(at: f32, now: f32, length: f32) -> Option<f32> {
     let a = now - at;
     (at > 0.0 && (0.0..length).contains(&a)).then_some(a)
 }
 
-/// `n` beats `gap` seconds apart from a moment's start, each rising at once and fading over
-/// most of the gap; 0 to 1.
+/// `n` beats `gap` seconds apart, each rising at once and fading; 0 to 1.
 fn beats(age: f32, n: u32, gap: f32) -> f32 {
     (0..n).fold(0.0f32, |lit, k| {
         let a = (age - k as f32 * gap) / (gap * 0.85);
@@ -204,9 +199,8 @@ fn beats(age: f32, n: u32, gap: f32) -> f32 {
     })
 }
 
-/// A ring spreading from the point `from` of the box (across and down, 0 to 1) `age` seconds
-/// after it began, `speed` of the box's shorter side a second, widening and fading over `life`;
-/// 0 to 1.
+/// A ring `age` seconds old spreading from the point `from` of the box (across and down, 0 to 1) at
+/// `speed` of the box's shorter side a second, widening and fading over `life` seconds; 0 to 1.
 fn ring_from(
     u: f32,
     v: f32,
@@ -223,8 +217,7 @@ fn ring_from(
     soft(r - age * speed, 0.06 + 0.12 * p) * (1.0 - p) * (1.0 - p)
 }
 
-/// A light racing along `x` (0 to 1) with its head at `front` and a fading tail `tail` long; 0
-/// to 1.
+/// A light racing along `x` (0 to 1), its head at `front`, its fading tail `tail` long; 0 to 1.
 fn streak(x: f32, front: f32, tail: f32) -> f32 {
     let d = front - x;
     if d < 0.0 {
@@ -234,8 +227,7 @@ fn streak(x: f32, front: f32, tail: f32) -> f32 {
     }
 }
 
-/// How far in from the box's nearest edge (u, v) is, in units of its shorter side: 0 on the
-/// edge, 0.5 at the centre of a square.
+/// Distance from the box's nearest edge, in units of its shorter side.
 fn inset(u: f32, v: f32, aspect: f32) -> f32 {
     let (dx, dy) = centred(u, v, aspect);
     let (hx, hy) = centred(1.0, 1.0, aspect);
@@ -249,9 +241,8 @@ fn cracks(u: f32, v: f32, aspect: f32) -> f32 {
 
 // ─── Bars ───────────────────────────────────────────────────────────
 
-/// A health bar: filled to the health in a colour from `low` to `full`, the health just lost
-/// fading out behind it, a heartbeat below a quarter, red when hurt and sparkles rising when
-/// healed.
+/// A health bar from `low` to `full` colour, with a trail of the health just lost, a heartbeat
+/// below a quarter, red when hurt and sparkles when healed.
 struct Health {
     level: f32,
     trail: f32,
@@ -291,8 +282,8 @@ impl Health {
     }
 }
 
-/// A resource bar over `back`: filled to `level` in `colour` with a slow flowing sheen, what
-/// was just spent fading out behind it, breathing below a fifth.
+/// A resource bar over `back`: filled to `level` in `colour`, with a trail of what was just spent,
+/// breathing below a fifth.
 fn resource(level: f32, trail: f32, colour: Rgb, back: Rgb, at: f32, v: f32, t: f32) -> Rgb {
     let colour = if level < 0.2 {
         scale(colour, 0.4 + 0.6 * pulse(t, 0.7))
@@ -309,14 +300,13 @@ fn resource(level: f32, trail: f32, colour: Rgb, back: Rgb, at: f32, v: f32, t: 
 
 // ─── Cooldowns ──────────────────────────────────────────────────────
 
-/// Per Dota 2 cooldown (abilities 0 to 5, items 6 to 11), as f32 bits: the seconds left the
-/// game last sent, the `clock` second that arrived, the cooldown's full length, and when it
-/// last began and ended.
+/// Per Dota 2 cooldown (abilities 0 to 5, items 6 to 11), as f32 bits: the seconds left as last
+/// sent, the `clock` second that arrived, the full length, and when it last began and ended.
 static COOLDOWNS: [[AtomicU32; 5]; 12] = [const { [const { AtomicU32::new(0) }; 5] }; 12];
 
-/// A cooldown kept in `state` (one of `COOLDOWNS`) with `left` seconds to go as the game last
-/// sent it: the share still to wait (0 when ready, counting down smoothly between the whole
-/// seconds the game sends), and when it last began and ended (`clock` seconds).
+/// Updates a cooldown in `state` (one of `COOLDOWNS`) with the `left` seconds the game sent.
+/// Returns the share still to wait (0 when ready, estimated between the whole seconds sent), and
+/// when it last began and ended (`clock` seconds).
 fn cooldown(state: &[AtomicU32; 5], left: f32) -> (f32, f32, f32) {
     let [sent, at, full, began, ended] = state;
     let get = |a: &AtomicU32| f32::from_bits(a.load(Relaxed));
@@ -344,11 +334,7 @@ fn cooldown(state: &[AtomicU32; 5], left: f32) -> (f32, f32, f32) {
 
 // ─── Dota 2 ─────────────────────────────────────────────────────────
 
-/// Dota 2's parts (`Kind::params` names them), each in its box: day and night, health, mana,
-/// abilities, items, buffs, disables, death and respawn, teleport, level up, kills and the
-/// match result. States fade in and out; each moment flashes the part in its own colour and
-/// rhythm (what one LED shows) with its shape over it (what a grid shows). Out of a match: dim
-/// when every part is on, else dark.
+/// Draws Dota 2's parts; `idle` out of a match.
 pub(crate) fn dota(e: &Effect, t: f32, c: &mut Canvas) {
     const D: Kind = Kind::Dota2;
     let g = game(D);
@@ -361,7 +347,7 @@ pub(crate) fn dota(e: &Effect, t: f32, c: &mut Canvas) {
     let white = [255; 3];
     let dead = g.respawn > 0.0;
     let has = |bit: u8| !dead && g.status & bit != 0;
-    // states, each fading in and out
+    // states fading in and out
     let alive = fade(D, 0, !dead);
     let respawning = fade(D, 1, dead);
     let stun = fade(D, 2, !dead && g.stunned);
@@ -381,17 +367,17 @@ pub(crate) fn dota(e: &Effect, t: f32, c: &mut Canvas) {
         g.ultimate_slot as usize,
     );
     let night = glide(D, 2, if g.night { 1.0 } else { 0.0 });
-    // the respawn bar fills towards the respawn
+    // the respawn bar's fill
     let done = 1.0 - g.respawn / g.respawn_full.max(g.respawn).max(1.0);
     let won = g.team > 0.0 && g.team == g.winner;
     let winners = if g.winner < 1.5 { tint(14) } else { tint(15) };
-    // moments: a cast and a cooldown ending, per slot; a kill, a level up, a teleport
+    // seconds since a cast and a cooldown's end per slot, a kill and a teleport
     let cast: [Option<f32>; 12] = std::array::from_fn(|i| age(cds[i].1, now, 0.7));
     let back: [Option<f32>; 12] = std::array::from_fn(|i| age(cds[i].2, now, 0.6));
     let kill = age(g.killed_at, now, 1.0);
     let level = levelling(g.levelled_at);
     let teleport = age(g.teleported_at, now, TELEPORT + 0.7);
-    // a slot that was just cast drains white downwards; one just ready pops bright
+    // a slot just cast drains white downwards; one just ready flashes
     let moments = |lit: Rgb, i: usize, up: f32| {
         let mut lit = lit;
         if let Some(a) = cast[i] {
@@ -405,8 +391,8 @@ pub(crate) fn dota(e: &Effect, t: f32, c: &mut Canvas) {
         lit
     };
     draw_parts(e, c, [0; 3], |bit, u, v| match bit {
-        // by day a warm light from above, at night stars in the dark; night falls from the top
-        // with a warm glow along the horizon while it passes
+        // day: a warm light from above; night: stars, falling from the top with a glow at the
+        // horizon
         5 => {
             let sun = 0.7 + 0.3 * (1.0 - v) * value_noise(u * ar[5] * 2.0 + t * 0.1, v * 2.0);
             let stars = sparkle(u, v, t, (32.0, 10.0), 0.4, 0.35);
@@ -417,7 +403,7 @@ pub(crate) fn dota(e: &Effect, t: f32, c: &mut Canvas) {
             let lit = mix(scale(tint(10), sun), dark, k * k * (3.0 - 2.0 * k));
             Some((add(lit, [255, 120, 40], 0.8 * glow), 1.0))
         }
-        // the bar's end glows; health just lost burns away in sparks
+        // health: a glowing end, sparks where it was just lost
         0 if alive > 0.0 => {
             let at = along(u, v, e.number(0));
             health.at(at, v, t).map(|(lit, a)| {
@@ -430,7 +416,7 @@ pub(crate) fn dota(e: &Effect, t: f32, c: &mut Canvas) {
                 (lit, a * alive)
             })
         }
-        // mana as health: a glowing end, what was just spent dissolving
+        // mana: a glowing end, sparks where it was just spent
         1 if alive > 0.0 => {
             let at = along(u, v, e.number(1));
             let mut lit = resource(g.mana, mana_trail, tint(2), tint(3), at, v, t);
@@ -442,8 +428,7 @@ pub(crate) fn dota(e: &Effect, t: f32, c: &mut Canvas) {
             }
             Some((lit, alive))
         }
-        // abilities: recovering ones fill from the bottom with a glowing edge; the ultimate
-        // shimmers with a glint passing while ready
+        // abilities: recovering ones fill up with a glowing edge; the ready ultimate shimmers
         2 => {
             let at = along(u, v, e.number(2));
             segment(at, slots).map(|i| {
@@ -472,7 +457,7 @@ pub(crate) fn dota(e: &Effect, t: f32, c: &mut Canvas) {
                 (moments(lit, i, up), 1.0)
             })
         }
-        // items as abilities; muted, they are crossed by grey stripes
+        // items: as abilities, with grey stripes while muted
         3 => segment(along(u, v, e.number(3)), 6).and_then(|i| {
             if g.items_held & 1 << i == 0 {
                 return None;
@@ -495,7 +480,7 @@ pub(crate) fn dota(e: &Effect, t: f32, c: &mut Canvas) {
             }
             Some((lit, 1.0))
         }),
-        // magic immune: a golden aura; smoked: drifting fog
+        // buffs: a golden aura while magic immune, drifting fog while smoked
         10 if immune > 0.0 || smoke > 0.0 => {
             let gold = if immune > 0.0 {
                 let aura = rim(u, v, ar[10], 0.3) * (0.6 + 0.4 * pulse(t, 1.0));
@@ -513,10 +498,9 @@ pub(crate) fn dota(e: &Effect, t: f32, c: &mut Canvas) {
                 (tint(19), smoke * (0.45 + 0.45 * mist)),
             ])
         }
-        // stunned: stars circling; hexed: ripples; silenced: a cross; disarmed: stripes; broken:
-        // cracks; each fading in and out, the strongest showing
+        // disables: stars stunned, ripples hexed, a cross silenced, stripes disarmed, cracks broken
         4 if stun + hex + silence + disarm + broken > 0.0 => {
-            // only the patterns of states showing are worked out
+            // computes only the patterns that show
             let when = |on: f32, f: &dyn Fn() -> f32| if on > 0.0 { f() } else { 0.0 };
             let s = when(stun, &|| stars(u, v, ar[4], t));
             let rings = when(hex, &|| ripples(u, v, ar[4], t));
@@ -537,8 +521,7 @@ pub(crate) fn dota(e: &Effect, t: f32, c: &mut Canvas) {
                 ([150, 150, 165], reads(broken, lines, 0.2)),
             ])
         }
-        // dead: a dark red bloom, then embers drifting up while the bar fills towards the
-        // respawn with a glowing head (quickening in the last three seconds); a golden edge
+        // respawn: embers behind a bar with a glowing head, pulsing in the last 3 s; a golden edge
         // while buyback is ready
         6 if respawning > 0.0 => {
             let at = along(u, v, e.number(4));
@@ -559,7 +542,7 @@ pub(crate) fn dota(e: &Effect, t: f32, c: &mut Canvas) {
             }
             Some((lit, respawning))
         }
-        // channelling: rings closing in, quickening, over a glow that builds; landing: a burst
+        // teleport: rings closing in while channelling, a burst on landing
         9 => teleport.map(|a| {
             let r = radius(u, v, ar[9]);
             let lit = if a < TELEPORT {
@@ -572,7 +555,7 @@ pub(crate) fn dota(e: &Effect, t: f32, c: &mut Canvas) {
             };
             (add(tint(22), white, 0.3 * lit), lit)
         }),
-        // a gold line rising with sparkles falling behind it, over a gold glow
+        // level up: a rising gold line, sparkles falling behind it
         8 => level.map(|(rise, strength)| {
             let line = soft(v - rise, 0.15) * strength;
             let behind = if v > rise && v < rise + 0.4 {
@@ -583,7 +566,7 @@ pub(crate) fn dota(e: &Effect, t: f32, c: &mut Canvas) {
             let lit = line.max(behind).max(0.3 * strength);
             (mix(tint(21), [255, 245, 200], line * line), lit)
         }),
-        // a slash across, throwing sparks, over a red flash
+        // kill: a slash throwing sparks over a flash
         7 => kill.map(|a| {
             let p = a / 1.0;
             let at = ease_out(a / 0.45) * 1.6 - 0.3;
@@ -596,8 +579,7 @@ pub(crate) fn dota(e: &Effect, t: f32, c: &mut Canvas) {
             let lit = slash.max(reads(0.9 * (1.0 - p).powf(1.2), sparks, 0.55));
             (mix(tint(20), white, slash), lit)
         }),
-        // your team won: fireworks in its colour; the other team won: its colour falls like a
-        // curtain and sweeps by
+        // match result: fireworks for a win, the winners' colour falling and sweeping for a loss
         11 if ended > 0.0 => {
             if won {
                 let f = fireworks(u, v, ar[11], t, 1.4);
@@ -617,15 +599,14 @@ pub(crate) fn dota(e: &Effect, t: f32, c: &mut Canvas) {
 
 // ─── Counter-Strike 2 ───────────────────────────────────────────────
 
-/// Seconds from a Counter-Strike 2 bomb's plant to its explosion.
+/// Seconds from the bomb's plant to its explosion.
 const BOMB: f32 = 40.0;
 
-/// How bright the bomb's light is `e` seconds after the plant: short beeps that come faster
-/// as the explosion nears (one a second at first, eight a second at the end) over a glow that
-/// rises, then steady in the last second; 0 to 1.
+/// The bomb light's brightness `e` seconds after the plant: beeps from one to eight a second over a
+/// rising glow, steady in the last second; 0 to 1.
 fn bomb(e: f32) -> f32 {
     let x = (e / BOMB).clamp(0.0, 1.0);
-    // the beeps counted so far: the integral of a rate rising from 1 to 8 a second
+    // beeps so far: the integral of a rate rising from 1 to 8 a second
     let beeps = e + 70.0 * x.powi(4);
     let beep = (1.0 - beeps.fract() * 6.0).max(0.0);
     (0.08 + 0.3 * x * x)
@@ -633,10 +614,7 @@ fn bomb(e: f32) -> f32 {
         .max(soft(1.0 - x, 0.03))
 }
 
-/// Counter-Strike 2's parts, each in its box, lowest first: the bomb, the health bar, armour,
-/// the round's kills, fire, smoke, the round's end (the bomb's blast or defuse, then who won)
-/// and a flash over everything. Dim out of
-/// a match, or while dead with nothing else to show.
+/// Draws Counter-Strike 2's parts; `idle` out of a match, or while dead with nothing else to show.
 pub(crate) fn counter_strike(e: &Effect, t: f32, c: &mut Canvas) {
     let g = game(Kind::CounterStrike);
     let alive = g.health > 0.0;
@@ -658,17 +636,17 @@ pub(crate) fn counter_strike(e: &Effect, t: f32, c: &mut Canvas) {
     let side = |team: f32| if team < 1.5 { e.tint(5) } else { e.tint(6) };
     let new_kill = burst(g.killed_at, 0.8);
     draw_parts(e, c, [0; 3], |bit, u, v| match bit {
-        // the bomb beeping faster as the explosion nears
+        // bomb
         3 if g.planted => Some((e.tint(2), beep)),
         0 if alive => health.at(along(u, v, e.number(0)), v, t),
-        // armour with a sheen passing along it now and then
+        // armour, with a passing sheen
         4 if alive && (g.armour > 0.0 || armour_trail > 0.0) => {
             let at = along(u, v, e.number(1));
             let sheen = 0.35 * soft((at * 3.0 - t * 0.6).rem_euclid(3.0) - 0.5, 0.25);
             let lit = cover(at, g.armour).map(|a| (add(e.tint(3), [255; 3], sheen), a));
             lit.or_else(|| cover(at, armour_trail).map(|a| ([200, 220, 255], 0.7 * a)))
         }
-        // one light per kill this round, the newest flashing; five shimmer through the hues
+        // kills this round: one light each, the newest flashing; five shimmer through the hues
         5 if alive && kills > 0 => segment(u, 5).filter(|&i| i < kills).map(|i| {
             let lit = match kills {
                 5 => blend(e.tint(4), hue(u + t * 0.4), 0.6),
@@ -677,14 +655,14 @@ pub(crate) fn counter_strike(e: &Effect, t: f32, c: &mut Canvas) {
             let new = if i + 1 == kills { new_kill } else { 0.0 };
             (add(lit, [255; 3], new), 1.0)
         }),
-        // flames rising, yellow at their hottest
+        // fire, yellow where hottest
         2 if g.burning > 0.0 => {
             let heat = value_noise(u * ar[2] * 5.0, v * 4.0 + t * 2.5) * (0.3 + 0.9 * v);
             let lit = blend(e.tint(1), [255, 220, 80], (heat - 0.4).max(0.0) * 1.5);
             Some((lit, (g.burning * heat * 1.3).min(1.0)))
         }
         7 if alive && g.smoked => Some((e.tint(7), 0.35 + 0.5 * fog(u, v, ar[7], t))),
-        // the bomb exploding: a blast spreading from the centre; defused: a blue wash
+        // round: a blast when the bomb explodes, a wash of colour when it is defused
         6 if exploded.is_some() || defused.is_some() => {
             let r = radius(u, v, ar[6]);
             if let Some(p) = exploded {
@@ -705,7 +683,7 @@ pub(crate) fn counter_strike(e: &Effect, t: f32, c: &mut Canvas) {
                 Some((e.tint(5), lit * (1.0 - p)))
             }
         }
-        // the round won: fireworks in your side's colour; lost: the winners' colour, dim
+        // round: fireworks for a win, the winners' colour dimmed for a loss
         6 if g.winner > 0.0 => {
             let w = side(g.winner);
             if g.team == g.winner {
@@ -725,8 +703,7 @@ pub(crate) fn counter_strike(e: &Effect, t: f32, c: &mut Canvas) {
 
 // ─── League of Legends ──────────────────────────────────────────────
 
-/// League of Legends' parts, each in its box: health, mana or energy, and level ups. Dead, the
-/// health part breathes grey; dim out of a match.
+/// Draws League of Legends' parts; `idle` out of a match.
 pub(crate) fn league(e: &Effect, t: f32, c: &mut Canvas) {
     let g = game(Kind::League);
     if !g.live {
@@ -752,13 +729,10 @@ pub(crate) fn league(e: &Effect, t: f32, c: &mut Canvas) {
 
 // ─── Forza ──────────────────────────────────────────────────────────
 
-/// The shortest a flash is lit (s): the output's flash limit takes a sixth of a second from dark to
-/// full, so a shorter one never gets bright.
+/// Seconds a flash is lit; the output's flash limit takes a sixth of a second from dark to full.
 const FLASH: f32 = 0.2;
 
-/// Forza's parts, lowest first: speed streaks, the rev lights (segments from the low colour to
-/// the redline colour, all flashing past the shift point), the brake light, sliding and a
-/// sweep at each gear change. Dim out of a race.
+/// Draws Forza's parts; `idle` out of a race.
 pub(crate) fn forza(e: &Effect, t: f32, c: &mut Canvas) {
     let g = game(Kind::Forza);
     if !g.live {
@@ -767,7 +741,7 @@ pub(crate) fn forza(e: &Effect, t: f32, c: &mut Canvas) {
     let ar = aspects(e);
     let shift = f32::from(e.number(0).min(100)) / 100.0;
     let flash = g.revs > shift && t % (2.0 * FLASH) < FLASH;
-    // streaks pass faster with speed, up to about 250 km/h
+    // full pace at 70 m/s
     let pace = (g.speed / 70.0).min(1.0);
     let gear = since(g.shifted_at, 0.3);
     draw_parts(e, c, [0; 3], |bit, u, v| match bit {
@@ -787,7 +761,7 @@ pub(crate) fn forza(e: &Effect, t: f32, c: &mut Canvas) {
                 (mix(scale(colour, 0.06), colour, lit), 1.0)
             })
         }
-        // brighter at the outer edges, as brake lights sit; flickering while the tyres slide
+        // brake light: brighter at the edges, flickering while the tyres slide
         1 if g.brake > 0.02 => {
             let flicker = if g.slip > 0.3 && (t * 15.0).fract() < 0.5 {
                 0.6
@@ -797,7 +771,7 @@ pub(crate) fn forza(e: &Effect, t: f32, c: &mut Canvas) {
             let edges = 0.6 + 0.4 * (2.0 * u - 1.0).abs();
             Some((e.tint(0), g.brake * edges * flicker))
         }
-        // streaks of the sliding colour racing across
+        // sliding: streaks racing across
         3 if g.slip > 0.02 => {
             let n = value_noise(u * ar[3] * 3.0 + t * 8.0, v * 20.0);
             Some((e.tint(1), g.slip * ((n - 0.3) * 1.6).clamp(0.0, 1.0)))
@@ -809,18 +783,13 @@ pub(crate) fn forza(e: &Effect, t: f32, c: &mut Canvas) {
 
 // ─── Flight Simulator ───────────────────────────────────────────────
 
-/// Flight Simulator's parts, lowest first: the navigation lights (red on the left, green on
-/// the right), the landing lights, the throttle (segments from the idle colour to the full
-/// one), the gear (red while it moves, green once down), the autopilot, the beacon, the
-/// strobes and the stall (red) and overspeed (amber) warnings. Each shows while it is switched
-/// on or sounding in the aircraft. Dim out of a flight.
+/// Draws Flight Simulator's parts; `idle` out of a flight.
 pub(crate) fn flight_sim(e: &Effect, t: f32, c: &mut Canvas) {
     let g = game(Kind::FlightSim);
     if !g.live {
         return idle(e, e.colour, c);
     }
     let on = |bit: u8| g.status & bit != 0;
-    // the beacon flashes once a second, the strobes every 1.2 s
     let beacon = soft(t.fract() - 0.2, 0.2);
     let strobe = t % 1.2 < FLASH;
     let warn = t % (2.0 * FLASH) < FLASH;
@@ -854,7 +823,7 @@ pub(crate) fn flight_sim(e: &Effect, t: f32, c: &mut Canvas) {
 
 // ─── Rocket League ──────────────────────────────────────────────────
 
-/// When the match clock last changed, and to what, as f32 bits: the last seconds tick on it.
+/// The match clock's last value and the `clock` second it changed, as f32 bits.
 static CLOCK_TICK: [AtomicU32; 2] = [const { AtomicU32::new(0) }; 2];
 
 /// Seconds since the match clock changed to `left`, at the clock second `now`.
@@ -867,19 +836,15 @@ fn since_tick(left: f32, now: f32) -> f32 {
     now - f32::from_bits(at.load(Relaxed))
 }
 
-/// Rocket League's parts (`Kind::params` names them), each in its box: the pitch in both teams'
-/// colours leaning towards the team on the ball, the score, boost (while spectating), ball
-/// hits and crossbar hits, the clock's last seconds and overtime, the kickoff, the viewed
-/// player's plays and demolitions, goals and the result. `colour` is the blue team, `colour2`
-/// orange; the viewed player's team is "yours". Each moment flashes its part in its own colour
-/// and rhythm (what one LED shows) with its shape over it (what a grid shows).
+/// Draws Rocket League's parts, `colour` for the blue team and `colour2` for orange; `idle` out of
+/// a match.
 pub(crate) fn rocket_league(e: &Effect, t: f32, c: &mut Canvas) {
     const R: Kind = Kind::RocketLeague;
     let g = game(R);
     if !g.live {
         return idle(e, e.colour, c);
     }
-    // a team's own colour from the game, unless the effect's two are chosen
+    // a team's colour from the game, unless the effect's own are chosen
     let from_game = |packed: f32| {
         let v = (packed as u32).wrapping_sub(1);
         (e.number(1) == 0 && packed > 0.0).then(|| [(v >> 16) as u8, (v >> 8) as u8, v as u8])
@@ -891,13 +856,13 @@ pub(crate) fn rocket_league(e: &Effect, t: f32, c: &mut Canvas) {
     let ar = aspects(e);
     let now = clock();
     let white = [255; 3];
-    // the player's team, blue until the game says (`known` then)
+    // the player's team, blue while not known
     let known = g.team > 0.0;
     let me = if known { g.team } else { 1.0 };
     let (mine, theirs) = (side(me), side(3.0 - me));
-    // moments in your colour, lighter than the pitch they light up
+    // the player's colour, lighter than the pitch
     let glow = add(mine, white, 0.35);
-    // the team on the ball: 1 yours, -1 the other, 0 no one yet; the pitch leans over slowly
+    // the team on the ball: 1 the player's, -1 the other, 0 none
     let on_ball = match g.ball_team {
         b if b == me => 1.0,
         b if b > 0.0 => -1.0,
@@ -923,9 +888,8 @@ pub(crate) fn rocket_league(e: &Effect, t: f32, c: &mut Canvas) {
     let play = age(g.play_at, now, 1.6);
     let demolished = age(g.demolished_at, now, 3.4);
     draw_parts(e, c, [0; 3], |bit, u, v| match bit {
-        // both colours across the pitch, yours on the left; the line between them moves
-        // towards the other side while your team has the ball, with streaks flowing faster as
-        // the ball speeds up; a replay turns it grey with lines rolling by
+        // pitch: the player's colour on the left, its share growing while that team has the ball,
+        // streaks flowing with the ball's speed; greyed with rolling lines in a replay
         0 => {
             let split = 0.5 + 0.28 * lean;
             let k = ((u - split) / 0.18 + 0.5).clamp(0.0, 1.0);
@@ -948,8 +912,7 @@ pub(crate) fn rocket_league(e: &Effect, t: f32, c: &mut Canvas) {
             }
             Some((lit, 1.0))
         }
-        // your goals from the left, the other team's from the right, five places each; the
-        // newest pops in
+        // score: five places a side, the player's team on the left, the newest goal flashing
         8 => segment(u, 10).map(|i| {
             let (ours, n, at) = if i < 5 {
                 (true, g.score, i)
@@ -969,8 +932,8 @@ pub(crate) fn rocket_league(e: &Effect, t: f32, c: &mut Canvas) {
             };
             (add(lit, white, 0.8 * pop), 1.0)
         }),
-        // boost, sent only while spectating: a bar of flowing flame, faster and brighter while
-        // boosting, white streaks when supersonic, breathing when nearly empty
+        // boost: a flowing flame, faster while boosting, streaks when supersonic, breathing when
+        // nearly empty
         1 if spectating > 0.0 => {
             let at = along(u, v, e.number(0));
             let fire = 0.7 + 0.3 * value_noise(at * 8.0 - t * (3.0 + 6.0 * boosting), v * 2.0);
@@ -992,8 +955,7 @@ pub(crate) fn rocket_league(e: &Effect, t: f32, c: &mut Canvas) {
                     cover(at, boost_trail).map(|a| (add(mine, white, 0.5), 0.6 * a * spectating))
                 })
         }
-        // a ball hit: a ring in the hitter's colour, as strong as the hit, white at its heart
-        // when it was yours; the crossbar: a white jolt, then ringing
+        // ball hits: a ring as strong as the hit; crossbar: a jolt, then ringing
         6 => {
             let ring = hit.map_or(([0; 3], 0.0), |a| {
                 let strength = 0.35 + 0.65 * g.hit_power;
@@ -1010,9 +972,8 @@ pub(crate) fn rocket_league(e: &Effect, t: f32, c: &mut Canvas) {
             });
             top(&[ring, clang])
         }
-        // overtime: a heartbeat in your colour with a light sweeping through; the last ten
-        // seconds: an edge closing in on each tick, more urgent and redder towards zero; the
-        // twenty before them a faint tick at the edge
+        // clock: a heartbeat in overtime; an edge closing in on each of the last 10 s, redder
+        // towards zero; a faint tick in the 20 s before them
         3 => {
             if overtime > 0.0 {
                 let band = soft((u * ar[3] - t * 0.4).rem_euclid(2.0) - 1.0, 0.3);
@@ -1038,8 +999,7 @@ pub(crate) fn rocket_league(e: &Effect, t: f32, c: &mut Canvas) {
                 reads(envelope, band, 0.35),
             ))
         }
-        // the countdown: a band closing in from the edges on each of its three seconds, white
-        // turning to your colour; the round starting: a burst from the centre
+        // kickoff: a band closing in on each countdown second, then a burst from the centre
         5 => {
             let count = kickoff.map_or(([0; 3], 0.0), |a| {
                 let (k, f) = (a.floor(), a.fract());
@@ -1059,9 +1019,7 @@ pub(crate) fn rocket_league(e: &Effect, t: f32, c: &mut Canvas) {
             });
             top(&[count, burst])
         }
-        // the viewed player demolished: dark with red embers, then refilling from the bottom;
-        // a shot races across; a save raises a shield (three beats and gold for an epic one);
-        // an assist sends two rings to meet; a demolition shatters into sparks
+        // plays: demolished, dark with embers, then refilling; else the shape of `g.play`
         7 => {
             if let Some(a) = demolished {
                 let embers = sparkle(u, v + a * 0.3, t, (30.0, 10.0), 1.5, 0.4);
@@ -1120,9 +1078,8 @@ pub(crate) fn rocket_league(e: &Effect, t: f32, c: &mut Canvas) {
                 _ => None,
             }
         }
-        // a goal for your team: three beats with rings spreading and confetti falling (gold when
-        // you scored); against: the other colour wipes in from the right, holds, then falls
-        // away; the replay ending: the ball exploding in the scorer's colour
+        // goals: a burst as the replay ends; beats, rings and confetti for the player's team; the
+        // other colour wiping in and falling away against it
         2 => {
             if let Some(a) = blast {
                 let p = a / 1.0;
@@ -1132,8 +1089,7 @@ pub(crate) fn rocket_league(e: &Effect, t: f32, c: &mut Canvas) {
             }
             let a = goal?;
             let strength = 0.6 + 0.4 * g.goal_power;
-            // celebrated in the scorer's colour; a goal with the player's team not known yet
-            // is celebrated too
+            // an unknown team counts as the player's
             if g.goal_team == me || !known {
                 let glow = add(side(g.goal_team), white, 0.35);
                 let rings = (0..3).fold(0.0f32, |r, k| {
@@ -1160,8 +1116,7 @@ pub(crate) fn rocket_league(e: &Effect, t: f32, c: &mut Canvas) {
                 Some((scale(side(g.goal_team), 0.8), strength * 0.75 * wipe * fall))
             }
         }
-        // won: fireworks in your colour with gold; lost: the winners' colour in slow falling
-        // stripes
+        // result: fireworks for a win, falling stripes in the winners' colour for a loss
         4 if ended > 0.0 => {
             if won {
                 let f = fireworks(u, v, ar[4], t, 1.3);
@@ -1184,7 +1139,7 @@ mod tests {
     #[test]
     fn cooldowns_count_down_between_posts_and_bombs_beep_faster() {
         let state = [const { AtomicU32::new(0) }; 5];
-        // a moment stamped at the clock's very start reads as none
+        // a moment stamped 0 reads as none
         clock();
         std::thread::sleep(std::time::Duration::from_millis(20));
         let (share, began, _) = cooldown(&state, 10.0);
@@ -1199,7 +1154,7 @@ mod tests {
         );
         let (share, _, ended) = cooldown(&state, 0.0);
         assert!(share == 0.0 && ended > 0.0, "ready");
-        // beeps: one in a second at first, about seven a second near the end
+        // one beep a second at first, about seven near the end
         let count = |from: f32| {
             (0..1000)
                 .map(|i| bomb(from + i as f32 / 1000.0))

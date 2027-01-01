@@ -1,7 +1,5 @@
-# Corsair K65 RGB, Lux and Rapidfire. Output reports of 65 bytes on the collection with usage page
-# FFC2, usage 4 (interface 1 or 2 by batch). Start: 07 05 02 00 03. Each frame: 12 reports, 7F with
-# the report number and the colour planes, then the commit. Volatile: hardware lighting and the save
-# command are never sent.
+# Corsair K65 RGB, Lux and Rapidfire. The lighting collection is on interface 1 or 2 by batch.
+# Volatile: profiles, hardware lighting and the save command are never sent.
 report = "output"
 length = 65
 per_packet = 91

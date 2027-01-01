@@ -1,6 +1,5 @@
-# ASUS ROG Balteus and Balteus Qi mats: 15 LEDs around the edge. One output report of 65 bytes
-# per frame: report ID EE, C0 81 00 00, then each LED as 00 and its colour. Volatile: effects
-# and the save command are never sent.
+# ASUS ROG Balteus and Balteus Qi mats. Each LED: 00 and its colour. Volatile: effects and the save
+# command are never sent.
 report = "output"
 length = 65
 per_packet = 15

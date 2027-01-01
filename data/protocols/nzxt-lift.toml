@@ -1,6 +1,5 @@
-# NZXT Lift mouse. Output reports with report ID 43 on HID interface 0. Start: 43 81 00 84 and 43 81
-# 00 86 (10 bytes). Each frame: 43 97 00 10 01 3F and the colour at byte 23 (30 bytes). Volatile:
-# DPI, polling rate, lift-off distance and the save command are never sent.
+# NZXT Lift mouse, one colour. Volatile: DPI, polling rate, lift-off distance and the save command
+# are never sent.
 report = "output"
 length = 30
 per_packet = 1

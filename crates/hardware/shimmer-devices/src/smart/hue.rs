@@ -1,6 +1,5 @@
-//! Philips Hue lamps through their bridge, by its published interface over HTTPS. The bridge takes
-//! about ten changes a second for all its lamps together, so each call changes the one lamp that is
-//! furthest from its colour. A key comes from pressing the button on the bridge.
+//! Philips Hue lamps through their bridge, over HTTPS. The bridge takes about ten changes a second
+//! for all lamps together, so each call changes the one lamp furthest from its colour.
 
 use super::{At, Lamp, Rgb, json};
 use serde_json::{Value, json as j};
@@ -8,7 +7,7 @@ use shimmer_platform::http::Http;
 use std::io;
 use std::time::Duration;
 
-/// Tenths of a second a lamp takes to a new colour.
+/// A lamp's fade to a new colour, in tenths of a second.
 const FADE: u8 = 2;
 
 fn http(at: &At) -> io::Result<Http> {
@@ -16,7 +15,7 @@ fn http(at: &At) -> io::Result<Http> {
     Http::new(&at.host, at.port.unwrap_or(443), secure)
 }
 
-/// A key, once the button was pressed; `PermissionDenied` until then.
+/// A key, after the bridge's button is pressed; `PermissionDenied` until then.
 pub fn pair(at: &At) -> io::Result<String> {
     let ask = r#"{"devicetype":"shimmer_rgb#pc"}"#;
     let v = json(&http(at)?.ask("POST", "/api", ask)?.1)?;
@@ -26,7 +25,7 @@ pub fn pair(at: &At) -> io::Result<String> {
     }
 }
 
-/// The lamps of the bridge (id, name) that can be dimmed, by id.
+/// The bridge's dimmable lamps (ID, name), by ID.
 pub fn lamps(at: &At, key: &str) -> io::Result<Vec<(u32, String)>> {
     let v = lights(&http(at)?, key)?;
     let mut all: Vec<(u32, String)> = (v.as_object().into_iter().flatten())
@@ -48,7 +47,7 @@ fn lights(http: &Http, key: &str) -> io::Result<Value> {
     }
 }
 
-/// A colour as the bridge takes it: where it sits in the CIE 1931 diagram.
+/// A colour's CIE 1931 chromaticity.
 fn xy(c: Rgb) -> (f32, f32) {
     let [r, g, b] = c.map(|v| {
         let v = f32::from(v) / 255.0;
@@ -80,7 +79,7 @@ pub struct Bridge {
     http: Http,
     key: String,
     ids: Vec<String>,
-    /// What each lamp was sent last.
+    /// Each lamp's last colour sent.
     sent: Vec<Option<Rgb>>,
     before: Value,
 }
@@ -101,12 +100,12 @@ impl Bridge {
 
     fn put(&self, lamp: usize, state: &Value) -> io::Result<()> {
         let path = format!("/api/{}/lights/{}/state", self.key, self.ids[lamp]);
-        // a lamp switched off at the wall answers with an error of its own; the others go on
+        // one unreachable lamp does not fail the others
         self.http.ask("PUT", &path, &state.to_string()).map(drop)
     }
 }
 
-/// The lamp furthest from its colour; none when all show theirs.
+/// The lamp furthest from its colour; `None` when all show theirs.
 fn furthest(want: &[Rgb], sent: &[Option<Rgb>]) -> Option<usize> {
     let far = |i: usize| match sent[i] {
         None => 1000,

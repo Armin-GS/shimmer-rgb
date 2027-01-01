@@ -1,7 +1,5 @@
-# Mountain Makalu 67 mouse. Feature report A1 of 64 bytes. Start: A1 3C, 01 at byte 16 and 64 at
-# byte 41. Each frame: A1 3C, 0F at byte 16, the colours of the eight LEDs from byte 17 and 64 at
-# byte 41. Volatile: DPI, polling rate, debounce, angle snapping and lift-off distance are never
-# sent.
+# Mountain Makalu 67 mouse: eight colours from byte 17, 64 at byte 41. Volatile: DPI, polling rate,
+# debounce, angle snapping and lift-off distance are never sent.
 report = "feature"
 length = 64
 per_packet = 8

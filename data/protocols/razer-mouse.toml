@@ -1,7 +1,5 @@
-# Razer mice. Feature reports of 91 bytes: report ID, status, transaction ID, two bytes of packets
-# left, protocol type, data size, command class and ID, 80 argument bytes, XOR of bytes 3 to
-# 88, a reserved byte. Every command here is volatile (nothing is stored on the device).
-# Start: the custom effect (0F 02, effect 08) once. Each frame: every LED in one row (0F 03).
+# Razer mice. Report layout: docs/hardware/razer.md. Start: the custom effect (0F 02, effect 08).
+# Each frame: every LED in one row (0F 03). Volatile.
 report = "feature"
 length = 91
 per_packet = "cols"

@@ -7,7 +7,7 @@ license.workspace = true
 publish.workspace = true
 
 [features]
-# the simulated PC and devices (docs/simulation.md); without it there is no program to build
+# the simulated PC and devices (docs/simulation.md); the program needs it
 sim = ["shimmer-api/sim", "shimmer-devices/sim", "shimmer-platform/sim"]
 
 [[bin]]

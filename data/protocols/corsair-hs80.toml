@@ -1,8 +1,5 @@
-# Corsair HS80 RGB through its USB and wireless receivers. Output reports 02 of 64 bytes on HID
-# interface 3 (usage page FF42, usage 1). Start: software control (08 01 03 00 02), the lighting
-# endpoint (08 0D 00 01) and full brightness. Each frame: the colours written to the lighting
-# endpoint. Volatile: the save command is never sent; after the headset sleeps, it shows its own
-# lighting until the app restarts it.
+# Corsair HS80 RGB through its USB and wireless receivers. Volatile: the save command is never sent.
+# After the headset sleeps it shows its own lighting until the app restarts it.
 report = "output"
 length = 64
 per_packet = 2

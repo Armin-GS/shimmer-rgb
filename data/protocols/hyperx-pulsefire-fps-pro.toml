@@ -1,5 +1,5 @@
-# HyperX Pulsefire FPS Pro: logo and wheel. Output reports: report ID 0, command D8 00 00 06,
-# the two colours, then 64 at byte 11. Volatile: profiles and the save command are never sent.
+# HyperX Pulsefire FPS Pro: the colours of the logo and the wheel. Volatile: profiles and the save
+# command are never sent.
 report = "output"
 length = 65
 per_packet = 2

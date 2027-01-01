@@ -4,12 +4,12 @@ target/
 # Release package (tools/package.ps1)
 dist/
 
-# Raw USB / SMBus captures (may hold serial numbers); sanitized payloads go to fixtures/
+# Raw USB and SMBus captures (may hold serial numbers)
 captures/
 *.pcap
 *.pcapng
 
-# Measurement logs and soak outputs (data/reports/*.csv stays tracked)
+# Measurement logs and soak outputs
 commit-log_*.csv
 logs/
 soak-out/
@@ -26,13 +26,13 @@ soak-out/
 Thumbs.db
 desktop.ini
 
-# Project-local toolchain (Rust, assembler)
+# Project-local toolchain
 .toolchain/
 
-# Raw upstream device data downloads (the vendored result lives in data/devices/)
+# Download cache
 data/.cache/
 
-# Local working notes and tools (never published)
+# Local notes and tools
 CLAUDE.md
 STATE.md
 work/

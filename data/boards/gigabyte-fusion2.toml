@@ -1,8 +1,7 @@
-# Gigabyte RGB Fusion 2 USB boards: the lighting zones of each board, matched on the board name
-# the firmware gives and the controller's device number. `led` is the zone index; an `argb` zone
-# is an addressable header, any other zone shows one colour. A board not listed takes the first
-# entries: IT8297 and IT5702, the same with device number 1, IT8950, IT5711, and the IT5711 with
-# device number 1.
+# Gigabyte RGB Fusion 2 USB boards: each board's lighting zones, matched on the firmware's board
+# name and the controller's device number. `led` is the zone index; an `argb` zone is an addressable
+# header, any other zone shows one colour. A board not listed takes the first entries: IT8297 and
+# IT5702, the same with device number 1, IT8950, IT5711, IT5711 with device number 1.
 
 [[layout]]
 id = 0

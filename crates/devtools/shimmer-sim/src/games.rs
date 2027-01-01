@@ -1,5 +1,5 @@
-//! The games as the app sees them: Flight Simulator through the stand-in library, and match data
-//! sent the way Counter-Strike 2, Dota 2, League of Legends, Forza and Rocket League send it.
+//! The games: Flight Simulator through the stand-in library, and the match data of Counter-Strike
+//! 2, Dota 2, League of Legends, Forza and Rocket League.
 
 use crate::app::{Link, Outcome, Rgbd, World, until};
 use crate::lights::Wled;
@@ -17,7 +17,7 @@ type Rgb = [u8; 3];
 
 const STEP: Duration = Duration::from_millis(100);
 
-/// A light of 60 LEDs in rows of ten over the whole canvas, on output `header`.
+/// 60 LEDs in rows of ten over the whole canvas, on output `header`.
 fn grid(header: u8) -> Command {
     let at = |i: u16| {
         [
@@ -51,8 +51,8 @@ fn receives(link: &Link, game: Kind, on: bool) -> Outcome {
     })
 }
 
-/// Set up tells what is missing, every light and warning of the aircraft shows, a pause and a
-/// quit dim it, and the library is let go with the effect.
+/// Flight Simulator: set up names what is missing, each light and warning of the aircraft shows, a
+/// pause and a quit return to idle, and the library is unloaded with the effect.
 pub fn flight(w: &mut World) -> Outcome {
     let light = Wled::start(60)?;
     w.set("sdk", json!(false))?;
@@ -73,7 +73,7 @@ pub fn flight(w: &mut World) -> Outcome {
     std::fs::write(apps.join("appmanifest_2537590.acf"), "").map_err(|e| e.to_string())?;
     answer(&link, "SDK Installer")?;
     w.set("sdk", json!(true))?;
-    std::thread::sleep(STEP); // until the PC has it
+    std::thread::sleep(STEP); // the world file is read on a timer
     answer(&link, "Flight Simulator found")?;
 
     link.send(Command::Effect(Some(Kind::FlightSim.defaults())));
@@ -82,7 +82,7 @@ pub fn flight(w: &mut World) -> Outcome {
     })?;
     std::thread::sleep(Duration::from_secs(1));
     let idle = light.shown();
-    // navigation, beacon, strobe, landing, stall, overspeed, on ground, autopilot, gear,
+    // indexes: navigation, beacon, strobe, landing, stall, overspeed, on ground, autopilot, gear,
     // throttle, airspeed
     let shows = |w: &mut World, what: &str, values: [f64; 11], look: &dyn Fn(&[Rgb]) -> bool| {
         w.set("flight", json!(values))?;
@@ -167,7 +167,7 @@ pub fn flight(w: &mut World) -> Outcome {
     no_crash(w)
 }
 
-/// Posts `body` to the app as Counter-Strike 2 and Dota 2 do.
+/// Posts `body` to the app's game-state port.
 fn post(body: &serde_json::Value) -> Outcome {
     let e = |e: std::io::Error| format!("the game's post: {e}");
     let body = body.to_string();
@@ -185,7 +185,7 @@ fn post(body: &serde_json::Value) -> Outcome {
     must(answer.starts_with("HTTP/1.1 200"), "the post was refused")
 }
 
-/// Sends `packet` to Forza's Data Out port until `on` is cleared.
+/// Sends `packet` to the Data Out port until `on` is cleared.
 fn race(packet: Arc<Mutex<Vec<u8>>>, on: Arc<AtomicBool>) -> Outcome {
     let s = UdpSocket::bind(("127.0.0.1", 0)).map_err(|e| e.to_string())?;
     std::thread::spawn(move || {
@@ -197,7 +197,7 @@ fn race(packet: Arc<Mutex<Vec<u8>>>, on: Arc<AtomicBool>) -> Outcome {
     Ok(())
 }
 
-/// League of Legends' live data server: answers every request with the active player.
+/// The live data server of League of Legends: answers every request with the active player.
 fn league(on: Arc<AtomicBool>) -> Outcome {
     let l = TcpListener::bind(("127.0.0.1", 32999)).map_err(|e| e.to_string())?;
     l.set_nonblocking(true).map_err(|e| e.to_string())?;
@@ -212,7 +212,7 @@ fn league(on: Arc<AtomicBool>) -> Outcome {
             };
             let _ = s.set_nonblocking(false);
             let _ = s.set_read_timeout(Some(Duration::from_millis(300)));
-            // the app first only looks whether the port is open
+            // a connection without a request only tests the port
             if s.read(&mut [0; 2048]).is_ok_and(|n| n > 0) {
                 let _ = write!(
                     s,
@@ -225,7 +225,7 @@ fn league(on: Arc<AtomicBool>) -> Outcome {
     Ok(())
 }
 
-/// Rocket League's Stats API: the state of the match 30 times a second.
+/// Rocket League's Stats API: sends the match state 30 times a second.
 fn rocket(on: Arc<AtomicBool>) -> Outcome {
     let l = TcpListener::bind(("127.0.0.1", 39123)).map_err(|e| e.to_string())?;
     l.set_nonblocking(true).map_err(|e| e.to_string())?;
@@ -253,7 +253,7 @@ fn rocket(on: Arc<AtomicBool>) -> Outcome {
     Ok(())
 }
 
-/// A packet of Forza's Data Out at `revs` (0 to 1) with the brake down as much.
+/// A Data Out packet of Forza with the engine speed and the brake at `revs` (0 to 1).
 fn packet(revs: f32) -> Vec<u8> {
     let mut p = vec![0u8; 324];
     p[0] = 1;
@@ -266,8 +266,8 @@ fn packet(revs: f32) -> Vec<u8> {
     p
 }
 
-/// Set up writes each game's file and Remove takes it back; in a scene with a layer for each of
-/// the five games, each light follows only its own, and goes dim when its match ends.
+/// Set up writes each game's file and Remove restores it. In a scene with a layer per game, each
+/// light follows its own game and returns to idle when the match ends.
 pub fn games(w: &mut World) -> Outcome {
     let io = |e: std::io::Error| e.to_string();
     let common = w.dir.join("Steam/steamapps/common");
@@ -309,7 +309,7 @@ pub fn games(w: &mut World) -> Outcome {
         read(&ini) == INI.replace("PacketSendRate=0", "PacketSendRate=30"),
         "Rocket League's file changed in more than its rate",
     )?;
-    // each game sends the token its own file names
+    // each game sends the token of its own file
     let token = |p: &Path| {
         let t = read(p);
         let mut words = t.split('"').skip_while(|w| *w != "token").skip(2);
@@ -380,7 +380,6 @@ pub fn games(w: &mut World) -> Outcome {
             )?;
         }
     }
-    // what each match says shows
     until("League's health, three quarters green", 5.0, || {
         let c = lights[2].shown();
         (led(&c, 1, 1)[1] > 100 && led(&c, 1, 9)[1] < 60).then_some(())
@@ -408,7 +407,6 @@ pub fn games(w: &mut World) -> Outcome {
         "a post without the token was taken",
     )?;
 
-    // every match over: posts simply stop, the servers close
     on.store(false, Relaxed);
     for (i, k) in all.iter().enumerate() {
         receives(&link, *k, false)?;

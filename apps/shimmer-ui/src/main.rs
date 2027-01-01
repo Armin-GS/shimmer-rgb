@@ -1,5 +1,5 @@
-//! UI process: thin glue between `shimmer-api` and the Slint screens in `ui/`. The `rgbd` daemon owns
-//! the devices; closing the window leaves the lighting running (Quit is in the daemon's tray icon).
+//! UI process: glue between `shimmer-api` and the Slint screens in `ui/`. The `rgbd` daemon owns
+//! the devices and keeps the lighting on when the window closes.
 #![windows_subsystem = "windows"]
 
 use shimmer_api::{
@@ -29,8 +29,9 @@ mod update;
 mod views;
 use views::*;
 
-/// Identify blinks running now, as `[header, first LED, count]`; each one's button shows Stop.
+/// Makes the output with this number the light that was paired.
 type Paired = Rc<dyn Fn(i32, &shimmer_devices::smart::find::Found)>;
+/// Identify blinks running, as `[header, first LED, count]`.
 type Blinking = Arc<Mutex<Vec<[u16; 3]>>>;
 
 thread_local! {
@@ -45,41 +46,39 @@ thread_local! {
     static CHOICES: RefCell<[Vec<String>; 2]> = RefCell::default();
     /// The display the Screen effect follows, by device name (empty: the main one).
     static DISPLAY: RefCell<String> = RefCell::default();
-    /// Adds outputs for OpenRGB zones, Dynamic Lighting arrays or USB devices (by address prefix)
-    /// new to the setup, and marks the USB devices at the given addresses untested (set once the
-    /// setup handlers exist).
+    /// Adds outputs for zones of OpenRGB, Dynamic Lighting or USB devices (by address prefix), and
+    /// sets which USB devices are untested, and their risks, sources, saves, models and
+    /// single-colour marks.
     static ADD_ZONES: RefCell<Option<Box<dyn Fn(&str, &[(String, String, u16, Vec<[f32; 2]>)], &[String], &[(String, String)], &[(String, u8)], &[(String, bool)], &[(String, Vec<String>)], &[(String, bool)])>>> = const { RefCell::new(None) };
-    /// The schedule as the daemon last sent it (edits apply here first), the period on and the
-    /// hold; UI thread only.
+    /// The schedule, the period that is on and the hold; edits apply here before they are sent.
     static SCHEDULE: RefCell<(Schedule, Option<usize>, Option<u16>)> = RefCell::default();
-    /// The shuffle as the daemon last sent it (edits apply here first).
+    /// The shuffle; edits apply here before they are sent.
     static SHUFFLE: RefCell<Shuffle> = RefCell::default();
-    /// The rule that holds now, as the daemon last reported it.
+    /// The rule that holds, as the daemon last reported it.
     static RULE: Cell<Option<usize>> = const { Cell::new(None) };
-    /// Settings, Diagnostics: whether it is open (frames are counted only then) and each device's
-    /// counts (drawn, shown, failed) for the last `DIAG_SECONDS` seconds.
+    /// Whether Diagnostics is open (frames are counted only then), and each device's counts (drawn,
+    /// shown, failed) for the last `DIAG_SECONDS` seconds.
     static DIAG: RefCell<(bool, Vec<(String, std::collections::VecDeque<[u32; 3]>)>)> = RefCell::default();
     /// The effect set by hand, as the daemon last reported it.
     static EFFECT: Cell<Option<Effect>> = const { Cell::new(None) };
-    /// The name of the scene running now, as the daemon last reported it.
+    /// The name of the running scene, as the daemon last reported it.
     static RUNNING: RefCell<Option<String>> = const { RefCell::new(None) };
-    /// The user's scenes. The daemon keeps them and changes them only when this window asks, so
-    /// its first list is taken and later echoes are skipped (a stale echo would undo a slider
-    /// still being dragged).
+    /// The user's scenes. Only this window changes them, so the daemon's first list is taken and
+    /// its echoes are skipped.
     static SCENES: RefCell<Option<Scenes>> = const { RefCell::new(None) };
     /// Earlier and undone setups, for Undo and Redo on the Layout page.
     static HISTORY: RefCell<History<Setup>> = RefCell::default();
-    /// The same for the Scenes page.
+    /// Earlier and undone scene lists, for the Scenes page.
     static SCENE_HISTORY: RefCell<History<Vec<Scene>>> = RefCell::default();
     /// The lights found on the network, as the Devices page lists them.
     static NEAR: RefCell<Vec<shimmer_devices::smart::find::Found>> = const { RefCell::new(Vec::new()) };
-    /// Makes an output the light that was just paired.
+    /// What to do with a light once it is paired.
     static PAIRED: RefCell<Option<Paired>> = const { RefCell::new(None) };
-    /// Set while Undo or Redo puts a setup back, so that change is not recorded itself.
+    /// Set while Undo or Redo restores a setup, so that change is not recorded.
     static RESTORING: Cell<bool> = const { Cell::new(false) };
     /// The devices of the last Detect, for the device report.
     static FOUND: RefCell<Vec<Found>> = const { RefCell::new(Vec::new()) };
-    /// The things picked on the selected scene's canvas.
+    /// The items picked on the selected scene's canvas.
     static PICKED: RefCell<Vec<shimmer_scenes::Item>> = const { RefCell::new(Vec::new()) };
     /// The setup with the selected scene's layout in use, for its canvas.
     static SCENE_SETUP: RefCell<Setup> = RefCell::default();
@@ -94,21 +93,20 @@ fn main() {
     }
 }
 
-/// Tells the Clock effect the local time.
+/// Gives the Clock effect the local time.
 fn tell_time() {
     let (_, minute, second) = shimmer_platform::local_time();
     shimmer_api::set_time_of_day(u32::from(minute) * 60 + u32::from(second));
 }
 
-/// Shows a problem at the top of the window and adds it to the log, its detail (the lines after
-/// the first) in the log only.
+/// Shows the first line of a problem at the top of the window and logs all of it.
 fn show_problem(ui: &MainWindow, text: slint::SharedString) {
     let full = text.replace('\n', " | ");
     shimmer_platform::note(shimmer_platform::LOG, &format!("window: {full}"));
     ui.set_problem(notice(&text).into());
 }
 
-/// The first line of a problem, for the notice; the rest is detail for the log.
+/// The first line of a problem.
 fn notice(problem: &str) -> &str {
     problem.lines().next().unwrap_or_default()
 }
@@ -126,7 +124,6 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             unread = Some(p)
         });
     let window = Rc::new(RefCell::new(window));
-    // the processor draws by default (lowest memory); without a usable graphics card it still does
     #[cfg(feature = "sim")]
     let headless = sim::headless()?;
     #[cfg(not(feature = "sim"))]
@@ -172,7 +169,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             let Some(ui) = weak.upgrade() else { return };
             match event {
                 // one entry a second per device; a device that stopped drawing gets zeros and
-                // leaves once its whole minute is empty
+                // leaves once all its entries are zero
                 Event::Rates(list) => DIAG.with_borrow_mut(|(_, d)| {
                     for (name, _) in &list {
                         if !d.iter().any(|(n, _)| n == name) {
@@ -275,14 +272,14 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                     EFFECT.set(e);
                     let s = ui.global::<EffectState>();
                     let running = e.map_or(-1, |e| kind_index(e.kind));
-                    // the settings follow the daemon when another effect starts, not on the echo of a drag
+                    // the settings follow when another effect starts, not on the echo of a drag
                     if let Some(e) = e.filter(|_| running != s.get_running()) {
                         show_effect(&s, &e);
                     }
                     s.set_running(running);
                     refresh_home(&ui);
                 }
-                // an echo of this window's own edit is equal and changes nothing
+                // an echo of this window's own edit changes nothing
                 Event::Schedule(s) => {
                     if SCHEDULE.with_borrow_mut(|c| (c.0 != s).then(|| c.0 = s).is_some()) {
                         refresh_schedule(&ui);
@@ -335,7 +332,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                     home.set_off_dark(dark);
                 }
                 Event::Inputs { inputs, running } => {
-                    shimmer_api::set_inputs(&inputs); // the previews draw with what the inputs give
+                    shimmer_api::set_inputs(&inputs); // the previews draw with them
                     show_inputs(&ui, &inputs, running);
                 }
                 Event::GamesSetUp(games) => show_games_set_up(&ui, &games),
@@ -375,7 +372,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                         ui.set_openrgb_state(0);
                     }
                     if owner.is_some() {
-                        ui.set_scanned(true); // the other app drives the devices: nothing to look for
+                        ui.set_scanned(true); // another app drives the devices: nothing to scan
                         ui.set_lamps_state(0);
                     }
                     ui.set_owner(
@@ -402,7 +399,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                         })
                     });
                 }
-                // a list kept from before another app took the devices says nothing now
+                // the list is stale once another app owns the devices
                 Event::Lamps { arrays, available } if ui.get_owner().is_empty() => {
                     ui.set_lamps_state(if available { 2 } else { 1 });
                     ADD_ZONES.with_borrow(|add| {
@@ -494,7 +491,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     let a = api.clone();
     ui.on_all_off(move || a.send(Command::AllOff));
     let a = api.clone();
-    // RAM lighting needs PawnIO: without it, turning it on offers PawnIO's installer instead
+    // RAM lighting needs PawnIO; without it, its installer is offered instead
     let weak = ui.as_weak();
     ui.on_set_ram_lighting(move |on| {
         let missing = on && !shimmer_platform::pawnio_installed();
@@ -517,7 +514,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             let note = if !setup.exists() {
                 Some("PawnIO's installer is not in Shimmer RGB's folder. Install PawnIO from pawnio.eu, then turn RAM lighting on again.".to_string())
             } else {
-                // 3010 asks for a restart, which the driver does not need to start
+                // installer exit code 3010 asks for a restart, which the driver does not need
                 let done = shimmer_platform::run_elevated(&setup, "-install -silent");
                 (!shimmer_platform::pawnio_installed()).then(|| match done {
                     Err(e) => format!("PawnIO was not installed ({e}). Try again, or install it from pawnio.eu."),
@@ -539,7 +536,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     });
     let a = api.clone();
     ui.on_set_ene_memory(move |on| a.send(Command::EneMemory(on)));
-    // the logon task is made here, where Windows' prompt comes up in front of the window
+    // created in this process, so the elevation prompt opens in front of the window
     let weak = ui.as_weak();
     ui.on_set_start_at_login(move |on| {
         let weak = weak.clone();
@@ -560,7 +557,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         });
     });
     let (a, weak) = (api.clone(), ui.as_weak());
-    // Setup check: worked out at start (for the badge), when its page opens and on Check again
+    // Setup check: runs at start, when its page opens and on Check again
     let wr = ui.as_weak();
     let refresh = Rc::new(move |scan: bool| {
         let Some(ui) = wr.upgrade() else { return };
@@ -627,7 +624,6 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     refresh(false);
     let r = refresh.clone();
     ui.on_page_changed(move |page| {
-        // the Setup check section of Settings is checked each time it shows
         if page == 7
             && weak
                 .upgrade()
@@ -657,14 +653,14 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     let a = api.clone();
     ui.on_set_notify(move |on| a.send(Command::Notify(on)));
 
-    // Home page: brightness over every device, and every device off
+    // Home page
     let home = ui.global::<HomeState>();
     let a = api.clone();
     home.on_set_brightness(move |v| a.send(Command::Brightness(v.round().clamp(0.0, 100.0) as u8)));
     let a = api.clone();
     home.on_toggle_lights(move || a.send(Command::ToggleLights));
 
-    // the shuffle: each change goes to the daemon, which runs it with the window closed too
+    // Shuffle: each change is sent to the daemon, which runs it
     let shuffle = ui.global::<ShuffleState>();
     let weak = ui.as_weak();
     shuffle.on_list(move || {
@@ -696,19 +692,18 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         c(&|s| mark_turn(s, &choice));
     });
 
-    // Effects page: a tile runs its effect with the default settings; a changed setting runs the
-    // effect again with the settings shown.
+    // Effects page: a tile runs its effect; a changed setting runs it again.
     let effects = ui.global::<EffectState>();
     let (a, weak) = (api.clone(), ui.as_weak());
     effects.on_choose(move |i| {
         let Some(ui) = weak.upgrade() else { return };
         let kind = Kind::ALL[i.clamp(0, Kind::ALL.len() as i32 - 1) as usize];
-        // with none of the user's own yet there is nothing to run: the lights stay as they are
+        // without any user effect, only the page changes
         if kind == Kind::User && !shimmer_api::user_effect_loaded(&shimmer_api::user_effect(0)) {
             show_effect(&ui.global::<EffectState>(), &shimmer_api::user_effect(0));
             return;
         }
-        // the daemon answers with the settings it last ran with, shown then
+        // the daemon answers with the settings the effect last ran with
         ui.global::<EffectState>().set_selected(i);
         a.send(Command::Pick(kind));
     });
@@ -717,7 +712,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         let Some(ui) = weak.upgrade() else { return };
         let s = ui.global::<EffectState>();
         let kind = Kind::ALL[s.get_selected().clamp(0, Kind::ALL.len() as i32 - 1) as usize];
-        // one of the user's effects keeps its pick and takes the defaults its effect.toml gives
+        // a user effect takes the defaults of its effect.toml
         let e = match kind {
             Kind::User => shimmer_api::user_effect(views::shown_effect().number(0)),
             _ => kind.defaults(),
@@ -736,7 +731,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     effects.on_again(move || a.send(Command::Effect(Some(views::shown_effect()))));
     let a = api.clone();
     effects.on_stop(move || a.send(Command::Effect(None)));
-    // a game event plays on the devices and in this window's previews alike
+    // a game event plays on the devices and in the previews
     let a = api.clone();
     effects.on_demo(move |kind, event| {
         let Some(&game) = usize::try_from(kind).ok().and_then(|i| Kind::ALL.get(i)) else {
@@ -839,7 +834,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         }
     });
 
-    // Schedule page: the daemon keeps and runs the schedule; each edit sends the whole of it.
+    // Schedule page: the daemon runs the schedule; each edit sends all of it.
     let edit_schedule = {
         let (a, weak) = (api.clone(), ui.as_weak());
         Rc::new(move |change: &dyn Fn(&mut Schedule)| {
@@ -892,7 +887,6 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             }
         })
     });
-    // `i` from the page is always a period it shows; `get_mut` keeps a stale one harmless
     fn at(s: &mut Schedule, i: i32) -> Option<&mut Period> {
         s.period.get_mut(i.max(0) as usize)
     }
@@ -911,7 +905,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     let (e, weak) = (edit_schedule.clone(), ui.as_weak());
     schedule.on_set_times(move |i, from, to| match (parse_hhmm(&from), parse_hhmm(&to)) {
         (Some(start), Some(end)) if start % 1440 != end => e(&|s| at(s, i).into_iter().for_each(|p| {
-            // a time that follows the sun keeps doing so
+            // a time that follows the sun is left as it is
             if p.start_sun.is_none() {
                 p.start = start % 1440;
             }
@@ -942,7 +936,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             })
         });
     });
-    // dragged on the week: minutes may run past either midnight; the length stays under a day
+    // minutes may pass either midnight; the length stays under a day
     let e = edit_schedule.clone();
     schedule.on_set_span(move |i, start, end| {
         let (start, end) = (
@@ -952,7 +946,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         if start != end {
             e(&|s| {
                 at(s, i).into_iter().for_each(|p| {
-                    // dragged off the sun: as many minutes from it
+                    // a time that follows the sun gets a new offset
                     let off = |sun: &mut Option<shimmer_api::Sun>, old: u16, new: u16| {
                         if let Some(s) = sun {
                             let by =
@@ -1002,7 +996,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     let a = api.clone();
     schedule.on_back(move || a.send(Command::BackToSchedule));
 
-    // Automation page: the rules live in the schedule and are sent with it
+    // Automation page: the rules are part of the schedule
     let auto = ui.global::<AutomaticState>();
     fn rule(s: &mut Schedule, i: i32) -> Option<&mut Rule> {
         s.rule.get_mut(i.max(0) as usize)
@@ -1053,7 +1047,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 let now = views::rule_kind(&r.when);
                 if now != kind {
                     r.when = match kind {
-                        // the app picked stays between the two that name one
+                        // the app stays when switching between the two kinds that name one
                         0 | 1 => {
                             let app = match &r.when {
                                 When::App(a) | When::Running(a) => a.clone(),
@@ -1127,7 +1121,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             })
         });
     });
-    // a display connected while a rule asks for one joins the list; nothing new leaves it alone
+    // refreshes the list only when a display is missing from it
     let weak = ui.as_weak();
     auto.on_look_for_displays(move || {
         let Some(ui) = weak.upgrade() else { return };
@@ -1164,7 +1158,6 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             e(&|s| rule(s, i).into_iter().for_each(|r| r.fade = f));
         }
     });
-    // the "now" line and today's row follow the clock
     let clock = slint::Timer::default();
     let weak = ui.as_weak();
     clock.start(
@@ -1177,8 +1170,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         },
     );
 
-    // the user's effects folder is read again when it changes (the daemon reports what failed);
-    // the settings of a user effect on show and the tiles' first frames follow the new list
+    // reloads the user's effects folder when it changes, with the shown settings and the tiles
     let effects_timer = slint::Timer::default();
     let weak = ui.as_weak();
     effects_timer.start(
@@ -1197,8 +1189,8 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         },
     );
 
-    // Scenes page: the daemon keeps the scenes (the schedule runs them by name); each edit sends the
-    // whole list, and the scene running by hand is sent again at once.
+    // Scenes page: the daemon keeps the scenes; each edit sends the whole list, and the running
+    // scene again.
     let running_index = |all: &Scenes| {
         RUNNING.with_borrow(|r| {
             r.as_ref()
@@ -1211,9 +1203,8 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 .and_then(|s| s.scene.get(i.max(0) as usize).cloned())
         })
     };
-    // The selected scene's canvas: the boxes of its layers, with `devices` also the components of
-    // its layout (kept for the preview), the picked ones marked, and its layout among the saved
-    // ones.
+    // Shows the selected scene's canvas: its boxes, the picked ones marked, and its layout's place
+    // in the list; with `devices` also the components of that layout.
     let show_canvas: Rc<dyn Fn(bool)> = {
         let (weak, setup) = (ui.as_weak(), setup.clone());
         Rc::new(move |devices| {
@@ -1254,8 +1245,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             g.set_layouts(Rc::new(VecModel::from(list)).into());
         })
     };
-    // Each saved layout a scene names goes to the daemon under its name (for one output, or all),
-    // so a running scene's devices sample it.
+    // Sends every saved layout that a scene names, for one output or all.
     let send_layouts: Rc<dyn Fn(Option<u8>)> = {
         let (api, setup) = (api.clone(), setup.clone());
         Rc::new(move |only| {
@@ -1300,7 +1290,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         let (edit_schedule, edit_shuffle) = (edit_schedule.clone(), edit_shuffle.clone());
         Rc::new(move |rebuild, follow, change| {
             let Some(ui) = weak.upgrade() else { return };
-            // nothing to change before the daemon's list is here; sending one would replace it
+            // before the daemon's list has arrived, sending one would replace it
             let Some((all, renamed)) = SCENES.with_borrow_mut(|s| {
                 let all = s.as_mut()?;
                 let running = running_index(all);
@@ -1310,14 +1300,14 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                     SCENE_HISTORY.with_borrow_mut(|h| h.record(&before));
                 }
                 if let Some(s) = running.filter(|_| follow).and_then(|i| all.scene.get(i)) {
-                    api.send(Command::SceneEdited(s.clone())); // not a change by hand: a period over it stays
+                    api.send(Command::SceneEdited(s.clone())); // not a change by hand
                 }
                 Some((all.clone(), views::renamed(&before, &all.scene)))
             }) else {
                 return;
             };
             api.send(Command::SetScenes(all.scene.clone()));
-            // what runs the scene by its name follows, also when a rename is undone
+            // the schedule and the shuffle follow a renamed scene
             if let Some((old, new)) = &renamed {
                 if SCHEDULE.with_borrow(|(s, ..)| views::runs_scene(s, old)) {
                     edit_schedule(&|s| views::rename_in_schedule(s, old, new));
@@ -1348,7 +1338,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         })
     };
     let g = ui.global::<SceneState>();
-    // Undo and Redo put a whole earlier list back, and show the scene that differs
+    // Undo and Redo restore a whole list and show the scene that differs
     let (e, weak) = (edit_scenes.clone(), ui.as_weak());
     g.on_step(move |undo| {
         let Some(now) = SCENES.with_borrow(|s| s.as_ref().map(|s| s.scene.clone())) else {
@@ -1359,7 +1349,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         };
         let differs = (0..back.len()).find(|&i| now.get(i) != Some(&back[i]));
         RESTORING.set(true);
-        // the running scene follows while the list keeps its places
+        // the running scene follows while the list keeps its length
         e(true, back.len() == now.len(), &|all| all.clone_from(&back));
         RESTORING.set(false);
         if let Some(ui) = weak.upgrade() {
@@ -1383,7 +1373,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             });
         })
     });
-    // the daemon stops a deleted scene that runs, without holding the schedule
+    // the daemon stops a deleted scene that runs
     let e = edit_scenes.clone();
     g.on_delete(move |i| {
         e(true, false, &|all| {
@@ -1392,8 +1382,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             }
         })
     });
-    // a scene file is a scenes file with one scene; an import adds every scene in it, renaming
-    // one whose name is taken
+    // a scene file is a scenes file with one scene; an import renames scenes whose name is taken
     const SCENE_FILE: (&str, &str) = ("Shimmer RGB scenes", "toml");
     let weak = ui.as_weak();
     g.on_export(move |i| {
@@ -1450,7 +1439,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     g.on_stop(move || a.send(Command::Scene(None)));
     let e = edit_scenes.clone();
     g.on_add_layer(move |i| {
-        PICKED.with_borrow_mut(Vec::clear); // picks name layers by place
+        PICKED.with_borrow_mut(Vec::clear); // picks refer to layers by index
         e(true, true, &|all| {
             all.get_mut(i.max(0) as usize).into_iter().for_each(|s| {
                 s.layer.insert(0, Layer::whole(Kind::Twinkle.defaults()));
@@ -1507,13 +1496,13 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         };
         let new = layer_from(&view, &old);
         e(false, true, &|all| all[i].layer[j] = new);
-        // updated in place, so a slider being dragged keeps its hold
+        // updated in place, so a dragged slider keeps its hold
         let Some(ui) = weak.upgrade() else { return };
         let g = ui.global::<SceneState>();
         if let Some(row) = g.get_scenes().row_data(i) {
             row.layers.set_row_data(j, layer_view(&new));
         }
-        // another effect: other settings, and no part chosen
+        // another effect has other settings and parts
         if new.effect.kind != old.effect.kind {
             g.set_part(-1);
             if let Some(scene) = scene_at(i as i32) {
@@ -1536,7 +1525,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         if let Some(row) = g.get_scenes().row_data(i) {
             row.layers.set_row_data(j, layer_view(&l));
         }
-        // the panel in place, so a slider being dragged keeps its hold; anew when its rows change
+        // updated in place, so a dragged slider keeps its hold; rebuilt when its rows change
         if g.get_layer() == j as i32 {
             let bit = usize::try_from(g.get_part())
                 .ok()
@@ -1568,7 +1557,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 (l.area, l.space) = (area, None);
             }
         });
-        // updated in place, like a layer's settings
+        // updated in place
         let Some(ui) = weak.upgrade() else { return };
         if let (Some(row), Some(l)) = (
             ui.global::<SceneState>().get_scenes().row_data(i),
@@ -1578,8 +1567,8 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         }
     });
 
-    // The daemon samples each header's LEDs where the layout puts them; it keeps the last layout,
-    // and gets it again on connecting in case the setup changed while it was not running.
+    // The whole setup is sent on connecting, as it may have changed while the daemon was not
+    // running.
     let pending = RefCell::new(Some(on_event));
     let (a, s) = (api.clone(), setup.clone());
     let connect = move || {
@@ -1590,7 +1579,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             }
         }
     };
-    // nothing touches a device before the first-run steps reach the scan
+    // no device is touched before the first-run scan
     if window.borrow().welcomed {
         connect();
     } else {
@@ -1629,21 +1618,21 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         };
         a.send(first.map_or(Command::AllOff, |e| Command::Effect(Some(e))));
         w.borrow_mut().welcomed = true;
-        let _ = shimmer_config::save(&wp, &*w.borrow()); // unsaved, the steps show again next time
+        let _ = shimmer_config::save(&wp, &*w.borrow()); // unsaved, the steps show again
         if let Some(ui) = weak.upgrade() {
             ui.set_first_run(false);
-            ui.set_page(5); // the Devices page: new devices start turned off
+            ui.set_page(5); // the Devices page
         }
     });
-    // Closing quits everything when the user chose so; otherwise the first close explains that the
-    // lights keep running, and later closes just close.
+    // Closing quits everything when set so; otherwise the first close shows a note and later ones
+    // only close.
     let (weak, w, a) = (ui.as_weak(), window.clone(), api.clone());
     ui.window().on_close_requested(move || {
         let Some(ui) = weak.upgrade() else {
             return slint::CloseRequestResponse::HideWindow;
         };
         if w.borrow().quit_on_close {
-            a.send(Command::Quit); // nothing is sent before the first run has started the daemon
+            a.send(Command::Quit); // not sent when the daemon was never started
             return slint::CloseRequestResponse::HideWindow;
         }
         if w.borrow().close_note_shown || ui.get_first_run() {
@@ -1652,7 +1641,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         ui.set_close_note(true);
         slint::CloseRequestResponse::KeepWindowShown
     });
-    // Settings, Theme and Colour: the saved ones now, others at once when chosen
+    // Settings: theme and colour
     let names = |all: Vec<&str>| {
         let all: Vec<slint::SharedString> = all.into_iter().map(Into::into).collect();
         slint::ModelRc::new(VecModel::from(all))
@@ -1701,7 +1690,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         w.borrow_mut().inches = inches;
         let _ = shimmer_config::save(&wp, &*w.borrow());
     });
-    // Settings, Performance: the window's choices are saved here, the frame rate by the daemon
+    // Settings, Performance: the daemon keeps the frame rate, this window the rest
     let p = ui.global::<Performance>();
     p.set_gpu(window.borrow().gpu);
     p.set_gpu_now(gpu);
@@ -1733,18 +1722,15 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         }
     });
     show_layout(&ui, &mut setup.borrow_mut());
-    // The Layout page draws what the devices show: the layers as a picture, and each LED filled
-    // with the colour it gets. Drawn here with the same code, not sent by the daemon, on the
-    // devices' effect clock (`Event::EffectTime`), so it shows the moment the LEDs show. The same timer
-    // plays the effect of the Effects tile under the mouse pointer, and the selected scene on the
-    // Scenes page over that scene's layout.
+    // Draws the preview of the page shown: the layers as a picture and each LED in its colour, with
+    // the devices' code and effect clock (`Event::EffectTime`).
     let preview = slint::Timer::default();
     let (weak, setup_now) = (ui.as_weak(), setup.clone());
     let (mut canvas, mut picture) = (
         shimmer_canvas::Canvas::default(),
         shimmer_canvas::Canvas::default(),
     );
-    // the tile under the mouse and when it came there: it plays from its first frame
+    // the tile under the mouse and when it came there
     let mut hovered = (-1, std::time::Instant::now());
     let mut glowed = std::time::Instant::now() - std::time::Duration::from_secs(2);
     preview.start(
@@ -1757,9 +1743,8 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             } else {
                 -1
             };
-            // Effects page: the tile under the mouse plays its effect with the default settings;
-            // those that listen, look or measure stay still (their input runs only in the background
-            // program)
+            // Effects page: the tile under the mouse plays its effect with the default settings,
+            // except effects that need an input
             let e = ui.global::<EffectState>();
             let tile = (page == 1)
                 .then(|| e.get_hovered())
@@ -1802,8 +1787,8 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             } else {
                 Vec::new()
             };
-            // the canvases a page shows: the Layout page every one on its tile (each canvas shows
-            // its part), the Scenes page the one it picks, Home the main one
+            // the Layout page shows every canvas on its tile, the Scenes page the picked one, Home
+            // the main one
             let layers = if tile.is_some() {
                 layers
             } else if page == 2 {
@@ -1853,7 +1838,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 return;
             }
             s.set_preview(canvas_image(&picture));
-            // the window's background light follows the lights, eased over 1.5 s
+            // the window's background light follows the picture
             if glowed.elapsed() >= std::time::Duration::from_millis(1500) {
                 glowed = std::time::Instant::now();
                 let [l, m, r] = views::glow_colours(&picture);
@@ -1865,8 +1850,8 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         },
     );
 
-    // Header components: every change is saved at once; the Devices list is rebuilt when ranges
-    // move; the layout follows every change.
+    // Header components: every change is saved and sent; `rebuild` also rebuilds the header's row
+    // in the Devices list.
     type Change<'a> = &'a dyn Fn(&mut Vec<Component>);
     let edit: Rc<dyn Fn(i32, bool, Change)> = {
         let (setup, headers, weak, path, blinking, api) = (
@@ -1909,14 +1894,14 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 ui.global::<LayoutState>().set_can_undo(!h.undo.is_empty());
                 ui.global::<LayoutState>().set_can_redo(!h.redo.is_empty());
             });
-            // the scenes' own layouts hold the same components
+            // the layouts of the scenes hold the same components
             drop(s);
             send_layouts(Some(n));
             show_canvas(true);
         })
     };
-    // Network devices: a change to the list (add, remove, name, address) is saved, the Devices
-    // list rebuilt, and the list with each device's LEDs sent to the daemon.
+    // Network devices: a change is saved, the Devices list rebuilt and the devices sent to the
+    // daemon.
     let change_network: Rc<dyn Fn(&dyn Fn(&mut Setup))> = {
         let (setup, headers, weak, path, blinking, api) = (
             setup.clone(),
@@ -2002,7 +1987,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             (h.name, h.address) = (name.clone(), address.clone());
         });
     });
-    // lights found on the network, those set up already left out
+    // lights found on the network, without those already set up
     use shimmer_devices::smart::{self, Maker, find};
     let g = ui.global::<NetworkState>();
     let weak = ui.as_weak();
@@ -2046,7 +2031,6 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         c(&|s| {
             let h = s.header_mut(header_number(n));
             (h.name, h.address) = (light.name.clone(), light.address.clone());
-            // WLED was tried on the real thing
             h.untested = light.maker.is_some();
             h.component = light.parts.iter().map(views::component_of).collect();
         });
@@ -2055,7 +2039,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         }
     });
     let keys_path = shimmer_platform::config_dir()?.join(shimmer_config::KEYS);
-    // pairing: asked every second for a minute, until the button on the light was pressed
+    // pairing: asks every second for a minute
     let stopped = Arc::new(AtomicBool::new(false));
     let (b, weak, stop, keys) = (
         become_light.clone(),
@@ -2104,12 +2088,12 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     let s = setup.clone();
     ui.on_remove_network(move |n| {
         let n = header_number(n);
-        // its key goes with it
+        // its key is removed with it
         let address = s.borrow_mut().header_mut(n).address.clone();
         if Maker::of(&address).is_some_and(Maker::pairs) {
             let _ = views::keep_key(&keys_path, &address, "");
         }
-        // scene layers aimed at it light every output instead (a later device may reuse its number)
+        // its number may be reused, so scene layers aimed at it light every output instead
         let aimed = SCENES.with_borrow(|s| {
             s.iter()
                 .flat_map(|s| &s.scene)
@@ -2129,8 +2113,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 .retain(|h| h.number != n || n < shimmer_config::FIRST_NETWORK)
         });
     });
-    // An output's brightness and on or off: saved and sent at once, as the white balance it scales
-    // (a network device turned off leaves the daemon's list, so WLED shows its own lighting)
+    // An output's settings: saved and sent. A network device turned off leaves the daemon's list.
     let change_output: Rc<dyn Fn(u8, bool, &dyn Fn(&mut shimmer_config::HeaderSetup))> = {
         let (setup, headers, weak, path, blinking, api) = (
             setup.clone(),
@@ -2143,7 +2126,6 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         Rc::new(move |n, rebuild, op| {
             let mut s = setup.borrow_mut();
             op(s.header_mut(n));
-            // an output turned on comes onto the canvas
             if s.place_lit() {
                 if let Some(ui) = weak.upgrade() {
                     show_layout(&ui, &mut s);
@@ -2229,7 +2211,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                         .get(value as usize)
                         .copied()
                         .unwrap_or(20);
-                    // the level goes with the switch's state: one not sent from here goes as off
+                    // the level is sent with the switch's state; an unknown state counts as off
                     S::Dim {
                         on: *k.dim.get_or_insert(false),
                         level: k.level,
@@ -2250,7 +2232,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             h.off |= !yes;
         })
     });
-    // Undo and Redo put a whole earlier setup back through the same edit, header by header.
+    // Undo and Redo restore a setup through `edit`, header by header.
     let restore = {
         let (e, setup) = (edit.clone(), setup.clone());
         move |undo: bool| {
@@ -2275,8 +2257,8 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     ui.global::<LayoutState>().on_undo(move || r(true));
     ui.global::<LayoutState>().on_redo(move || restore(false));
 
-    // Saved layouts: each change works on a copy of the setup; its places then go through the
-    // edit above header by header (saved, sent, shown), and Undo starts afresh.
+    // Saved layouts: each change works on a copy of the setup, is applied through `edit` header by
+    // header, and clears the history.
     let change_layouts = {
         let (e, setup, a) = (edit.clone(), setup.clone(), api.clone());
         Rc::new(move |op: &dyn Fn(&mut Setup) -> bool| {
@@ -2334,7 +2316,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             }
             return;
         }
-        // the scenes on it follow its new name
+        // the scenes on it follow the new name
         let new = s.borrow().layout_name().to_string();
         if SCENES.with_borrow(|all| all.iter().flat_map(|a| &a.scene).any(|sc| sc.layout == old)) {
             e(false, true, &|all| {
@@ -2344,7 +2326,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             });
         }
     });
-    // Canvases of the layout in use: saved, sent with the points they place, and shown
+    // Canvases of the layout in use: saved, sent and shown
     let edit_spaces: Rc<dyn Fn(&dyn Fn(&mut Setup))> = {
         let (setup, path, a, weak, sl, show) = (
             setup.clone(),
@@ -2376,11 +2358,11 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 }
                 show_layout(&ui, &mut s);
             }
-            sl(None); // scenes on this layout by its name
-            show(false); // the Scenes page's canvases
+            sl(None); // scenes that name this layout
+            show(false);
         })
     };
-    // a setting of a space's own effect: changed in place, so a dragged slider keeps its hold
+    // a setting of a canvas's own effect: updated in place, so a dragged slider keeps its hold
     let (s, p, a, weak) = (setup.clone(), path.clone(), api.clone(), ui.as_weak());
     ui.global::<LayoutState>()
         .on_space_param(move |id, i, v, c| {
@@ -2475,7 +2457,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         change_layouts(&|s| s.delete_layout());
     });
 
-    // Scenes canvas: picks, moves and resizes, groups, the layout each scene uses and its parts.
+    // Scenes canvas: picks, moves, sizes, groups, layouts and parts
     let g = ui.global::<SceneState>();
     let (weak, show) = (ui.as_weak(), show_canvas.clone());
     g.on_show_scene(move || {
@@ -2513,7 +2495,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             }
             p.clone()
         });
-        // the panel follows the thing clicked
+        // the panel follows the item clicked
         match item {
             shimmer_scenes::Item::Layer(j) => {
                 g.set_layer(j as i32);
@@ -2543,8 +2525,8 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             mark_picked(&ui, &scene, &[]);
         }
     });
-    // A component of a scene's layout moved by (dx, dy) mm: through the header edit when the
-    // layout is the one in use, else in that saved layout alone.
+    // Moves components of a layout by (dx, dy) mm: through `edit` when it is the layout in use,
+    // else in the saved layout alone.
     let move_components: Rc<dyn Fn(&str, &[(u8, usize)], f32, f32)> = {
         let (setup, path, e, sl, show, weak) = (
             setup.clone(),
@@ -2555,7 +2537,6 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             ui.as_weak(),
         );
         Rc::new(move |layout, items, dx, dy| {
-            // kept on the component's own canvas
             let shift = |p: &mut Place, [w, h]: [f32; 2]| {
                 p.x = (p.x + dx).clamp(0.0, w);
                 p.y = (p.y + dy).clamp(0.0, h);
@@ -2615,7 +2596,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         };
         let picked = PICKED.with_borrow(Clone::clone);
         let (mut dx, mut dy) = (dx, dy);
-        // the first picked box lands on a device edge near it
+        // the first picked box snaps to a device edge near it
         let rows: Vec<SceneBox> = g.get_boxes().iter().collect();
         let lead = rows.iter().find(|b| b.picked);
         if let Some(b) = lead.filter(|_| g.get_snap() && !g.get_edit_components()) {
@@ -2623,7 +2604,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             let (sx, sy) = snap([b.x + dx, b.y + dy, b.w, b.h], &devices, false);
             (dx, dy) = (dx + sx, dy + sy);
         }
-        // canvas pixels of the canvas shown to mm of that canvas
+        // canvas pixels to mm
         let shown = g
             .get_canvas_ids()
             .row_data(g.get_canvas().max(0) as usize)
@@ -2634,7 +2615,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             w / shimmer_canvas::WIDTH as f32,
             h / shimmer_canvas::HEIGHT as f32,
         );
-        // all stop where the first of them meets the canvas's edge: boxes whole, components by
+        // all stop when the first meets the canvas's edge: boxes by their sides, components by
         // their middle
         let mut held: Vec<[f32; 4]> = (rows.iter().filter(|b| b.picked))
             .map(|b| [b.x, b.y, b.w, b.h])
@@ -2736,7 +2717,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         sl(None);
         show(true);
     });
-    // a copy of the scene's layout for it alone, named after the scene where that name is free
+    // copies the scene's layout for it alone, under the scene's name when that is free
     let (e, s, sl, path, weak, show) = (
         edit_scenes.clone(),
         setup.clone(),
@@ -2813,7 +2794,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         });
     });
 
-    // Layout page: each change is a change to the component's place.
+    // Layout page
     let place = |e: &Rc<dyn Fn(i32, bool, Change)>, n: i32, j: i32, p: Option<Place>| {
         e(n, false, &|cs| {
             if let Some(c) = cs.get_mut(j.max(0) as usize) {
@@ -2823,7 +2804,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         })
     };
     let layout = ui.global::<LayoutState>();
-    // placed in the middle of the canvas the page shows
+    // in the middle of the canvas shown
     let (e, weak, s) = (edit.clone(), ui.as_weak(), setup.clone());
     layout.on_place(move |n, j| {
         let shown = weak.upgrade().and_then(|ui| {
@@ -2843,7 +2824,6 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             }
         })
     });
-    // a component moves to another canvas, where it keeps its place
     let e = edit.clone();
     layout.on_set_component_space(move |n, j, id| {
         e(n, false, &|cs| {
@@ -2860,7 +2840,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             }
         })
     });
-    // the width and height in mm of the canvas a component sits on
+    // width and height in mm of the canvas a component is on
     let canvas_of = |s: &Rc<RefCell<Setup>>, n: i32, j: i32| {
         let mut s = s.borrow_mut();
         let space = s
@@ -2885,7 +2865,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         let at =
             |v: f32, max: f32| (if snap { (v / 10.0).round() * 10.0 } else { v }).clamp(0.0, max);
         let Some(old) = placed(&s, n, j) else { return };
-        // dropped on another canvas: it moves there
+        // a component dropped on another canvas moves there
         let space = s
             .borrow_mut()
             .header_mut(header_number(n))
@@ -2907,7 +2887,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     });
     let (e, s) = (edit.clone(), setup.clone());
     layout.on_set(move |n, j, x, y, rotation, sx, sy| {
-        // a negative width mirrors the shape; the size stays between a tenth and ten times
+        // a negative width mirrors the shape
         let size = |v: f32| v.signum() * v.abs().clamp(0.1, 10.0);
         let Some(old) = placed(&s, n, j) else { return };
         let [w, h] = canvas_of(&s, n, j);
@@ -2921,7 +2901,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         };
         place(&e, n, j, Some(p));
     });
-    // LED editor: each change is a change to the component's LED spots
+    // LED editor
     let component =
         |e: &Rc<dyn Fn(i32, bool, Change)>, n: i32, j: i32, change: &dyn Fn(&mut Component)| {
             e(n, false, &|cs| {
@@ -2937,7 +2917,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             2.0 * shimmer_canvas::MAX_RADIUS * shimmer_canvas::MM_PER_PX,
         );
         component(&e, n, j, &|c| {
-            // a round patch under one pixel wide is one point; a zone grows by any amount
+            // a round patch under one pixel wide is a point; a zone may be smaller
             let least = if c.slices {
                 0.5
             } else {
@@ -2949,7 +2929,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     let e = edit.clone();
     layout.on_set_slices(move |n, j, on| component(&e, n, j, &|c| c.slices = on));
     // ── A backlight's zones ──
-    // the shape of the canvas a component sits on, which its zones are shared out by
+    // width over height of the canvas a component is on
     let shape_of = move |s: &Rc<RefCell<Setup>>, n: i32, j: i32| {
         let [w, h] = canvas_of(s, n, j);
         w / h
@@ -2969,7 +2949,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             })
         })
     };
-    // the edge held: its component, the component and its zones before, and when its zone was lit last
+    // the edge being dragged, with its component and zones before, and when its zone was last lit
     struct Held {
         at: (i32, i32),
         before: Component,
@@ -3014,7 +2994,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         views::move_zones(&ui, n, j, &now);
         let mut s = s.borrow_mut();
         let out = s.header_mut(header_number(n));
-        // its zone alone is lit, to see where its lights are; test lights last 10 s
+        // lights only its zone; test lights last 10 s, so they are renewed after 5
         let due = |t: std::time::Instant| t.elapsed() > std::time::Duration::from_secs(5);
         if held.lit.is_none_or(due) {
             held.lit = Some(std::time::Instant::now());
@@ -3028,7 +3008,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 });
             }
         }
-        // the page's colours follow; saved when it is let go
+        // the preview's colours follow; saved on release
         if let Some(c) = out.component.get_mut(j.max(0) as usize) {
             c.backlight = Some(now);
         }
@@ -3090,7 +3070,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     // ── Matching a backlight to its screen ──
     let matching: Rc<RefCell<Option<matching::Matching>>> = Rc::default();
     let g = ui.global::<MatchState>();
-    // where the window was, to put it back there: its corner, and whether it filled its screen
+    // the window's position before, and whether it was maximized
     let was: Rc<Cell<Option<(slint::PhysicalPosition, bool)>>> = Rc::default();
     let (m, s, weak, a, w) = (
         matching.clone(),
@@ -3126,7 +3106,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         a.send(new.show(0.0, 0.0, false));
         *m.borrow_mut() = Some(new);
     });
-    // ends it: the window goes back to where it was, the light to its lighting
+    // ends it and restores the window and the lighting
     let end: Rc<dyn Fn()> = {
         let (m, weak, a) = (matching.clone(), ui.as_weak(), api.clone());
         Rc::new(move || {
@@ -3143,7 +3123,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             }
         })
     };
-    // changes the matching, then shows its step on the screen (`draw`) and on the light
+    // changes the matching, then shows its step on the light and, with `draw`, in the window
     type Step<'a> = &'a dyn Fn(&mut matching::Matching, (f32, f32));
     let step: Rc<dyn Fn(bool, bool, Step)> = {
         let (m, weak, a) = (matching.clone(), ui.as_weak(), api.clone());
@@ -3258,7 +3238,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             _ => c.remove_spot(led),
         })
     });
-    // the LEDs picked in the LED editor, of the component it last picked in
+    // the LEDs picked in the LED editor, and the component they belong to
     let picked = Rc::new(VecModel::<bool>::default());
     layout.set_picked(picked.clone().into());
     let picked_of = Rc::new(Cell::new((0, -1)));
@@ -3269,7 +3249,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             .get(j.max(0) as usize)
             .cloned()
     };
-    // sets the picks to `f(LED)` for every LED of the component, and the count with them
+    // sets the pick of every LED of a component with `f(LED, picked before)`, and the count
     let set_picks = {
         let (picked, picked_of, weak) = (picked.clone(), picked_of.clone(), ui.as_weak());
         Rc::new(
@@ -3310,7 +3290,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             (add && was) || inside(i)
         });
     });
-    // the picked LEDs, when they are this component's
+    // the picked LEDs, when they belong to this component
     let picks = Rc::new(move |n: i32, j: i32| {
         (0..picked.row_count())
             .filter(|&i| picked_of.get() == (n, j) && picked.row_data(i) == Some(true))
@@ -3325,7 +3305,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     });
     let (e, s) = (edit.clone(), setup.clone());
     layout.on_fit_box(move |n, j| {
-        // only a change goes into the history
+        // only a change is recorded in the history
         let Some(mut c) = leds_of(&s, n, j) else {
             return;
         };
@@ -3402,7 +3382,6 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         let row_name = new.name.clone();
         e(n, !name_only, &|cs| {
             if let Some(c) = cs.get_mut(j) {
-                // keeps everything else (LED spots no longer matching the LED count follow the shape)
                 (c.name, c.kind) = (new.name.clone(), new.kind.clone());
                 (c.leds, c.copies) = (new.leds, new.copies);
                 if let Some(b) = &mut c.backlight {
@@ -3411,7 +3390,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             }
         });
         if name_only {
-            // keep the typed name in the list without rebuilding it, so the text box keeps focus
+            // updated in place, so the text box keeps its focus
             let rows = row_of(&*h, header_number(n))
                 .and_then(|i| h.row_data(i))
                 .map(|v| v.components);
@@ -3422,8 +3401,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         }
     });
 
-    // the model list: every known part, narrowed by the words searched for; choosing one gives the
-    // component its LED layout
+    // the model list, filtered by a search; choosing a model gives the component its LED layout
     let weak = ui.as_weak();
     ui.global::<ModelPicker>().on_search(move |text| {
         let Some(ui) = weak.upgrade() else { return };
@@ -3451,7 +3429,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         });
     });
 
-    // white balance: kept and sent at once; the row is updated in place so the sliders keep the drag
+    // white balance: the row is updated in place, so the sliders keep their hold
     let (e, h) = (edit.clone(), headers.clone());
     ui.on_set_balance(move |n, j, r, g, b| {
         let rgb = [r, g, b].map(|v| v.clamp(0, 100) as u8);
@@ -3499,8 +3477,8 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         }
     });
 
-    // Settings, Backup: the components, saved layouts, scenes, schedule and brightness as one file. An import
-    // goes through the same edits as the pages, after saving what was there.
+    // Settings, Backup: an import first saves the present state, then applies the file through the
+    // pages' edits.
     let current: Rc<dyn Fn() -> Backup> = {
         let (setup, weak) = (setup.clone(), ui.as_weak());
         Rc::new(move || Backup {
@@ -3514,8 +3492,8 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     };
     const KIND: (&str, &str) = ("Shimmer RGB backup", "toml");
     let (c, weak) = (current.clone(), ui.as_weak());
-    // Settings, Shortcuts: a key press while a field waits becomes that action's hotkey; the same
-    // keys leave any other action
+    // Settings, Shortcuts: a key press sets the waiting action's hotkey and clears it from any
+    // other action
     let (a, rw) = (api.clone(), ui.as_weak());
     let set_key = move |action: i32, combo: String| {
         let Some(ui) = rw.upgrade() else { return };
@@ -3536,7 +3514,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     let s = set.clone();
     ui.global::<Shortcuts>().on_pressed(move |action, text, ctrl, alt, shift, win| {
         let Some(key) = key_name(&text) else {
-            // a modifier on its own: wait for the key that goes with it
+            // a modifier on its own: wait for its key
             if !matches!(text.chars().next(), Some('\u{10}'..='\u{17}')) {
                 if let Some(ui) = rw.upgrade() {
                     ui.global::<Shortcuts>().set_note("That key cannot be a shortcut: use a letter, a digit, an F key, an arrow, Home, End, Page Up, Page Down, Insert, Delete, Space or Pause.".into());
@@ -3554,7 +3532,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     });
     ui.global::<Shortcuts>()
         .on_clear(move |action| set(action, String::new()));
-    // Devices, Other devices: a scan when the list opens, and the device report
+    // Devices, Other devices: the scan and the device report
     let a = api.clone();
     ui.global::<FoundState>()
         .on_detect(move || a.send(Command::Detect));
@@ -3570,7 +3548,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             ui.global::<FoundState>().set_note(note.into());
         }
     });
-    // Devices: reports on a device, opened on GitHub or copied, and its question hidden
+    // Devices: a report on a device, opened on GitHub or copied
     let windows = match shimmer_platform::windows_build() {
         Some(b) => format!("{} (build {b})", if b >= 22000 { 11 } else { 10 }),
         None => "unknown".into(),
@@ -3629,7 +3607,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             shimmer_platform::open_link(&dir.to_string_lossy());
         }
     });
-    // the report goes to the clipboard, and the bug form opens with the version filled in
+    // copies the report and opens the bug form with the version filled in
     let report_ui = ui.as_weak();
     ui.on_report_problem(move || {
         let Some(ui) = report_ui.upgrade() else { return };
@@ -3705,7 +3683,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 s.back_up_layout(label);
                 (s.layout, s.layouts) = (backup.setup.layout.clone(), backup.setup.layouts.clone());
             }
-            // network devices as in the backup, then every component through the edit
+            // network devices from the backup, then every component through `edit`
             cn(&|s| {
                 s.header
                     .retain(|h| h.number < shimmer_config::FIRST_NETWORK);
@@ -3756,7 +3734,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         0 => "Not looked for yet.".into(),
         t => format!("Looked for {} hours ago.", now().saturating_sub(t) / 3600).into(),
     });
-    // asks for the newest release on another thread; the answer shows on the Updates section
+    // looks for the newest release on another thread
     let check: Rc<dyn Fn()> = {
         let (weak, w, wp) = (ui.as_weak(), window.clone(), window_path.clone());
         Rc::new(move || {
@@ -3812,7 +3790,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             ws.betas = on;
             let _ = shimmer_config::save(&wp, &*ws);
         }
-        c(); // what counts as newer changed
+        c();
     });
     let (w, wp, weak) = (window.clone(), window_path.clone(), ui.as_weak());
     u.on_set_daily(move |on| {
@@ -3844,7 +3822,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             });
         });
     });
-    // downloaded: both programs quit, and the script installs and starts the new version
+    // both programs quit, and the script installs and starts the new version
     let (weak, a) = (ui.as_weak(), api.clone());
     u.on_downloaded(move |problem| {
         if problem.is_empty() {
@@ -3860,7 +3838,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             u.set_status(format!("Could not download it: {problem}").into());
         }
     });
-    // the background program found a newer one while no window was open: look it up again to offer it
+    // the daemon found a newer release: look it up to offer it
     let (weak, c) = (ui.as_weak(), check.clone());
     u.on_out(move || {
         if weak
@@ -3870,7 +3848,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             c();
         }
     });
-    // once a day while the window is open, the first time a minute after it opens
+    // once a day while the window is open, first a minute after it opens
     let (w, c) = (window.clone(), check.clone());
     let daily = move || {
         let ws = w.borrow();
@@ -3899,13 +3877,13 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     }
     ui.run()?;
     drop((first_check, update_timer));
-    drop(ui); // releases the callbacks and with them the other handles to `api`
-    drop(api); // closes the pipe; the daemon keeps the lighting and waits for the next UI
+    drop(ui); // releases the callbacks and their handles to `api`
+    drop(api); // closes the pipe; the daemon keeps the lighting
     Ok(())
 }
 
-/// Setups (or scenes) before each change (newest last) and those undone. Changes closer together than
-/// `BURST` (a drag, typing a name, an import) are one step.
+/// States before each change (newest last) and those undone. Changes within `BURST` of each other
+/// are one step.
 struct History<T> {
     undo: Vec<T>,
     redo: Vec<T>,
@@ -3926,7 +3904,7 @@ impl<T> Default for History<T> {
 }
 
 impl<T: Clone> History<T> {
-    /// Keeps `before`, what a change is about to replace.
+    /// Records `before`, the state a change replaces.
     fn record(&mut self, before: &T) {
         let now = std::time::Instant::now();
         if self.last.is_none_or(|t| now - t > BURST) {
@@ -3939,7 +3917,7 @@ impl<T: Clone> History<T> {
         self.redo.clear();
     }
 
-    /// What to go back (`undo`) or forward to from `now`, which is kept for the other way.
+    /// The state to go back (`undo`) or forward to from `now`, which is kept for the other way.
     fn step(&mut self, undo: bool, now: &T) -> Option<T> {
         let (from, to) = if undo {
             (&mut self.undo, &mut self.redo)
@@ -3952,7 +3930,7 @@ impl<T: Clone> History<T> {
         Some(s)
     }
 }
-/// Shows the schedule as kept here, with the scenes among the lighting choices.
+/// Shows the schedule and the rules.
 fn refresh_schedule(ui: &MainWindow) {
     tell_time();
     SCHEDULE.with_borrow(|(s, active, held_at)| {
@@ -3970,7 +3948,7 @@ fn refresh_schedule(ui: &MainWindow) {
     refresh_home(ui);
 }
 
-/// Shows the shuffle's settings and, in its list, the scenes and effects there are.
+/// Shows the shuffle's settings and its list of scenes and effects.
 fn refresh_shuffle(ui: &MainWindow) {
     let none = Scenes::default();
     SHUFFLE.with_borrow(|s| {
@@ -3978,7 +3956,7 @@ fn refresh_shuffle(ui: &MainWindow) {
     });
 }
 
-/// When a turn at `at` (seconds since 1970) comes, as "at 18:45".
+/// The local time of `at` (seconds since 1970) as text.
 fn turn_time(at: u64) -> String {
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
     let left = at.saturating_sub(now.unwrap_or_default().as_secs());
@@ -3988,7 +3966,7 @@ fn turn_time(at: u64) -> String {
     format!("{day} {:02}:{:02}", then / 60 % 24, then % 60)
 }
 
-/// Shows on the Home page what is showing now.
+/// Shows the running lighting on the Home page.
 fn refresh_home(ui: &MainWindow) {
     let none = Scenes::default();
     SCHEDULE.with_borrow(|(s, active, held_at)| {
@@ -4061,21 +4039,21 @@ mod tests {
         };
         let mut h = History::default();
         h.record(&setup(1));
-        h.record(&setup(2)); // in the same burst: not a step of its own
+        h.record(&setup(2)); // in the same burst
         assert_eq!(h.undo.len(), 1);
-        h.last = None; // the burst is over
+        h.last = None; // ends the burst
         h.record(&setup(3));
         assert_eq!(h.step(true, &setup(4)), Some(setup(3)));
         assert_eq!(h.step(true, &setup(3)), Some(setup(1)));
         assert_eq!(h.step(true, &setup(1)), None);
         assert_eq!(h.step(false, &setup(1)), Some(setup(3)));
-        h.record(&setup(3)); // a new change drops what was undone
+        h.record(&setup(3)); // drops what was undone
         assert_eq!(h.step(false, &setup(5)), None);
     }
 }
 
-/// What each LED of every output shows under `layers`, on the tiles of the canvases, at `t` seconds
-/// (the layers on every output and those on it alone), by output number, in chain order.
+/// The colours of every output's LEDs at `t` seconds under the layers for all outputs and for that
+/// one, by output number, in chain order.
 fn lit_leds(
     setup: &mut Setup,
     layers: &[Layer],
@@ -4122,7 +4100,7 @@ fn lit_leds(
         .collect()
 }
 
-/// LED `led` of output `header` in `lit_leds`'s list.
+/// The colour of LED `led` of output `header` in the list of `lit_leds`.
 fn lit_at(lit: &[(i32, Vec<[u8; 3]>)], header: i32, led: usize) -> Option<[u8; 3]> {
     lit.iter()
         .find(|(n, _)| *n == header)

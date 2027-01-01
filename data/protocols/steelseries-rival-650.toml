@@ -1,7 +1,7 @@
-# SteelSeries Rival 650 (wired and wireless): the wheel, the logo and three LEDs on each side.
-# Per LED two output reports: 03 with its colour at bytes 32 and 47, then 05 with the zone
-# (10 plus the LED's number) and 5C at byte 9; 60 ms after each report, as the mouse can stop
-# answering at shorter intervals. Volatile: DPI, profiles and the save command are never sent.
+# SteelSeries Rival 650 (wired and wireless): the wheel, the logo and three LEDs on each side. Per
+# LED: 03 with its colour at bytes 32 and 47, then 05 with the zone (10 plus the LED's number). The
+# mouse can stop answering at less than 60 ms between reports. Volatile: DPI, profiles and the save
+# command are never sent.
 report = "output"
 length = 65
 per_packet = 1

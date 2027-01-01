@@ -1,7 +1,6 @@
-# ASUS ROG keyboards with per-key colours by key ID: Falchion, Strix
-# Flare and the Strix Scope family. Output reports of 65 bytes: report ID 0, C0 81, the number of
-# places not yet sent, 00, then 15 places of four bytes (the key's ID and its colour). Places past
-# the keys carry ID FF. Volatile: effects, profiles and the save command (50 55) are never sent.
+# ASUS ROG Falchion, Strix Flare and Strix Scope keyboards: C0 81, the places not yet sent, 00, then
+# 15 places of a key's ID and colour; places past the keys carry ID FF. Volatile: effects, profiles
+# and the save command (50 55) are never sent.
 report = "output"
 length = 65
 per_packet = 15

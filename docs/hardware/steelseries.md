@@ -30,13 +30,10 @@ shorter than the device's own are padded with zeros.
 | `0B 00` | `0B 00`, the colour of each of ten zones | Apex 3 | Colours of every zone | Volatile |
 | `90`, `21 FF`, `23 10` | `90 00 00 00` once at start; `21 FF`, the colour of each of eight zones, `FF` at byte 57; then `23 10` | Apex 3 TKL | Colours of every zone, then shows them | Volatile |
 
-Each mouse keeps these changes only until its save command, so the stored lighting comes back
-when the mouse is unplugged; a keyboard shows its stored lighting again when it is plugged in
-again. The Rival 3, Rival 5 and Rival 3 Wireless save command (`09`) is sent only when the user
-turns on writing to the device for that mouse, once after the start packets; an established
-lighting app sends it at every start, so the switch shows it as known safe. Nothing else is sent:
-no sensitivity, polling rate, button, sleep, key actuation, onboard-mode, profile, brightness,
-screen or firmware command.
+The stored lighting comes back when the device is plugged in again. The save command (`09`) of the
+Rival 3, Rival 5 and Rival 3 Wireless is sent only with writing to the device turned on for that
+mouse, once after the start packets. No sensitivity, polling rate, button, sleep, key actuation,
+onboard-mode, profile, brightness, screen or firmware command is sent.
 
 ## More devices
 

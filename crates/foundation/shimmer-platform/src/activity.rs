@@ -1,7 +1,5 @@
-//! What the user is doing, for the automatic rules: the program in front, how long since the last
-//! mouse or keyboard input, whether the session is locked, a program fills the screen, the PC
-//! runs on its battery, the microphone or camera is in use, and the displays in use. Only names, times and yes or no
-//! are read; no other process is opened beyond asking its program file name.
+//! What the user is doing, for the automatic rules. Only names, times and yes or no are read; other
+//! processes are opened only to ask their program file name.
 
 use windows_sys::Win32::Foundation::{CloseHandle, HWND, LPARAM};
 use windows_sys::Win32::System::RemoteDesktop::{
@@ -22,25 +20,24 @@ use windows_sys::core::BOOL;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Activity {
-    /// The program file name of the window in front ("RocketLeague.exe"); empty when none.
+    /// The program file name of the window in front; empty when none.
     pub app: String,
     /// Seconds since the last mouse or keyboard input.
     pub idle: u64,
     pub locked: bool,
-    /// A game or another program fills the screen (Windows holds notifications back).
+    /// A program fills the screen.
     pub full_screen: bool,
-    /// On battery power, unplugged.
+    /// On battery power.
     pub battery: bool,
-    /// A program uses the microphone or the camera, by Windows' own privacy record.
+    /// A program uses the microphone or the camera.
     pub call: bool,
-    /// The program file names of every running program, in lower case; read only when asked for.
+    /// The program file names of every running program, in lower case; only when asked for.
     pub running: Vec<String>,
-    /// The displays in use (`displays`); read only when asked for.
+    /// The displays in use (`displays`); only when asked for.
     pub displays: Vec<String>,
 }
 
-/// What the user is doing now; the running programs only `with_running`, the displays only
-/// `with_displays`.
+/// What the user is doing; the running programs and the displays only when asked for.
 pub fn activity(with_running: bool, with_displays: bool) -> Activity {
     let displays = if with_displays {
         displays()
@@ -78,9 +75,8 @@ pub fn activity(with_running: bool, with_displays: bool) -> Activity {
     }
 }
 
-/// The displays Windows shows a picture on, extended or mirrored, by the name each gives ("LG TV"),
-/// sorted, each name once. While Windows does not answer, as last read, so a rule does not end
-/// over it.
+/// The names of the displays showing a picture, sorted, each once; the last ones read while Windows
+/// does not answer.
 pub fn displays() -> Vec<String> {
     #[cfg(feature = "sim")]
     return crate::sim::list("displays");
@@ -92,7 +88,7 @@ pub fn displays() -> Vec<String> {
     last.clone()
 }
 
-/// How Windows sends a picture to each display in use; none while it does not answer.
+/// The path from Windows to each display in use; none while it does not answer.
 fn paths() -> Option<Vec<windows_sys::Win32::Devices::Display::DISPLAYCONFIG_PATH_INFO>> {
     use windows_sys::Win32::Devices::Display::{
         GetDisplayConfigBufferSizes, QDC_ONLY_ACTIVE_PATHS, QueryDisplayConfig,
@@ -106,7 +102,7 @@ fn paths() -> Option<Vec<windows_sys::Win32::Devices::Display::DISPLAYCONFIG_PAT
         }
         let mut path = vec![std::mem::zeroed(); paths as usize];
         let mut mode = vec![std::mem::zeroed(); modes as usize];
-        // fails too when a display came in between; the next look has it
+        // also fails when a display was added in between
         if QueryDisplayConfig(
             QDC_ONLY_ACTIVE_PATHS,
             &mut paths,
@@ -123,9 +119,8 @@ fn paths() -> Option<Vec<windows_sys::Win32::Devices::Display::DISPLAYCONFIG_PAT
     }
 }
 
-/// How bright Windows shows ordinary white on the display with this device name
-/// (`\\.\DISPLAY1`), in units of 80 nits: 1 without HDR, else as the "SDR content brightness"
-/// setting says. 1 while Windows does not answer.
+/// The brightness of ordinary white on the display with this device name (`\\.\DISPLAY1`), in units
+/// of 80 nits: 1 without HDR or an answer, else the "SDR content brightness" setting.
 pub fn sdr_white(device: &str) -> f32 {
     use windows_sys::Win32::Devices::Display::{
         DISPLAYCONFIG_DEVICE_INFO_GET_SDR_WHITE_LEVEL, DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME,
@@ -213,8 +208,8 @@ fn text(wide: &[u16]) -> String {
     String::from_utf16_lossy(&wide[..end])
 }
 
-/// The name a display gives itself; a laptop's own panel often gives none, and another display
-/// without one goes by its model code, the second part of its path (`\\?\DISPLAY#GSM5B09#...`).
+/// The name a display gives itself, else "Built-in display" for an internal panel, else its model
+/// code, the second part of its path (`\\?\DISPLAY#GSM5B09#...`).
 fn display_name(name: &str, path: &str, output: i32) -> String {
     use windows_sys::Win32::Devices::Display::{
         DISPLAYCONFIG_OUTPUT_TECHNOLOGY_DISPLAYPORT_EMBEDDED as EMBEDDED,
@@ -254,8 +249,8 @@ fn on_battery() -> bool {
     }
 }
 
-/// Whether a program uses `device` ("microphone", "webcam") now: Windows notes for each program
-/// when it last stopped, 0 while it has not.
+/// Whether a program uses `device` ("microphone", "webcam"): Windows records for each program when
+/// it last stopped, 0 while in use.
 fn in_use(device: &str) -> bool {
     use windows_sys::Win32::System::Registry::HKEY_CURRENT_USER;
     let root = format!(
@@ -280,8 +275,7 @@ fn front_app() -> String {
     app_of(pid)
 }
 
-/// The program file names of the programs with a visible, titled window, sorted, each once (for
-/// picking the app of a rule).
+/// The program file names of the programs with a visible, titled window, sorted, each once.
 pub fn apps_with_windows() -> Vec<String> {
     #[cfg(feature = "sim")]
     return crate::sim::list("windows");
@@ -314,8 +308,8 @@ pub fn apps_with_windows() -> Vec<String> {
     apps
 }
 
-/// Brings the window of the running program `app` ("shimmer-ui.exe") to the front, restored when
-/// minimized; false when it has none. Windows allows it to the program the user just clicked.
+/// Brings the window of the running program `app` to the front, restored when minimized; false when
+/// it has none.
 pub fn bring_to_front(app: &str) -> bool {
     unsafe extern "system" fn each(window: HWND, found: LPARAM) -> BOOL {
         // SAFETY: `found` is the pair passed to EnumWindows below, alive for the whole call
@@ -328,7 +322,7 @@ pub fn bring_to_front(app: &str) -> bool {
                 && app_of(pid).eq_ignore_ascii_case(app)
             {
                 *at = window;
-                return 0; // found: no further windows
+                return 0; // stop
             }
         }
         1
@@ -349,7 +343,7 @@ pub fn bring_to_front(app: &str) -> bool {
     true
 }
 
-/// The program file name of process `pid` ("" when it cannot be asked).
+/// The program file name of process `pid`; empty when it cannot be read.
 fn app_of(pid: u32) -> String {
     if pid == 0 {
         return String::new();
@@ -425,7 +419,7 @@ mod tests {
 
     #[test]
     fn reads_without_failing() {
-        // the values depend on this PC and whether its session is locked; the calls must answer
+        // the values depend on this PC
         let a = super::activity(true, true);
         assert!(a.running.iter().any(|r| r.ends_with(".exe")), "{a:?}");
         assert!(!a.app.contains('\\'), "{a:?}");

@@ -1,6 +1,4 @@
-# Creative Sound BlasterX Katana. Output report of 65 bytes, report ID 0, on HID interface 4:
-# 5A 3A 21 0A 00 03 01 02, then each LED as FF and its blue, green and red. Volatile: no mode is
-# stored.
+# Creative Sound BlasterX Katana: each LED as FF and its blue, green and red. Volatile.
 report = "output"
 length = 65
 per_packet = 7

@@ -1,6 +1,4 @@
-# ROCCAT Elo 7.1 Air. Output reports, report ID 0. Start: FF 02, FF 03 00 01 00 01, FF 04 and FF 01
-# (64 bytes), 10 ms apart. Each frame: FF 04 00 00 and the colour (65 bytes). Volatile: DPI, polling
-# rate, profiles and the save command are never sent.
+# ROCCAT Elo 7.1 Air, one colour. Volatile: profiles and the save command are never sent.
 report = "output"
 length = 65
 per_packet = 1

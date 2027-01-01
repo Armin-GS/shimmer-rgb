@@ -1,11 +1,8 @@
-# Registers the package identity of rgbd.exe (packaging\AppxManifest.xml) with its files left in
-# dist\Shimmer RGB, so Windows Dynamic Lighting lists Shimmer RGB under Background light control.
-# Build first with: powershell -ExecutionPolicy Bypass -File tools\package.ps1 -Identity
-# Then, in a PowerShell run as administrator (the certificate goes in the machine's Trusted People):
-#   powershell -ExecutionPolicy Bypass -File tools\identity.ps1
-# Undo everything it did: the same with -Remove.
-# Needs makeappx.exe and signtool.exe from the Windows SDK. The signing certificate is made here,
-# self-signed, for this PC only; its subject is the Publisher in the manifest.
+# Registers the package identity of rgbd.exe (packaging\AppxManifest.xml) over dist\Shimmer RGB, so
+# Windows lists Shimmer RGB under Background light control. -Remove undoes it.
+# Needs a build by tools\package.ps1 -Identity, administrator rights (the certificate goes in the
+# machine's Trusted People), and makeappx.exe and signtool.exe from the Windows SDK. The signing
+# certificate is self-signed, for this PC only; its subject is the Publisher in the manifest.
 param([switch]$Remove)
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot

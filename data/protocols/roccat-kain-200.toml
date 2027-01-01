@@ -1,6 +1,5 @@
-# ROCCAT Kain 200 AIMO on the cable. Feature reports of 22 bytes on HID interface 2 (usage page
-# FF01, usage 1): 08 09 33 00, the two colours, then the XOR of bytes 0 to 9. Volatile: DPI, polling
-# rate, profiles and the save command are never sent.
+# ROCCAT Kain 200 AIMO on the cable: 08 09 33 00, the two colours, the XOR of bytes 0 to 9.
+# Volatile: DPI, polling rate, profiles and the save command are never sent.
 report = "feature"
 length = 22
 per_packet = 2

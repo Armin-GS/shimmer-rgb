@@ -1,5 +1,5 @@
-//! Ambient effects drawn from a few moving shapes: palettes flowing by, bubbles, a scanner, candle
-//! light, fireworks, a thunderstorm and a clock.
+//! Ambient effects: palettes, bubbles, a scanner, candle light, fireworks, a thunderstorm and a
+//! clock.
 
 use crate::{Effect, Rgb, clock, hue, mix, noise, scale, value_noise};
 use shimmer_canvas::{Canvas, HEIGHT, WIDTH};
@@ -19,7 +19,7 @@ fn size(e: &Effect) -> f32 {
     f32::from(e.size.clamp(1, 100)) / 50.0
 }
 
-/// The step across and down for a direction in degrees (`Extra::numbers[slot]`).
+/// The unit step across and down for the direction in degrees in `Extra::numbers[slot]`.
 fn towards(e: &Effect, slot: usize) -> (f32, f32) {
     let r = f32::from(e.number(slot) % 360).to_radians();
     (r.cos(), r.sin())
@@ -36,7 +36,7 @@ pub(crate) const PALETTE_NAMES: &[&str] = &[
     "Ocean", "Forest", "Sunset", "Ember", "Ice", "Candy", "Orchid", "Autumn", "Neon", "Pastel",
 ];
 
-/// Colours that follow each other and meet again at the end.
+/// Each palette runs in a loop.
 const PALETTES: [[Rgb; 5]; 10] = [
     [
         [0, 20, 90],
@@ -110,14 +110,14 @@ const PALETTES: [[Rgb; 5]; 10] = [
     ],
 ];
 
-/// The palette's colour at `p`, going round once for each whole number.
+/// The palette's colour at `p`, one round per whole number.
 fn palette(colours: &[Rgb; 5], p: f32) -> Rgb {
     let p = p.rem_euclid(1.0) * 5.0;
     let i = (p as usize).min(4);
     mix(colours[i], colours[(i + 1) % 5], p - i as f32)
 }
 
-/// A palette flowing across, or drifting in clouds.
+/// A palette flowing in one direction, or drifting in clouds.
 pub(crate) fn palettes(e: &Effect, t: f64, c: &mut Canvas) {
     let colours = &PALETTES[usize::from(e.number(0)).min(PALETTES.len() - 1)];
     let s = size(e);
@@ -140,13 +140,13 @@ pub(crate) fn palettes(e: &Effect, t: f64, c: &mut Canvas) {
 
 // ─── Shapes that come and go ────────────────────────────────────────
 
-/// Rings that grow from spots of their own and fade, one after another.
+/// Rings that grow and fade at random spots.
 pub(crate) fn bubbles(e: &Effect, t: f64, c: &mut Canvas) {
     const MOST: usize = 12;
     let n = usize::from(e.number(0).clamp(1, MOST as u16));
     let tt = (t * (0.15 + 0.6 * rate(e))) as f32;
     let reach = 60.0 * size(e);
-    // each bubble's centre, how far it has grown (0 to 1) and its colour
+    // each bubble's centre, growth (0 to 1) and colour
     let all: [_; MOST] = std::array::from_fn(|i| {
         let id = i as u32;
         let life = tt * (0.7 + 0.6 * noise(id)) + i as f32 / n as f32;
@@ -169,7 +169,7 @@ pub(crate) fn bubbles(e: &Effect, t: f64, c: &mut Canvas) {
     });
 }
 
-/// A light running to and fro, its tail behind it.
+/// A light running to and fro with a tail behind it.
 pub(crate) fn scanner(e: &Effect, t: f64, c: &mut Canvas) {
     let (dx, dy) = towards(e, 0);
     let span = W * dx.abs() + H * dy.abs();
@@ -193,7 +193,7 @@ pub(crate) fn scanner(e: &Effect, t: f64, c: &mut Canvas) {
     });
 }
 
-/// Candles side by side: warm light that breathes, now and then dipping in a draught.
+/// Flickering candles side by side.
 pub(crate) fn candle(e: &Effect, t: f64, c: &mut Canvas) {
     let tt = (t * (0.6 + 2.4 * rate(e))) as f32;
     let unrest = f32::from(e.number(0).min(100)) / 100.0;
@@ -206,11 +206,11 @@ pub(crate) fn candle(e: &Effect, t: f64, c: &mut Canvas) {
         let v = 1.0 - unrest * (0.35 * slow + 0.3 * quick + draught);
         mix(e.colour2, e.colour, v)
     });
-    // a little brighter near the wick
+    // brighter towards the bottom
     c.paint(|x, y| scale(cols[x], 0.75 + 0.25 * y as f32 / H));
 }
 
-/// Rockets climb and burst into rings of sparks that fall and fade.
+/// Rockets that climb and burst into rings of falling sparks.
 pub(crate) fn fireworks(e: &Effect, t: f64, c: &mut Canvas) {
     const MOST: usize = 6;
     const CLIMB: f32 = 0.3;
@@ -232,7 +232,7 @@ pub(crate) fn fireworks(e: &Effect, t: f64, c: &mut Canvas) {
             .iter()
             .fold(e.colour2, |under, &((cx, cy), age, colour, r)| {
                 if age < CLIMB {
-                    // the rocket's spark on its way up
+                    // the climbing rocket
                     let up = H + (cy - H) * (age / CLIMB);
                     let near = distance(x, y, (cx, up));
                     return mix(under, [255, 220, 160], 1.0 - near / 9.0);
@@ -246,7 +246,7 @@ pub(crate) fn fireworks(e: &Effect, t: f64, c: &mut Canvas) {
                 if off >= 1.0 && glow <= 0.0 {
                     return under;
                 }
-                // the ring in sparks: brighter along some of its spokes
+                // sparks: brighter along some spokes
                 let spokes = 0.55 + 0.45 * (dy.atan2(dx) * 9.0 + noise(r ^ 3) * TAU).cos();
                 let v = (1.0 - off).max(0.0) * spokes * (1.0 - p).powf(0.8);
                 mix(mix(under, colour, v), [255; 3], glow)
@@ -254,12 +254,12 @@ pub(crate) fn fireworks(e: &Effect, t: f64, c: &mut Canvas) {
     });
 }
 
-/// Clouds drifting over a dark sky, lit from inside by lightning somewhere along them.
+/// Drifting clouds lit by lightning.
 pub(crate) fn storm(e: &Effect, t: f64, c: &mut Canvas) {
     let tt = (t * (0.1 + 0.6 * rate(e))) as f32;
     let s = 60.0 * size(e);
     let often = f32::from(e.number(0).min(100)) / 100.0;
-    // one chance of a strike each second and a half; it lights up at once and dies away in two steps
+    // one chance of a strike every 1.5 s: a flash, then a weaker one
     let slot = t / 1.5;
     let id = (slot as u32).wrapping_mul(7919);
     let age = slot.fract() as f32;
@@ -280,19 +280,17 @@ pub(crate) fn storm(e: &Effect, t: f64, c: &mut Canvas) {
 
 // ─── Clock ──────────────────────────────────────────────────────────
 
-/// The time of day told last (seconds since midnight) and the `clock` second it was told at, as
-/// f32 bits.
+/// The local time last set (seconds since midnight) and the `clock` second it was set at, as f32
+/// bits.
 static TIME: [AtomicU32; 2] = [const { AtomicU32::new(0) }; 2];
 
-/// Tells the clock the local time, in seconds since midnight (told again every little while, for
-/// the PC's clock being set and summer time).
+/// Sets the local time, in seconds since midnight.
 pub fn set_time_of_day(seconds: u32) {
     TIME[0].store((seconds as f32).to_bits(), Relaxed);
     TIME[1].store(clock().to_bits(), Relaxed);
 }
 
-/// The hands of a clock as beams from its centre, so they show on a ring of LEDs as well as on a
-/// grid: the hour, the minute and, if on, the second.
+/// A clock face: the hour, minute and optional second hands as beams from the centre.
 pub(crate) fn clock_face(e: &Effect, c: &mut Canvas) {
     let [told, at] = [&TIME[0], &TIME[1]].map(|v| f32::from_bits(v.load(Relaxed)));
     let now = told + (clock() - at);
@@ -311,7 +309,7 @@ pub(crate) fn clock_face(e: &Effect, c: &mut Canvas) {
         let (dx, dy) = (x as f32 - centre.0, y as f32 - centre.1);
         let angle = dx.atan2(-dy);
         let out = (dx * dx + dy * dy).sqrt() / far;
-        // the twelve hours, faint
+        // hour marks
         let hour = (angle / TAU * 12.0).rem_euclid(1.0);
         let mark = if marks {
             (1.0 - hour.min(1.0 - hour) * 9.0).max(0.0) * 0.18

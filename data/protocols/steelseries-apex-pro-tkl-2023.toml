@@ -1,7 +1,5 @@
-# SteelSeries Apex Pro TKL (2023, cable): every key addressed by its HID usage ID. Feature
-# reports of 642 bytes: once at start the command 4B, then per frame command 40, the number of
-# keys, then each key's ID and its colour. Volatile: the keyboard shows its stored lighting
-# again when it is plugged in again. The OLED screen is not used.
+# SteelSeries Apex Pro TKL (2023, cable): 40, the number of keys, then each key's HID usage ID and
+# colour. Volatile. The OLED screen is not used.
 report = "feature"
 length = 642
 per_packet = 159

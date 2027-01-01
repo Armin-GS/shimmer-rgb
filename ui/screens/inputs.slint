@@ -1,7 +1,4 @@
-// Inputs page: what effects can react to, in tiles: audio (live bands), the screen (the grid the
-// Screen effect sees), a picture sent to this PC (the same grid, and where to send it), processor and
-// graphics card (live meters) and the games (one row each, with Set up and Remove where a game needs a config file). A dot shows
-// whether an input runs now and pulses while it does; values show only while one runs.
+// Inputs page: a tile for each input effects can follow, with its values while it runs.
 
 import { Button, ComboBox, PageScroll, Slider } from "../components/glass.slint";
 import { Theme } from "../theme/steel.slint";
@@ -10,8 +7,8 @@ import { Card, HoldButton, Row, StatusDot } from "../components/basics.slint";
 import { PageTitle, SectionTitle, ItemTitle, BodyText, Emphasis, Caption, Hint, Tiny } from "../components/classes.slint";
 
 export global InputsState {
-    // the inputs running now, as bits: 1 audio, 2 screen, 4 a game, 8 key presses, 16 sensors,
-    // 32 a picture sent to this PC, 64 its sender is connected, 128 the picture is read as HDR
+    // inputs running, as bits: 1 audio, 2 screen, 4 a game, 8 key presses, 16 sensors, 32 remote
+    // picture, 64 its sender is connected, 128 the picture is read as HDR
     in property <int> running;
     // level, bass, middle, treble, 0 to 1
     in property <[float]> audio: [0, 0, 0, 0];
@@ -20,22 +17,21 @@ export global InputsState {
     // 0 to 1
     in property <float> load;
     in property <float> graphics-load;
-    // per game row (Counter-Strike 2, Dota 2, League of Legends, Forza, Rocket League, Flight
-    // Simulator): its data arrives now, and it is set up (Counter-Strike 2, Dota 2 and Rocket
-    // League), or can be read (Flight Simulator)
+    // by row of the Games tile: its data arrives, and it is set up or (Flight Simulator) can be
+    // read
     in property <[bool]> receiving: [false, false, false, false, false, false];
     in property <[bool]> set-up: [false, false, false, false, false, false];
-    // the outputs and displays to choose from, the default or main one first, and the choices
+    // audio outputs and displays, the default or main one first, and the chosen ones
     in property <[string]> outputs: ["Default output"];
     in property <int> output;
     in property <[string]> displays: ["Main display"];
     in property <int> display;
     // percent, 50 to 200
     in property <int> sensitivity: 100;
-    // where a picture is sent to ("" without a network), and how HDR is told: 0 as its sender says,
-    // 1 always, 2 never
+    // where a remote picture is sent (empty: no network)
     in property <string> remote-address;
     in property <int> remote-port;
+    // HDR: 0 as the sender says, 1 always, 2 never
     in property <int> remote-hdr;
     callback set-up-game(int);
     callback remove-game(int);
@@ -49,7 +45,7 @@ component Tile inherits Card {
     in property <string> title;
     in property <string> used;
     in property <bool> on;
-    // runs, and nothing comes in yet
+    // running, with no data yet
     in property <bool> waiting;
     in property <string> state: root.on ? "Running" : "Not running";
     min-width: 420px;
@@ -66,7 +62,7 @@ component Tile inherits Card {
     }
 }
 
-// The grid an effect sees, as a small picture.
+// Picture as an effect samples it.
 component Preview inherits Rectangle {
     in property <image> picture;
     in property <bool> on;
@@ -148,13 +144,12 @@ export component InputsPage inherits Rectangle {
         height: 100%;
             PageTitle { text: "Inputs"; }
             BodyText { text: "What effects can react to. Each input runs only while an effect follows it; nothing leaves this PC."; wrap: word-wrap; }
-            // two columns, each card as tall as what it holds
             HorizontalLayout {
                 spacing: Space.cards;
                 VerticalLayout {
                     spacing: Space.cards;
                     alignment: start;
-                    // both as wide
+                    // equal column widths
                     preferred-width: 0px;
                     horizontal-stretch: 1;
                     Tile {
@@ -193,7 +188,7 @@ export component InputsPage inherits Rectangle {
                                 maximum: 200;
                                 step: 25;
                                 value: InputsState.sensitivity;
-                                // dragging is continuous: the value snaps to steps of 25
+                                // snaps to steps of 25
                                 released => {
                                     self.value = Math.round(self.value / 25) * 25;
                                     InputsState.set-sensitivity(self.value);
@@ -214,7 +209,7 @@ export component InputsPage inherits Rectangle {
                 VerticalLayout {
                     spacing: Space.cards;
                     alignment: start;
-                    // both as wide
+                    // equal column widths
                     preferred-width: 0px;
                     horizontal-stretch: 1;
                     Tile {
@@ -291,7 +286,7 @@ export component InputsPage inherits Rectangle {
                         ]: GameRow {
                             name: g.name;
                             receiving: InputsState.receiving[i];
-                            // a check (3) has nothing to set up again or remove once it passes
+                            // a passed check (3) has nothing to set up again or remove
                             setup: g.setup == 0 ? 0 : !InputsState.set-up[i] ? 1 : g.setup == 3 ? 0 : 2;
                             detail: InputsState.receiving[i] ? "Receiving the match." : g.setup > 0 && InputsState.set-up[i] ? g.ready : g.needs;
                             set-up => { InputsState.set-up-game(i); }

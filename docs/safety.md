@@ -1,6 +1,6 @@
 # Safety rules
 
-Hard requirements. Each guards against a known way lighting software has damaged hardware.
+Hard requirements. Code and notes cite them by number.
 
 | # | Rule | How the code enforces it |
 |---|---|---|
@@ -12,15 +12,13 @@ Hard requirements. Each guards against a known way lighting software has damaged
 | 6 | Each device sends only changed frames, at its own rate cap (lower on SMBus), one transfer at a time; after an error it waits before trying again | One worker and queue per device controller |
 | 7 | Other lighting apps are detected; Shimmer RGB does not stream to devices they own | Process scan at start and while running; beside OpenRGB everything goes through OpenRGB's SDK server |
 | 8 | On exit, crash, shutdown or sleep, streaming stops and devices go to the exit state with volatile commands (off by default); after wake, devices are reopened after a delay | Power-event handling in the daemon |
-| 9 | Brightness over every device; addressable headers are kept under a current budget (55 mA an LED against 2.4 A a header) | Limiter in the output stage, after the effects |
+| 9 | Brightness over every device; addressable headers are kept under a current budget: 55 mA an LED at full white, 2.4 A a header (common headers are rated 3 A) | Limiter in the output stage, after the effects |
 | 10 | At most 3 flashes a second by default, with a "reduce flashing" setting | Flash limiter in the output stage |
 | 11 | Each device shows its risk and source marks; developer tools stay hidden | Devices page marks |
 | 12 | Never touch fan, pump, voltage or sensor hardware: no Super I/O, no port I/O, no fan-controller commands. A controller that also runs fans or a pump is lit only when its lighting commands are separate from its cooling ones and need no change to how the cooling runs (no software mode); its note lists the cooling commands as never sent, and it starts off at risk 4 | No port I/O code exists; protocol files hold only lighting packets |
 | 13 | Risk tiers per family. Normal: volatile colour commands only. Caution: a volatile mode switch or setup before the colours. Risky: a known case of bricking or corruption on that path, or address moves or configuration writes. A Risky device starts off, names the known case, and turns on only after the user ticks "I understand"; a changed warning must be accepted again. Where detection itself is the risky step (memory moved to new addresses), one family switch, off by default, comes before any probe | Each family's `hardware/` note records its tier; Risky families carry their warning in the driver data |
 | 14 | Source rank per device: 1 the maker's own software, 2 an established lighting app with no bricking reports in its current version, 3 another tool known to work, 4 a close match (same maker and command set), 5 a distant match. The rank, one higher with a known failure case, shows as green, blue, yellow, orange or red. Ranks 4 and 5 are experimental: off until the user ticks "I take responsibility" | Protocol files and drivers carry the rank |
-| 15 | Before RAM lighting, Settings advises keeping the BIOS SPD write protection on (Shimmer RGB writes no SPD data) and stopping other tools that scan the memory bus. Memory failures cluster at wake and with several programs on the bus, so nothing is written to memory for 10 s after a wake | Settings shows the advice and, on Intel, the protection state |
+| 15 | Before RAM lighting, Settings advises keeping the BIOS SPD write protection on (Shimmer RGB writes no SPD data) and stopping other tools that scan the memory bus. Nothing is written to memory for 10 s after a wake | Settings shows the advice and, on Intel, the protection state |
 
-On power: 60 LEDs at 55 mA draw about 3.3 A at full white, above a common 3 A header rating.
-Software cannot add LEDs but fully controls how long they stay white, so rule 9 budgets 2.4 A a
-header. Gigabyte boards are streamed as many LEDs as their LED-count code allows (32 by default;
+Gigabyte boards are streamed as many LEDs as their LED-count code allows (32 by default;
 `hardware/gigabyte-fusion2-usb.md`).

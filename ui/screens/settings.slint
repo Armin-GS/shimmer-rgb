@@ -1,5 +1,4 @@
-// Settings page: General, Safety (the limits this build always applies), Backup (one file out and
-// in), Performance (the background program's resources and the frame rate), Updates and About.
+// Settings page.
 import { InputWell, Switch, Button, CheckBox, ComboBox, Slider, ScrollView, PageScroll } from "../components/glass.slint";
 import { SetupPage, SetupState } from "setup.slint";
 import { AboutSlint } from "std-widgets.slint";
@@ -10,29 +9,28 @@ import { HomeState, Stat } from "home.slint";
 import { DiagnosticsSection } from "diagnostics.slint";
 import { Marks, Floating, Scrim, PageTitle, SectionTitle, ItemTitle, BodyText } from "../components/classes.slint";
 
-// Settings, RAM lighting: PawnIO, the signed driver it needs. 0 nothing to show (installed, or RAM
-// lighting not asked for), 1 missing when RAM lighting was turned on, 2 installing, 3 the install
-// did not finish (`note` says why). Install runs the PawnIO installer shipped beside the program.
+// PawnIO, the signed driver RAM lighting needs. `state`: 0 nothing to show, 1 missing, 2
+// installing, 3 install not finished (`note` says why).
 export global PawnState {
     in property <int> state;
     in property <string> note;
     callback install();
 }
 
-// Settings, Shortcuts: one hotkey per action (lights off and on, next scene, brightness up and
-// down, back to the schedule), as "Ctrl+Alt+L" or empty. The glue checks each key press.
+// Hotkeys by action: lights off and on, next scene, brightness up, brightness down, back to the
+// schedule (empty: none). The glue checks each key press.
 export global Shortcuts {
     in property <[string]> keys: ["", "", "", "", ""];
-    // the action waiting for its keys, -1 for none
+    // action waiting for its keys (-1: none)
     in-out property <int> waiting: -1;
-    // why the last keys were not taken
+    // why the last keys were refused
     in property <string> note;
     // action, key text, Ctrl, Alt, Shift, Win
     callback pressed(int, string, bool, bool, bool, bool);
     callback clear(int);
 }
 
-// A hotkey field: click it, then press the keys; Escape leaves it as it was.
+// Hotkey field: a click waits for the keys; Escape cancels.
 component KeyField inherits Rectangle {
     in property <int> action;
     property <bool> waiting: Shortcuts.waiting == root.action;
@@ -53,7 +51,7 @@ component KeyField inherits Rectangle {
             keys-in.focus();
         }
     }
-    // no size, so the first click reaches the touch area
+    // zero size: takes keys, not clicks
     keys-in := FocusScope {
         width: 0px;
         height: 0px;
@@ -80,30 +78,30 @@ component KeyField inherits Rectangle {
     }
 }
 
-// One setting: name and description on the left, its control on the right.
 // New versions: looked for once a day and on request, installed on request.
 export global UpdateState {
-    // the newer version found, empty when this is the newest
+    // newer version found (empty: none)
     in property <string> available;
-    // the last check's outcome, in words
+    // result of the last check
     in property <string> status;
     in property <bool> checking;
-    // a check just found this is the newest version: the button says so for a few seconds
+    // the last check found no newer version
     in-out property <bool> up-to-date;
     in property <bool> installing;
     in-out property <bool> daily: true;
     in-out property <bool> betas;
     callback check();
-    // the background program found a newer version while no window was open
+    // the daemon found a newer version
     callback out();
     callback install();
     callback notes();
     callback set-daily(bool);
     callback set-betas(bool);
-    // the download finished: empty when it is installing now, else what went wrong
+    // empty: it is installing; otherwise the error
     callback downloaded(string);
 }
 
+// One setting: name and description, then its controls.
 component SettingRow inherits HorizontalLayout {
     in property <string> name;
     in property <string> detail;
@@ -118,7 +116,6 @@ component SettingRow inherits HorizontalLayout {
         ItemTitle { text: root.name; }
         if root.detail != "": BodyText { text: root.detail; wrap: word-wrap; }
     }
-    // the controls, side by side and centred on the row's height, whatever their own heights
     VerticalLayout {
         alignment: center;
         HorizontalLayout {
@@ -129,7 +126,7 @@ component SettingRow inherits HorizontalLayout {
     }
 }
 
-// A fixed value on the right of a row.
+// Fixed value at the right of a row.
 component Value inherits Text {
     color: Theme.text-mid;
     font-size: 13px;
@@ -147,13 +144,11 @@ export component SettingsPage inherits Rectangle {
     in property <bool> start-at-login;
     in property <string> version;
     callback set-start-at-login(bool);
-    // the daemon keeps RAM lighting on
     in property <bool> ram-lighting;
     callback set-ram-lighting(bool);
     changed ram-lighting => { ram.checked = self.ram-lighting; }
     in property <bool> ene-memory;
-    // the firmware's SPD write protection: 0 not read yet (RAM lighting off), 1 the board does
-    // not report it, 2 off, 3 on
+    // SPD write protection: 0 not read, 1 not reported by the board, 2 off, 3 on
     in property <int> spd-protection;
     callback set-ene-memory(bool);
     in property <bool> off-with-display;
@@ -165,7 +160,6 @@ export component SettingsPage inherits Rectangle {
     // 0 keeps the lighting running, 1 quits
     in property <int> on-close;
     callback set-on-close(int);
-    // the look of the surfaces, and their colour
     in property <[string]> looks;
     in property <int> look;
     callback set-look(int);
@@ -174,19 +168,19 @@ export component SettingsPage inherits Rectangle {
     callback pick-colour(int);
     callback set-light(bool);
     callback export-backup;
-    // copies a problem report and opens the bug form; opens the settings folder
+    // copies a problem report and opens the bug form
     callback report-problem;
     callback open-settings-folder;
     in property <string> report-note;
     callback import-backup;
-    // what the last export or import did
+    // result of the last export or import
     in property <string> backup-note;
     changed start-at-login => { login.checked = self.start-at-login; }
     changed off-with-display => { display.checked = self.off-with-display; }
     changed reduce-flashing => { flashing.checked = self.reduce-flashing; }
     changed notify => { notices.checked = self.notify; }
     in-out property <int> section: 0;
-    // the RAM lighting sheet: what it needs and how memory stays safe, before turning it on
+    // RAM lighting sheet, shown before RAM lighting is turned on
     in-out property <bool> ram-sheet;
     property <string> risk-text: "Risk: memory with these controllers has failed to boot, or lost its SPD data, after lighting software moved or probed it, mostly on DDR5 and after sleep. Shimmer RGB moves each module once per start of the background program, never after sleep. Takes effect at the next start. Turn RAM lighting on first.";
 
@@ -228,7 +222,7 @@ export component SettingsPage inherits Rectangle {
                         login := CheckBox {
                             text: "On";
                             on: root.start-at-login;
-                            // the box shows the daemon's answer, not the click
+                            // shows the daemon's answer, not the click
                             toggled => { root.set-start-at-login(self.checked); self.checked = root.start-at-login; }
                         }
                     }
@@ -245,7 +239,7 @@ export component SettingsPage inherits Rectangle {
                                 ram := CheckBox {
                                     text: "On";
                                     on: root.ram-lighting;
-                                    // turning it on goes through the sheet, with the safety notes first
+                                    // turned on through the sheet
                                     toggled => {
                                         if self.checked { root.ram-sheet = true; } else { root.set-ram-lighting(false); }
                                         self.checked = root.ram-lighting;
@@ -254,8 +248,8 @@ export component SettingsPage inherits Rectangle {
                             }
                         }
                     }
-                    // Risky tier (docs/safety.md rule 13): detection itself moves these modules, so the
-                    // consent comes before the scan, for the whole family; a sub-item of RAM lighting
+                    // Risky tier (docs/safety.md rule 13): detection moves these modules, so
+                    // consent comes before the scan
                     HorizontalLayout {
                         padding-left: 2 * Space.card;
                         padding-right: Space.card;
@@ -266,7 +260,6 @@ export component SettingsPage inherits Rectangle {
  color: root.ram-lighting ? Theme.text-high : Theme.text-low;
  vertical-alignment: center;
  }
-                        // the risk, in its tooltip
                         VerticalLayout {
                             alignment: center;
                             risk := Rectangle {
@@ -365,7 +358,7 @@ export component SettingsPage inherits Rectangle {
                     Line { }
                     SettingRow {
                         name: "Language";
-                        detail: "Other languages come later.";
+                        detail: "English is the only language.";
                         ComboBox { enabled: false; width: 240px; model: ["English (Canada)"]; }
                     }
                     Line { }
@@ -417,7 +410,6 @@ export component SettingsPage inherits Rectangle {
                             }
                         }
                         Line { }
-                        // fixed limits after every effect, so no effect or scene goes past them
                         VerticalLayout {
                             padding: Space.card;
                             spacing: 6px;
@@ -440,7 +432,7 @@ export component SettingsPage inherits Rectangle {
                         SettingRow { name: "Licence"; detail: "Free and open source."; Value { text: "MIT"; } }
                     }
                 }
-                // the attribution Slint's royalty-free licence asks for
+                // attribution required by Slint's licence
                 HorizontalLayout { alignment: start; AboutSlint { height: 110px; } }
         }
 
@@ -485,7 +477,7 @@ export component SettingsPage inherits Rectangle {
                                 maximum: 60;
                                 step: 5;
                                 value: Performance.frame-rate;
-                                // dragging is continuous: the rate snaps to steps of 5
+                                // snaps to steps of 5
                                 released => {
                                     self.value = Math.round(self.value / 5) * 5;
                                     Performance.set-frame-rate(self.value);
@@ -647,7 +639,7 @@ export component SettingsPage inherits Rectangle {
                         SectionTitle { text: "RAM lighting"; }
                         BodyText { text: "Memory lighting through PawnIO, a signed driver Shimmer RGB installs when you turn this on. Needs Start at login."; wrap: word-wrap; }
                     }
-        // PawnIO missing: what it is, and its installer to run
+        // PawnIO installer
         if PawnState.state > 0: HorizontalLayout {
             padding-left: Space.card;
             padding-right: Space.card;
@@ -670,14 +662,14 @@ export component SettingsPage inherits Rectangle {
                 }
             }
         }
-        // how to keep memory safe, before and while RAM lighting is on (docs/safety.md rule 5)
+        // memory safety notes (docs/safety.md rule 5)
         VerticalLayout {
             padding-left: Space.card;
             padding-right: Space.card;
             padding-bottom: 16px;
             spacing: 4px;
             ItemTitle { text: "Keeping your memory safe"; }
-            // the protection as the board reports it: a tick when on, a cross when off
+            // SPD write protection as the board reports it
             HorizontalLayout {
                 spacing: 6px;
                 if root.spd-protection < 2: BodyText { text: "•"; }

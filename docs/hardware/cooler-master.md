@@ -1,7 +1,8 @@
 # Cooler Master keyboards, mouse and mats, the AMD Wraith Prism and the Intel Arc A770 (USB)
 
-Driven from `data/protocols/cooler-master-*.toml`, `amd-wraith-prism.toml` and `intel-arc-a770.toml`. Every report is
-an output report of 65 bytes with report ID 0, on HID interface 1 (the MP750 mats on any).
+Driven from `data/protocols/cooler-master-*.toml`, `amd-wraith-prism.toml` and
+`intel-arc-a770.toml`. Every report is an output report of 65 bytes with report ID 0, on HID
+interface 1 (the MP750 mats on any).
 
 ## Keyboards
 
@@ -47,9 +48,6 @@ The ARGB controller's 12 V RGB header and motherboard pass-through, and the Gen2
 daisy-chained second-generation mode, are not driven.
 
 No DPI, polling rate, profile, effect, fan or save command is sent.
-
-## Not driven
-
 
 ## Tier
 

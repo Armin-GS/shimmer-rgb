@@ -46,7 +46,7 @@ Five product IDs (`1720`, `7B17`, `7B18`, `7B85`, `B926`) are driven from
 `data/protocols/msi-162-byte.toml`. Report `52` is read first and must be 162 bytes; a board
 with another controller is not driven. Each frame is one `52` feature report that sets the ten
 board zones, JRGB1, JRGB2 and JRAINBOW1 to a static colour each (13 outputs), with the save
-flag (byte `A1`) at 00. They carry the same Risky-tier warning (see Tier).
+flag (byte `A1`) at 00.
 
 ## Commands
 
@@ -62,12 +62,11 @@ flag (byte `A1`) at 00. They carry the same Risky-tier warning (see Tier).
 | Gen 2 port mode | output report `01 84` | Turns Gen 2 ARGB on or off for a port | Not documented | No |
 | Firmware request | output report `01 B0` | Reply byte 2: controller firmware | Read | Not sent |
 
-Once the board is switched over, its channels never lit no longer show the board's own effect.
-Nothing is saved, so the board shows its stored effect again after a restart.
+While the board is driven, channels never lit do not show its own effect. After a restart the board
+shows its stored effect again.
 
 ## Tier
 
-Risky (`../safety.md` rule 13). Lighting controllers of some MSI boards (an X570 board among
-them) stopped working for good after software set their effects. This driver sends only the
-reports above, all volatile, with the save byte `00`. Each output starts off until its warning
-is accepted.
+Risky (`../safety.md` rule 13), for both controllers. Lighting controllers of some MSI boards can
+stop working for good after software sets their effects. Only the reports above are sent, all
+volatile, with the save byte `00`. Each output starts off until its warning is accepted.

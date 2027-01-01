@@ -1,6 +1,5 @@
-# SteelSeries Apex 9 keyboards: every key addressed by its HID usage ID. One feature report of
-# 513 bytes per frame: report ID 0, command 40, the number of keys, then each key's ID and its
-# colour. Volatile: the keyboard shows its stored lighting again when it is plugged in again.
+# SteelSeries Apex 9 keyboards: 40, the number of keys, then each key's HID usage ID and colour.
+# Volatile.
 report = "feature"
 length = 513
 per_packet = 127

@@ -1,6 +1,5 @@
-# Logitech G213. Output reports 11 of 20 bytes: each of five zones as its number and colour, 10 ms
-# apart, then a commit. Volatile: effects stored on the device, profiles and the save command are
-# never sent.
+# Logitech G213: five zones as their number and colour, then the commit. Volatile: stored effects,
+# profiles and the save command are never sent.
 report = "output"
 length = 20
 per_packet = 5

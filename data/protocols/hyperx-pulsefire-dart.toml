@@ -1,6 +1,5 @@
-# HyperX Pulsefire Dart: the logo (zone 00) and the scroll wheel (zone 10). One output report
-# per zone: D2, the zone, 00 08, its colour twice, then 64 at byte 11. Volatile: DPI, profiles
-# and the save command are never sent.
+# HyperX Pulsefire Dart. Per zone: D2, the zone (00 logo, 10 scroll wheel), 00 08, its colour twice,
+# 64 at byte 11. Volatile: DPI, profiles and the save command are never sent.
 report = "output"
 length = 65
 per_packet = 1

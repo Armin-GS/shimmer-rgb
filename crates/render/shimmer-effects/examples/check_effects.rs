@@ -1,8 +1,6 @@
-//! Checks a folder of user effects the way Shimmer RGB loads them. It prints each folder that
-//! fails to load; for each effect that loads, how long a frame takes and the colours near the top
-//! left, the centre and the bottom left over two seconds; and each effect that failed or filled
-//! its memory while drawing. Effects that read inputs get steady sample ones: every sound band at
-//! half, a grey screen, and a Dota 2 match with the hero at 60% health.
+//! Loads a folder of user effects and draws each for two seconds of frames with fixed inputs.
+//! Prints the folders that fail to load, each effect's mean frame time and its colours near the top
+//! left, the centre and the bottom left, and the effects that failed while drawing.
 //!
 //! `cargo run -p shimmer-effects --example check_effects -- <effects folder>`
 
@@ -38,7 +36,7 @@ fn main() {
         ..Game::default()
     };
     set_game(Kind::Dota2, dota);
-    // health glides to a new value over 0.35 s from when it is first read
+    // health glides to its value over 0.35 s
     shimmer_effects::game(Kind::Dota2);
     std::thread::sleep(std::time::Duration::from_millis(400));
     let mut c = Canvas::default();

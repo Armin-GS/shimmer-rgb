@@ -1,9 +1,7 @@
 # Writing your own effects
 
-Shimmer RGB runs effects you write as WebAssembly modules in a sandbox. An effect cannot reach
-anything outside itself: it imports nothing, its memory is capped, and each frame has a budget of
-instructions. An effect that fails, runs too long or fills its memory is started afresh with the
-same settings, so a mistake in an effect never grows Shimmer RGB's own memory.
+User effects are WebAssembly modules in a sandbox: an effect imports nothing, its memory is capped
+and each frame has a budget of instructions.
 
 ## What an effect is
 
@@ -12,14 +10,13 @@ A folder in the effects folder, `%APPDATA%\Shimmer RGB\effects`, holding two fil
 - `effect.toml`: the effect's name and its settings.
 - `effect.wasm`: the compiled module.
 
-Effects are listed under Effects, "Your effects", whose first setting picks one. Shimmer RGB
-checks the folder every two seconds and loads it again when an effect was added, changed or
-removed, so a rebuilt effect shows up without a restart. Each can be used wherever a built-in effect can: alone, as a scene
-layer, on a schedule or in an automatic rule. A folder that cannot be loaded shows a problem
-message naming it.
+Effects are listed under Effects, "Your effects", whose first setting picks one. They work wherever
+a built-in effect does. The folder is checked every two seconds, and an added, changed or removed
+effect is loaded again without a restart. A folder that cannot be loaded shows a problem message
+naming it.
 
-A picture or GIF added under "Your effects" becomes such a folder too, with its frames inside a
-small module that shows them in turn.
+A picture or GIF added under "Your effects" becomes such a folder too, with its frames inside the
+module.
 
 ## The module
 
@@ -31,25 +28,28 @@ The module imports nothing and exports:
 | `pixels` | `() -> i32` | Where the frame buffer starts in `memory`: 320 by 200 pixels, row by row from the top left, three bytes each (red, green, blue), 192,000 bytes |
 | `frame` | `(t: f32)` | Draws the frame at `t` seconds into the frame buffer |
 | `set` | `(index: i32, value: f32)` | Optional. Setting `index` (its place in `effect.toml`, from 0) changed to `value` |
-| `inputs` | `() -> i32` | Optional. Where in `memory` Shimmer RGB writes the input block (5,048 bytes, below) before each frame |
+| `inputs` | `() -> i32` | Optional. Where in `memory` the input block (5,048 bytes, below) is written before each frame |
 
 `set` is called for each setting before the first frame and again whenever one changes. Numbers
 and choices arrive as they are (a choice as the index of its option); colours arrive as
 `0xRRGGBB`.
 
-Limits: 16 MB of memory and 100 million instructions a frame (about 1,500 a pixel). At 60
-frames a second, keep a frame well under a millisecond or two; `cargo run -p shimmer-effects
---example check_effects -- <folder>` shows how long yours takes. An effect that goes past either
-limit draws dark for that frame and is started afresh with its settings; one that fills three
-quarters of its memory is started afresh too. Either way a problem message names the effect the
-first time it happens. `effects/leaky` keeps memory it never frees on purpose, to show this.
+Limits:
+
+- 16 MB of memory. An effect that fills three quarters of it is restarted with its settings.
+- 100 million instructions a frame (about 1,500 a pixel). An effect that fails or goes past a limit
+  draws dark for that frame and is restarted with its settings.
+- At 60 frames a second, keep a frame under a millisecond or two; `check_effects` (below) shows how
+  long it takes.
+
+A problem message names the effect the first time it is restarted. `effects/leaky` leaks memory on
+purpose, to test the restart.
 
 ## Inputs
 
 An effect that lists inputs in its `effect.toml` (`inputs = ["audio", "screen", "games"]`, any of
-the three) gets them in its input block each frame; only the inputs some running effect lists
-are started, so an effect that does not ask for the screen never has it captured. Inputs not
-listed, or not running, read as zeros. Numbers are little-endian `f32`.
+the three) gets them in its input block each frame. Only the inputs a running effect lists are
+started; the others read as zeros. Numbers are little-endian `f32`.
 
 | Bytes | What |
 |---|---|
@@ -69,8 +69,7 @@ exploded), brake, throttle, gear (0 for reverse), the gear change moment, slip (
 the tyres' grip) and speed in metres a second.
 
 Shares (health, mana, armour, revs, flashed, burning, brake, throttle) run 0 to 1, flags are 0
-or 1, and health, mana and armour glide between the game's updates as the built-in effects show
-them. Which numbers a game fills in depends on what it reports:
+or 1, and health, mana and armour glide between the game's updates. What each game fills in:
 
 - Counter-Strike 2: health, armour, flashed, burning, smoked (in a smoke), bomb planted and its
   moments, kills this round, team and the round's winner while the round is over (1
@@ -111,8 +110,8 @@ An effect has at most 7 number or choice settings and 16 colours.
 
 ## Writing one in Rust
 
-`effects/waves` is a complete example without inputs; `effects/reactive` reads all three. Any
-language that compiles to WebAssembly works the same way; in Rust:
+`effects/waves` has no inputs; `effects/reactive` reads all three. Any language that compiles to
+WebAssembly works.
 
 1. Install the target once: `rustup target add wasm32-unknown-unknown`.
 2. Make a library with `crate-type = ["cdylib"]`, and export `pixels`, `frame` and `set` with
@@ -122,5 +121,5 @@ language that compiles to WebAssembly works the same way; in Rust:
 4. Build and install it: `tools\build-effect.ps1 effects\waves` builds the module and copies it
    with its `effect.toml` into the effects folder.
 5. Check it: `cargo run -p shimmer-effects --example check_effects -- "%APPDATA%\Shimmer RGB\effects"`
-   loads every effect as Shimmer RGB does and prints any problem.
+   loads every effect, prints any problem and shows how long a frame takes.
 6. Pick it under Effects, "Your effects".

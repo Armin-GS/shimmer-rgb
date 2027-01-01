@@ -1,8 +1,5 @@
-# Cooler Master CK552: per-key colours. Output reports of 65 bytes, report ID 0. Start: 41 80,
-# 51 28 00 00 01, 56 81 (01, BB BB BB BB), 56 83 (04 F0 00 C1), 51 28 00 00 FF, 1 ms apart. Each
-# frame: 56 42 00 00 02, the number of keys in the report, the number sent before it, 00, then
-# up to 18 keys' colours by place; 1 ms apart. Volatile: profiles, effects and the save command
-# are never sent.
+# Cooler Master CK552: 56 42 00 00 02, the keys in the report, the keys sent before it, 00, up to 18
+# keys' colours. Volatile: profiles, effects and the save command are never sent.
 report = "output"
 length = 65
 per_packet = 18

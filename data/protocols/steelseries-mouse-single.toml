@@ -1,6 +1,5 @@
-# SteelSeries mice with one LED. Output reports: report ID 0, command 05 00, then the colour.
-# The start packet sets the steady effect (07 00 01). Volatile: the mouse keeps a change only
-# after its save command (09 00), which is never sent.
+# SteelSeries mice with one LED. The start sets the steady effect. Volatile: the save command (09
+# 00) is never sent.
 report = "output"
 length = 6
 per_packet = 1

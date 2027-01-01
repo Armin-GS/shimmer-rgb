@@ -1,7 +1,5 @@
-# Deepcool keyboard, tenkeyless layout. Output reports of 64 bytes, report ID 01, on HID
-# interface 2. Each frame: one colour buffer of 464 bytes, each key's red, green and blue at its own
-# offset, sent as 01 0F 00 00, the report number, 36 (12 for the last) and 58 bytes each.
-# Volatile: effects and the save command are never sent.
+# Deepcool keyboard, tenkeyless layout (same product ID as the 68 per cent one). Volatile: effects
+# and the save command are never sent.
 report = "output"
 length = 64
 per_packet = 87

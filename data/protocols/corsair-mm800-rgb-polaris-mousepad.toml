@@ -1,6 +1,5 @@
-# Corsair MM800 RGB Polaris. Output reports of 65 bytes. Start: 00 07 05 02 00 01; 00 07 04 02. Each
-# frame: 1 report carrying the colours. Volatile: DPI, profiles, hardware lighting and the save
-# command are never sent.
+# Corsair MM800 RGB Polaris. Volatile: profiles, hardware lighting and the save command are never
+# sent.
 report = "output"
 length = 65
 per_packet = 15

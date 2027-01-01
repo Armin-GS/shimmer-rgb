@@ -1,4 +1,4 @@
-/* Shimmer RGB website: the app's dark Steel palette, system fonts, no external requests. */
+/* Shimmer RGB website. */
 :root {
   --window: #07070A; --panel: #0E0F12; --deep: #0B0C0F; --line: #1C1F23; --edge: #2F3338;
   --text: #E9ECEF; --mid: #AEB5BD; --low: #8D959E;
@@ -90,8 +90,7 @@ h1 { font-size: clamp(36px, 5.4vw, 68px); line-height: 1.04; letter-spacing: -0.
 .tablist button:hover { border-color: var(--edge); }
 .tablist button[aria-selected="true"] { background: #141619; border-color: var(--accent); }
 .tablist button { position: relative; overflow: hidden; }
-/* the slideshow: the open tab fills over 6 s, then the next one opens; hovering pauses it, a
-   click stops it */
+/* slideshow: the open tab's bar fills in 6 s (main.js opens the next); hover and focus pause it */
 .tabs.auto .tablist button[aria-selected="true"]::after { content: ""; position: absolute; left: 0; bottom: 0; height: 2px; width: 100%; background: var(--link); transform-origin: left; animation: fill 6s linear both; }
 .tabs.auto:hover .tablist button::after, .tabs.auto:focus-within .tablist button::after { animation-play-state: paused; }
 .tabs .shot { flex: 999 1 560px; min-width: 0; }
@@ -165,7 +164,7 @@ footer { border-top: 1px solid var(--line); background: var(--deep); margin-top:
 .foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 24px; padding-block: 40px; font-size: 14px; color: var(--low); }
 .foot .row { gap: 20px; }
 
-/* motion: one reveal per section, the LED strip and the slideshow bar; all off for reduced motion */
+/* motion, off for prefers-reduced-motion */
 @keyframes pulse { 0%, 100% { opacity: .22; transform: scale(.82); } 45% { opacity: 1; transform: scale(1); } }
 @keyframes rise { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: none; } }
 @keyframes fill { from { transform: scaleX(0); } to { transform: scaleX(1); } }

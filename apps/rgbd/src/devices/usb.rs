@@ -1,12 +1,8 @@
-//! USB devices driven from protocol files (`shimmer_devices::protocols`), and boards and hubs with
-//! lighting channels (ASUS Aura USB, Gigabyte RGB Fusion 2, MSI Mystic Light, ASRock Polychrome,
-//! NZXT, Corsair Lighting Node, Lian Li), plus Corsair RAM over the SMBus while RAM lighting is on (one board, a
-//! stick per output), used while Shimmer RGB drives the devices itself. The link lists the matching
-//! devices plugged in every few seconds and gives each device it sends to a thread of its own, so
-//! a slow or unplugged device never holds up another. Each lighting channel of a board or hub
-//! (its own LEDs, each ARGB header or channel) is an output of its own, all sent through its one
-//! thread. A device is reached only once an output of it is turned on, and is sent its frame
-//! when the colours change, at least every second while lit.
+//! USB devices driven from protocol files (`shimmer_devices::protocols`), boards and hubs with
+//! lighting channels, and RAM on the SMBus (one board, a stick per output). The link lists the
+//! devices plugged in and gives each one it drives its own thread. Each lighting channel of a board
+//! or hub is an output, all sent through the board's thread. A device is opened only once an output
+//! of it is turned on.
 
 use shimmer_api::Event;
 use shimmer_devices::protocols::{self, Driven};
@@ -21,31 +17,29 @@ use std::sync::{Arc, Condvar, Mutex, OnceLock};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-/// Time between looks for added or removed devices.
+/// Time between device lists.
 const RELIST: Duration = Duration::from_secs(10);
-/// A frame that did not change is sent again after this long.
+/// An unchanged frame is sent again after this long.
 const REFRESH: Duration = Duration::from_secs(1);
-/// Wait before opening a device again after it failed the first time.
+/// Wait before opening a device again after its first failure.
 const RETRY: Duration = Duration::from_secs(5);
-/// The longest wait between starts of a device that keeps failing.
+/// The longest wait between starts of a failing device.
 const RETRY_MAX: Duration = Duration::from_secs(160);
 
-/// The wait before the next start of a device whose thread started `fails` times in a row
-/// without showing a frame.
+/// The wait before the next start after `fails` starts in a row without a frame shown.
 fn retry_after(fails: u32) -> Duration {
     (RETRY * 2u32.pow(fails.min(5))).min(RETRY_MAX)
 }
-/// HID usage page of Windows Dynamic Lighting: such devices are left to Windows.
+/// HID usage page of Windows Dynamic Lighting: its devices are left to Windows.
 const LIGHTING_PAGE: u16 = 0x59;
-/// Least time between RAM frames (about 12 a second).
+/// Least time between RAM frames.
 const RAM_FRAME_MS: u64 = 80;
 /// Spacing of LEDs laid out on a grid, in mm.
 const PITCH: f32 = 19.0;
 
-/// Set when the PC wakes: the ROG Omni receiver is asked again which devices are paired.
+/// Set when the PC wakes: the ROG Omni receiver is asked for its paired devices again.
 static WOKE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
-/// Called when the PC wakes.
 pub fn woke() {
     WOKE.store(true, std::sync::atomic::Ordering::Relaxed);
 }
@@ -53,9 +47,9 @@ pub fn woke() {
 /// What a device thread and the link share.
 #[derive(Default)]
 struct Mail {
-    /// The colours of each channel (one on a device driven from a protocol file).
+    /// One list per channel; a protocol file's device has one channel.
     colours: Vec<Vec<[u8; 3]>>,
-    /// Which channels hold colours the thread has not taken yet.
+    /// The channels whose colours the thread has not taken yet.
     fresh: Vec<bool>,
     quit: bool,
     /// The last frame's result, and a failure not reported yet.
@@ -64,9 +58,9 @@ struct Mail {
     done: bool,
     /// Whether the device writes its memory (`Command::Writes`).
     write: bool,
-    /// Settings a Slash bar keeps, sent before the next frame (`Command::Slash`).
+    /// Settings a Slash bar stores, sent before the next frame (`Command::Slash`).
     once: Vec<laptop::Kept>,
-    /// The device answered again after it did not (a wireless one woke).
+    /// The device answered again after not answering.
     woke: bool,
 }
 
@@ -78,12 +72,11 @@ struct Worker {
     thread: Option<JoinHandle<()>>,
     /// When a failed device may be opened again.
     retry: Instant,
-    /// Times in a row its thread started without a frame shown since: each doubles the wait
-    /// before the next start, up to `RETRY_MAX`.
+    /// Starts in a row without a frame shown since.
     fails: u32,
-    /// Whether its failure was reported (once per device).
+    /// Its failure was reported.
     told: bool,
-    /// The protocol entry its thread drives (none for a board).
+    /// The protocol entry the thread drives; none for a board.
     driven: Option<&'static Driven>,
 }
 
@@ -107,29 +100,29 @@ enum Family {
     },
     /// A Lian Li fan hub (four channels) or Strimer (24-pin cable, then GPU cable).
     LianLi(lianli::Kind),
-    /// RAM lighting modules on the SMBus.
+    /// RAM modules on the SMBus.
     Ram(Arc<super::smbus::Ram>),
-    /// A hub a protocol file drives, its channels set up by the user.
+    /// A hub driven from a protocol file.
     Hub(&'static Driven),
-    /// Lighting built into an ASUS laptop (keyboard, Slash, Matrix, rear light, dock).
+    /// Lighting built into an ASUS laptop.
     Laptop(laptop::Layout),
-    /// The keyboard paired to a ROG Omni receiver, lit in one colour on its own channel.
+    /// The keyboard paired to a ROG Omni receiver, lit in one colour.
     OmniKeyboard,
-    /// Could not be read; not read again until it is plugged in again.
+    /// Could not be read; read again only after it is plugged in again.
     Unread,
 }
 
-/// A motherboard or ARGB controller with channels of its own, read once when it was found.
+/// A device with lighting channels of its own, read once when found.
 pub(super) struct Board {
     vid: u16,
     pid: u16,
     name: &'static str,
     family: Family,
-    /// Each channel's LEDs when fixed on the board, 0 for a header the user sets up.
+    /// Each channel's LEDs; 0 for a header the user sets up.
     fixed: Vec<u16>,
 }
 
-/// The motherboard's product name the firmware gives (empty when unread), read once.
+/// The motherboard's product name from the firmware, empty when unread; read once.
 fn motherboard() -> &'static str {
     static NAME: OnceLock<String> = OnceLock::new();
     NAME.get_or_init(|| {
@@ -139,7 +132,7 @@ fn motherboard() -> &'static str {
     })
 }
 
-/// The laptop's model as the firmware names it, read once.
+/// The laptop's model from the firmware, read once.
 fn model() -> &'static laptop::Model {
     static MODEL: OnceLock<laptop::Model> = OnceLock::new();
     MODEL.get_or_init(|| {
@@ -149,7 +142,7 @@ fn model() -> &'static laptop::Model {
     })
 }
 
-/// The name of the board `h` is a collection of, when one is driven here.
+/// The name of the board collection `h` belongs to, when it is driven here.
 fn board_name(h: &HidInfo) -> Option<&'static str> {
     if let Some(name) = laptop::product(h.vid, h.pid, model()) {
         return Some(name);
@@ -181,7 +174,7 @@ fn board_name(h: &HidInfo) -> Option<&'static str> {
         .or_else(|| hub(h).map(|d| d.name))
 }
 
-/// The hub a protocol file drives through collection `h`.
+/// The protocol entry of the hub with collection `h`.
 fn hub(h: &HidInfo) -> Option<&'static Driven> {
     protocols::driven(h.vid, h.pid)
         .iter()
@@ -189,7 +182,7 @@ fn hub(h: &HidInfo) -> Option<&'static Driven> {
 }
 
 impl Board {
-    /// Opens the board of `h` and reads what it needs to be driven.
+    /// Opens the board of `h` and reads its layout.
     fn read(h: &HidInfo, name: &'static str, on_event: &impl Fn(Event)) -> Self {
         let open = |page, usage| shimmer_transport::open_hid_match(h.vid, h.pid, None, page, usage);
         let family = match aura::product(h.vid, h.pid, h.usage_page, h.usage) {
@@ -276,9 +269,9 @@ impl Board {
         }
     }
 
-    /// Each channel's output: key ("VVVV:PPPP:board" for the board's own LEDs, "VVVV:PPPP:n"
-    /// for ARGB header n, "VVVV:PPPP:ring" for a named part, "0000:0001:stickN" for RAM), name and LEDs (0 for a header, set
-    /// up by the user).
+    /// Each channel's output: key, name and LEDs (0 for a header the user sets up). Keys:
+    /// "VVVV:PPPP:board" for the board's own LEDs, "VVVV:PPPP:n" for header n, "VVVV:PPPP:ring" for
+    /// a named part, "0000:0001:stickN" for RAM.
     fn outputs(&self) -> impl Iterator<Item = (String, String, u16)> + '_ {
         let mut header = 0;
         let named = |ch: usize| match &self.family {
@@ -332,7 +325,7 @@ impl Board {
         })
     }
 
-    /// The places of output `ch`'s LEDs in mm, where the board knows them (empty: a strip).
+    /// The places of output `ch`'s LEDs in mm; empty for a strip.
     fn spots(&self, ch: usize) -> Vec<[f32; 2]> {
         match &self.family {
             Family::Laptop(l) => l
@@ -344,7 +337,7 @@ impl Board {
         }
     }
 
-    /// The outputs in the Risky tier, with their warnings: (key, warning).
+    /// The outputs in the Risky tier: (key, warning).
     fn risks(&self) -> Vec<(String, String)> {
         let board = match &self.family {
             Family::Msi(..) => msi::RISK,
@@ -363,7 +356,7 @@ impl Board {
         self.outputs().map(|o| (o.0, board.to_string())).collect()
     }
 
-    /// Whether a test on the device itself confirmed channel `ch`: the IT5711's ARGB headers.
+    /// Whether channel `ch` is confirmed on hardware: the IT5711's ARGB headers.
     fn tested(&self, ch: usize) -> bool {
         matches!(self.family, Family::Fusion2 { .. }) && self.pid == 0x5711 && self.fixed[ch] == 0
     }
@@ -377,23 +370,23 @@ impl Board {
 
 pub(super) struct Link {
     found: Vec<&'static Driven>,
-    /// Product IDs paired to the ROG Omni receiver (empty when it never answered); asked when it
-    /// is plugged in, and again when the device list changes, the PC wakes or its mouse wakes.
+    /// Product IDs paired to the ROG Omni receiver, empty when it never answered; `None` without
+    /// one.
     omni: Option<Vec<u16>>,
-    /// The devices plugged in at the last look, by IDs.
+    /// The IDs of the devices at the last list.
     plugged: Vec<(u16, u16)>,
     boards: Vec<Arc<Board>>,
     workers: Vec<Worker>,
-    /// The RAM modules, once the bus was searched (once per start).
+    /// The RAM modules, once the bus was searched.
     ram: Option<Option<Arc<Board>>>,
     relist: Instant,
-    /// The device list being read on its own thread, so the frames do not wait for it.
+    /// The device list being read on its own thread.
     listing: Option<std::sync::mpsc::Receiver<Vec<HidInfo>>>,
     /// The keys of the devices that write their memory (`Command::Writes`).
     pub writes: Vec<String>,
     /// The model each device with several is driven as (`Command::Models`).
     pub models: Vec<(String, String)>,
-    /// Settings for a Slash bar by its output key, handed to its thread with its next frame.
+    /// Settings for a Slash bar by its output key, sent with its next frame.
     kept: Vec<(String, laptop::Kept)>,
 }
 
@@ -402,14 +395,13 @@ pub fn key(d: &Driven) -> String {
     format!("{:04X}:{:04X}", d.vid, d.pid)
 }
 
-/// Whether Windows Dynamic Lighting lights the device of `h`: such devices are left to it.
+/// Whether Windows Dynamic Lighting lights the device of `h`.
 fn lamps(list: &[HidInfo], h: &HidInfo) -> bool {
     list.iter()
         .any(|o| (o.vid, o.pid) == (h.vid, h.pid) && o.usage_page == LIGHTING_PAGE)
 }
 
-/// Whether Shimmer RGB drives the device of collection `h` itself: a board or hub family, or a
-/// protocol file matching the collection.
+/// Whether Shimmer RGB drives the device of collection `h` itself.
 pub fn drives(h: &HidInfo) -> bool {
     board_name(h).is_some() || protocols::driven(h.vid, h.pid).iter().any(|d| fits(d, h))
 }
@@ -421,8 +413,7 @@ fn fits(d: &Driven, h: &HidInfo) -> bool {
         && d.usage.is_none_or(|u| u == h.usage)
 }
 
-/// The devices in `list` a protocol file drives, one per product, except those Windows Dynamic
-/// Lighting lights.
+/// The protocol entries for `list`, one per product, without the devices Windows lights.
 fn matching(list: &[HidInfo], models: &[(String, String)]) -> Vec<&'static Driven> {
     let mut out: Vec<&'static Driven> = Vec::new();
     for h in list {
@@ -443,8 +434,7 @@ fn matching(list: &[HidInfo], models: &[(String, String)]) -> Vec<&'static Drive
     out
 }
 
-/// The models a product's protocol files name, when more than one: the user picks the one it is.
-/// The first (files in name order) is driven until one is picked.
+/// The models a product's protocol files name when there are several; the first is the default.
 fn models(d: &Driven) -> Vec<String> {
     let mut names: Vec<String> = Vec::new();
     for e in protocols::driven(d.vid, d.pid) {
@@ -455,8 +445,7 @@ fn models(d: &Driven) -> Vec<String> {
     if names.len() < 2 { Vec::new() } else { names }
 }
 
-/// LED places in mm around the device's centre when its LEDs form a grid or have places of
-/// their own (keys), else none (a strip).
+/// LED places in mm around the device's centre; empty for a strip.
 fn spots(d: &Driven) -> Vec<[f32; 2]> {
     if !d.at.is_empty() {
         let (w, h) =
@@ -516,8 +505,8 @@ impl Link {
         }
     }
 
-    /// The boards in `list` (Aura controllers, MSI boards), one per product, except those
-    /// Windows Dynamic Lighting lights; one not known yet is opened and read.
+    /// The boards in `list`, one per product, without those Windows lights; a new one is opened and
+    /// read.
     fn boards_in(&self, list: &[HidInfo], on_event: &impl Fn(Event)) -> Vec<Arc<Board>> {
         let mut out: Vec<Arc<Board>> = Vec::new();
         for h in list {
@@ -538,7 +527,7 @@ impl Link {
             };
             out.push(b);
         }
-        // a TUF keyboard takes its colour through ASUS's ACPI interface, not USB
+        // a TUF keyboard takes its colour through ASUS's ACPI interface
         if model().tuf() && acpi_present() {
             let key = (laptop::VID, laptop::ACPI_PID);
             let b = self.boards.iter().find(|b| (b.vid, b.pid) == key).cloned();
@@ -557,8 +546,7 @@ impl Link {
         out
     }
 
-    /// The keyboard paired to the ROG Omni receiver. It goes by its own product ID, since the
-    /// receiver's ID is the paired mouse's (driven from its protocol file).
+    /// The keyboard paired to the ROG Omni receiver, under its own product ID.
     fn omni_keyboard(&self) -> Option<Arc<Board>> {
         let (pid, name) = mouse::omni_keyboard(self.omni.as_deref()?)?;
         let known = self
@@ -576,7 +564,7 @@ impl Link {
         }))
     }
 
-    /// A protocol device's name: through the ROG Omni receiver, its paired mouse's.
+    /// A protocol device's name; the Omni receiver shows its paired mouse's.
     fn name(&self, d: &Driven) -> String {
         match self.omni.as_deref().and_then(mouse::omni_mouse) {
             Some(m) if (d.vid, d.pid) == (mouse::VID, mouse::OMNI_PID) => {
@@ -586,8 +574,8 @@ impl Link {
         }
     }
 
-    /// The RAM lighting modules as one board while RAM lighting is on. The bus is opened and
-    /// searched once per start, the first time it is on; a reason it drives nothing is told once.
+    /// The RAM modules as one board while RAM lighting is on. The bus is searched once per start; a
+    /// failure is reported once.
     fn ram(&mut self, on_event: &impl Fn(Event)) -> Option<Arc<Board>> {
         if !super::smbus::ON.load(std::sync::atomic::Ordering::Relaxed) {
             return None;
@@ -596,7 +584,7 @@ impl Link {
             use super::starting::May;
             let may = super::starting::begin(super::starting::RAM);
             if may == May::Later {
-                return None; // looked for once the device before it is lit
+                return None; // tried again at the next list
             }
             if may == May::No {
                 on_event(Event::Problem("Shimmer RGB stopped last time while it looked for RAM lighting, so it leaves the memory alone. Turn RAM lighting off and on again in Settings to try it.".into()));
@@ -626,20 +614,19 @@ impl Link {
         self.ram.clone().flatten()
     }
 
-    /// Keeps a setting for the Slash bar of output `key`; its thread sends it with the next frame.
+    /// Queues a setting for the Slash bar of output `key`.
     pub fn slash(&mut self, key: String, setting: laptop::Kept) {
         self.kept.push((key, setting));
     }
 
-    /// Sets the model each device with several is driven as; the list is read again at once.
+    /// Sets the models picked; the list is read again at once.
     pub fn set_models(&mut self, chosen: Vec<(String, String)>) {
         if chosen != self.models {
             (self.models, self.relist) = (chosen, Instant::now());
         }
     }
 
-    /// Lists the devices again when it is time, and tells the UI when the list changed; returns
-    /// when to look again.
+    /// Lists the devices when due and tells the UI of a change; returns when to look again.
     pub fn upkeep(&mut self, now: Instant, on_event: &impl Fn(Event)) -> Instant {
         if now >= self.relist && self.listing.is_none() {
             self.relist = now + RELIST;
@@ -675,7 +662,7 @@ impl Link {
             } else if self.omni.is_none() || ask {
                 let paired = shimmer_transport::open_hid(vid, &[pid], mouse::OMNI_RECEIVER_PAGE, 1)
                     .and_then(|(mut r, _)| mouse::paired(&mut r));
-                // no answer keeps what the receiver said before
+                // no answer: keep the last one
                 match paired {
                     Ok(p) => self.omni = Some(p),
                     Err(_) => _ = self.omni.get_or_insert_default(),
@@ -720,8 +707,8 @@ impl Link {
                         .filter(|(ch, _)| !b.tested(*ch))
                         .map(|(_, o)| o.0)
                 });
-                // board and hub families follow an established lighting app, laptops another
-                // working SDK; a hub file gives its own rank
+                // source ranks: 2 for board and hub families, 3 for laptops and the Omni keyboard;
+                // a hub file gives its own
                 let sources = self.found.iter().map(|d| (key(d), d.source));
                 let board_sources = self.boards.iter().flat_map(|b| {
                     let rank = match b.family {
@@ -777,7 +764,7 @@ impl Link {
         self.relist
     }
 
-    /// The user turned the device at `address` off: a held one may be started again.
+    /// The user turned the device at `address` off: a held one may start again.
     pub fn release(&mut self, address: &str) {
         let key = address.strip_prefix(shimmer_config::USB).unwrap_or(address);
         for w in &mut self.workers {
@@ -789,8 +776,8 @@ impl Link {
     }
 
     /// Hands `colours` to the thread of the device at `address` ("usb:" and its key), opening it
-    /// first; empty `colours` turn it dark. Whether it shows the last frame: `None` while it is
-    /// not plugged in or the device has not taken the frame before yet.
+    /// first; empty `colours` turn it dark. Returns whether it shows the last frame, `None` while
+    /// unplugged or while the frame before is not taken.
     pub fn send(
         &mut self,
         address: &str,
@@ -799,7 +786,7 @@ impl Link {
     ) -> Option<bool> {
         let key = address.strip_prefix(shimmer_config::USB)?;
         let output = key;
-        // a board's channel: "VVVV:PPPP:board" or "VVVV:PPPP:n"
+        // a channel's key ends in its part
         let (key, part) = match key.rsplit_once(':') {
             Some((k, p)) if k.contains(':') => (k, Some(p)),
             _ => (key, None),
@@ -829,7 +816,7 @@ impl Link {
         let w = &mut self.workers[i];
         let (lock, wake) = &*w.mail;
         let mut m = lock.lock().unwrap();
-        // another model picked: the thread ends and starts again with it
+        // another model picked: restart the thread with it
         let switched = file.zip(w.driven).is_some_and(|(a, b)| !std::ptr::eq(a, b));
         if switched && let Some(t) = w.thread.take() {
             m.quit = true;
@@ -855,7 +842,7 @@ impl Link {
                 drop(m);
                 let _ = t.join();
                 m = lock.lock().unwrap();
-                super::starting::end(key); // it failed, and the program lives
+                super::starting::end(key); // it failed without stopping the program
             }
             let may = super::starting::begin(key);
             if may == super::starting::May::Later {
@@ -908,7 +895,7 @@ impl Link {
 }
 
 impl Drop for Link {
-    /// Lets each thread finish its last frame (dark when lighting stopped), then ends it.
+    /// Lets each thread finish its last frame, then ends it.
     fn drop(&mut self) {
         for w in &mut self.workers {
             w.mail.0.lock().unwrap().quit = true;
@@ -921,7 +908,7 @@ impl Drop for Link {
     }
 }
 
-/// A device's thread: opens it, sends its start packets, then each frame handed over.
+/// A device's thread: opens it and streams its frames.
 fn drive(d: &'static Driven, mail: &Shared) {
     finish(
         mail,
@@ -929,7 +916,7 @@ fn drive(d: &'static Driven, mail: &Shared) {
     );
 }
 
-/// The device's collection, then its second one where the protocol names one.
+/// The device's collection, then the protocol's second one.
 fn open_driven(d: &Driven) -> io::Result<Vec<impl Hid + use<>>> {
     let open = |i, page, usage| shimmer_transport::open_hid_match(d.vid, d.pid, i, page, usage);
     let mut devs = vec![open(d.interface, d.usage_page, d.usage)?];
@@ -939,7 +926,7 @@ fn open_driven(d: &Driven) -> io::Result<Vec<impl Hid + use<>>> {
     Ok(devs)
 }
 
-/// A board's thread, as `drive`.
+/// A board's thread.
 fn drive_board(b: &Board, mail: &Shared) {
     let open = |page, usage| shimmer_transport::open_hid_match(b.vid, b.pid, None, page, usage);
     let result = match &b.family {
@@ -996,13 +983,13 @@ fn drive_board(b: &Board, mail: &Shared) {
     finish(mail, result);
 }
 
-/// Whether ASUS's ACPI interface is there, looked at once.
+/// Whether ASUS's ACPI interface exists, checked once.
 fn acpi_present() -> bool {
     static THERE: OnceLock<bool> = OnceLock::new();
     *THERE.get_or_init(|| laptop::Acpi::open().is_ok())
 }
 
-/// Opens collection `spec` (feature report ID, shortest, longest) of laptop device `pid`.
+/// Opens collection `spec` (feature report ID, shortest, longest length) of laptop device `pid`.
 fn open_laptop(
     pid: u16,
     spec: Option<(u8, usize, usize)>,
@@ -1011,8 +998,7 @@ fn open_laptop(
         .transpose()
 }
 
-/// What laptop device `pid` lights: the keyboard's answer to the backlight query, its lamp
-/// array and the wide collection decide it. A collection that cannot be opened is left out.
+/// The lighting of laptop device `pid`; a collection that cannot be opened is left out.
 fn read_laptop(pid: u16) -> laptop::Layout {
     let (aura, wide, lamps) = laptop::collections(pid, model());
     let probe = open_laptop(pid, aura)
@@ -1046,8 +1032,7 @@ fn read_laptop(pid: u16) -> laptop::Layout {
     )
 }
 
-/// Opens what laptop device `pid` needs, takes its lighting from the firmware and sends each
-/// frame until the link quits.
+/// Opens what laptop device `pid` needs and sends each frame until the link quits.
 fn stream_laptop(pid: u16, l: &laptop::Layout, mail: &Shared) -> io::Result<()> {
     let (aura, wide, _) = laptop::collections(pid, model());
     let lamps = matches!(l.keyboard, Some(laptop::Keyboard::Lamps { .. }));
@@ -1094,21 +1079,20 @@ fn stream_laptop(pid: u16, l: &laptop::Layout, mail: &Shared) -> io::Result<()> 
     )
 }
 
-/// Why a Gigabyte board is left alone while Windows drives it, and what to do; it is taken over
-/// by itself once Windows lets go.
+/// Shown when Windows drives the Gigabyte board at the start.
 const WINDOWS_HAS_IT: &str = "Windows Dynamic Lighting controls the motherboard lighting. In Windows Settings, Personalization, Dynamic Lighting, turn it off for this board (or turn off \"Use Dynamic Lighting on my devices\"); Shimmer RGB takes the board over within a few seconds";
-/// Why a Gigabyte board was let go while it was lit.
+/// Shown when Windows takes the Gigabyte board while it is lit.
 const WINDOWS_TOOK_IT: &str = "Windows Dynamic Lighting took over the motherboard lighting. Turn Dynamic Lighting off for this board in Windows Settings, Personalization, Dynamic Lighting; Shimmer RGB takes the board back within a few seconds";
-/// After the start and after turning lit from dark, a Gigabyte board's headers are claimed again
-/// every `SETTLE` for `SETTLE_FOR`: the controller can restart its stored effect late.
+/// After a start, and when lit again from dark, a Gigabyte board's headers are claimed every
+/// `SETTLE` for `SETTLE_FOR`: the controller can restart its stored effect late.
 const SETTLE: Duration = Duration::from_secs(2);
 const SETTLE_FOR: Duration = Duration::from_secs(30);
-/// How often a lit Gigabyte board looks whether Windows took it (a settings read).
+/// How often a lit Gigabyte board checks whether Windows took it.
 const LOOK_AGAIN: Duration = Duration::from_secs(5);
 
-/// Sends a Gigabyte board its start sequence, then each frame: the headers whose colours changed
-/// and a commit, then the single-colour zones that changed. A board Windows Dynamic Lighting uses
-/// is left alone; after the link quits every zone goes dark.
+/// Starts a Gigabyte board, then sends each frame: the changed headers and a commit, then the
+/// changed single-colour zones. A board Windows Dynamic Lighting uses is left alone. Every zone
+/// goes dark at the end.
 fn stream_fusion2<H: Hid>(
     zones: &[gigabyte_fusion2::Zone],
     orders: &[Option<[usize; 3]>; 6],
@@ -1123,7 +1107,7 @@ fn stream_fusion2<H: Hid>(
             gigabyte_fusion2::VID
         ))
     };
-    f.info()?; // whether it has a Dynamic Lighting mode
+    f.info()?; // reads whether it has a Dynamic Lighting mode
     if f.has_lamp_array() && windows() {
         return Err(io::Error::new(io::ErrorKind::ResourceBusy, WINDOWS_HAS_IT));
     }
@@ -1148,7 +1132,7 @@ fn stream_fusion2<H: Hid>(
             }
             let dark = colours.iter().flatten().all(|&p| p == [0; 3]);
             if std::mem::replace(&mut was_dark, dark) && !dark {
-                f.start()?; // lit again after dark (a wake): the controller may run its own effect
+                f.start()?; // the controller may run its own effect after dark
                 settle = now;
             }
             let claim = now - settle < SETTLE_FOR && now - claimed >= SETTLE;
@@ -1197,7 +1181,7 @@ fn finish(mail: &Shared, result: io::Result<()>) {
     m.done = true;
 }
 
-/// `pump_every` with an unchanged frame sent again after `REFRESH`.
+/// `pump_every` with `REFRESH`.
 fn pump(
     mail: &Shared,
     channels: usize,
@@ -1208,10 +1192,10 @@ fn pump(
 }
 
 /// Hands each new frame, one colour list per channel, to `send`, and the last one again after
-/// `repeat`, until the link quits. A channel holds `size(channel, n)` of the `n` colours handed
-/// over; dark (no colours) keeps its length, and a channel never handed colours stays empty. A
-/// device that does not answer (`NotConnected`: a wireless one asleep or off) is not failing: its
-/// frame counts as neither shown nor failed and goes again after `REFRESH` until it answers.
+/// `repeat`, until the link quits. `size(channel, n)` gives the colours kept of `n`; no colours
+/// means dark at the same length, and a channel never lit stays empty. `NotConnected` means a
+/// wireless device asleep: its frame counts as neither shown nor failed and is retried every
+/// `REFRESH`.
 fn pump_every(
     repeat: Duration,
     mail: &Shared,
@@ -1224,7 +1208,7 @@ fn pump_every(
     let mut colours = vec![Vec::new(); channels];
     let (mut shown, mut sent_at) = (None::<Vec<Vec<[u8; 3]>>>, Instant::now());
     loop {
-        // settings to send go out with the frame, even an unchanged one
+        // pending settings send even an unchanged frame
         let once;
         {
             let mut m = lock.lock().unwrap();
@@ -1283,7 +1267,8 @@ fn pump_every(
     }
 }
 
-/// `devs`: the device's collection, then its second one where the protocol names one.
+/// Checks the device, sends its start packets and streams its frames. `devs`: its collection, then
+/// the protocol's second one.
 fn stream<H: Hid>(d: &Driven, devs: &mut [H], mail: &Shared) -> io::Result<()> {
     let second = devs.len() - 1;
     if let Some((id, len)) = d.protocol.check {
@@ -1316,7 +1301,7 @@ fn stream<H: Hid>(d: &Driven, devs: &mut [H], mail: &Shared) -> io::Result<()> {
             _ => n.min(d.leds.into()),
         },
         |c| {
-            // the save goes once, after the start packets or when writing is turned on
+            // saved once, after the start packets or when writing is turned on
             let write = mail.0.lock().unwrap().write;
             if write && !saved {
                 for p in d.save() {
@@ -1359,8 +1344,7 @@ fn stream<H: Hid>(d: &Driven, devs: &mut [H], mail: &Shared) -> io::Result<()> {
     )
 }
 
-/// Sends the start packet where the layout has one and switches every effect channel to direct
-/// mode, then each frame: the lit channels' colours in the layout's order.
+/// Switches every effect channel to direct mode, then sends the lit channels of each frame.
 fn stream_aura(l: &aura::Layout, dev: &mut impl Hid, mail: &Shared) -> io::Result<()> {
     if l.start {
         send_aura(dev, &aura::start())?;
@@ -1397,8 +1381,7 @@ fn send_aura(dev: &mut impl Hid, packet: &[u8]) -> io::Result<()> {
     dev.write(packet)
 }
 
-/// Sends each frame of an MSI board as `msi::frame` builds it. Once the board is switched over,
-/// channels never lit no longer show its own effect.
+/// Sends each frame of an MSI board. Once switched over, channels never lit go dark.
 fn stream_msi(
     m: &msi::Board,
     mode: msi::Mode,
@@ -1433,7 +1416,7 @@ fn send_msi(dev: &mut impl Hid, report: &[u8]) -> io::Result<()> {
     dev.send_feature(report)
 }
 
-/// Sends each frame of an NZXT controller as `nzxt::frame` builds it.
+/// Sends each frame of an NZXT controller.
 fn stream_nzxt(pid: u16, fixed: &[u16], dev: &mut impl Hid, mail: &Shared) -> io::Result<()> {
     let mut out = Vec::new();
     pump(
@@ -1458,9 +1441,8 @@ fn stream_nzxt(pid: u16, fixed: &[u16], dev: &mut impl Hid, mail: &Shared) -> io
     )
 }
 
-/// Sends a Corsair hub its opening request, then each frame as `corsair::frame` builds it, 1 ms
-/// apart between channels and before the show. Each report takes the hubs' shared mutex `turn`
-/// for the report and its reply.
+/// Sends a Corsair hub its opening request, then each frame, with 1 ms before each channel and the
+/// show. The shared mutex `turn` is held for each report and its reply.
 fn stream_corsair(
     pid: u16,
     fixed: &[u16],
@@ -1496,11 +1478,10 @@ fn stream_corsair(
     )
 }
 
-/// Sends each frame of an ASRock board: every zone in one stream, so a frame goes out whole
-/// once any output is lit; outputs never lit stay dark.
+/// Sends each frame of an ASRock board, always whole: outputs never lit are dark.
 fn stream_asrock(l: &asrock::Layout, dev: &mut impl Hid, mail: &Shared) -> io::Result<()> {
     let board = l.board_leds() > 0;
-    // each output's ARGB header slot (none for the board's own LEDs)
+    // each output's ARGB header slot; none for the board's own LEDs
     let slots: Vec<Option<usize>> = std::iter::once(None)
         .filter(|_| board)
         .chain((0..3).filter(|&i| l.argb[i]).map(Some))
@@ -1535,8 +1516,7 @@ fn stream_asrock(l: &asrock::Layout, dev: &mut impl Hid, mail: &Shared) -> io::R
     )
 }
 
-/// Sends each frame of the RAM modules over the SMBus, the lit ones only, at most one
-/// frame every `RAM_FRAME_MS`: the bus is shared and slow.
+/// Sends the lit RAM modules of each frame over the SMBus, at most one frame every `RAM_FRAME_MS`.
 fn stream_ram(ram: &super::smbus::Ram, mail: &Shared) -> io::Result<()> {
     let modules = &ram.modules;
     let mut last = None::<Instant>;
@@ -1559,9 +1539,9 @@ fn stream_ram(ram: &super::smbus::Ram, mail: &Shared) -> io::Result<()> {
     )
 }
 
-/// Sends each frame of a Lian Li controller. A fan hub: each lit channel's reports, a short gap
-/// after each. A Strimer: its start reports once, then each lit cable's strips and show, at most
-/// one frame every `STRIMER_FRAME_MS` (faster frames stutter).
+/// Sends each frame of a Lian Li controller. A fan hub: each lit channel's reports, a gap after
+/// each. A Strimer: its start reports once, then each lit cable's strips and show, at most one
+/// frame every `STRIMER_FRAME_MS`.
 fn stream_lianli(kind: lianli::Kind, dev: &mut impl Hid, mail: &Shared) -> io::Result<()> {
     let checked = |p: &[u8]| {
         if lianli::allowed(p) {
@@ -1640,14 +1620,13 @@ fn stream_lianli(kind: lianli::Kind, dev: &mut impl Hid, mail: &Shared) -> io::R
     )
 }
 
-/// Reads skipped while waiting for a device's answer (unrelated input reports).
+/// Unrelated input reports skipped while waiting for a device's answer.
 const MAX_READS: usize = 10;
 
 /// Status reads, 20 ms apart, before a busy device's frame is given up.
 const READY_TRIES: usize = 50;
 
-/// Asks for the status input report shaped as `first` (the frame's first packet) until the byte
-/// at `at` is no longer `busy`.
+/// Reads the status report shaped as `first` until its byte `at` is no longer `busy`.
 fn ready(dev: &mut impl Hid, first: &[u8], (at, busy): (u8, u8)) -> io::Result<()> {
     let mut r = [0u8; 1024];
     for _ in 0..READY_TRIES {
@@ -1668,7 +1647,7 @@ fn send(d: &Driven, dev: &mut impl Hid, packet: &[u8], feature: bool) -> io::Res
     if feature {
         dev.send_feature(packet)?;
         if d.protocol.answers {
-            // the device's answer is read back and not checked
+            // the answer must be read; it is not checked
             let mut reply = [0u8; 1024];
             let reply = &mut reply[..packet.len()];
             reply[0] = packet[0];
@@ -1763,12 +1742,12 @@ mod tests {
     #[test]
     fn devices_match_on_their_collection_once_and_never_twice_over() {
         let list = [
-            hid(0x1532, 0x0241, 0, 1, 6), // another interface of the keyboard
+            hid(0x1532, 0x0241, 0, 1, 6), // another interface
             hid(0x1532, 0x0241, 2, 1, 2), // the lighting collection
-            hid(0x1532, 0x0241, 2, 1, 2), // listed twice: one device
-            hid(0x1532, 0x0053, 0, 1, 2), // a mouse that is also a lamp array
+            hid(0x1532, 0x0241, 2, 1, 2), // listed twice
+            hid(0x1532, 0x0053, 0, 1, 2), // also a lamp array
             hid(0x1532, 0x0053, 3, 0x59, 1),
-            hid(0x0B05, 0x1A70, 2, 0xFF01, 1), // its other interface
+            hid(0x0B05, 0x1A70, 2, 0xFF01, 1), // another interface
         ];
         let m = matching(&list, &[]);
         assert_eq!(m.len(), 1);
@@ -1788,7 +1767,7 @@ mod tests {
 
     #[test]
     fn a_device_writes_its_memory_once_and_only_when_turned_on() {
-        let d = &protocols::driven(0x1038, 0x1824)[0]; // Rival 3
+        let d = &protocols::driven(0x1038, 0x1824)[0];
         for write in [false, true] {
             let mail: Shared = Arc::default();
             {
@@ -1811,7 +1790,7 @@ mod tests {
             let mut m = mail.0.lock().unwrap();
             (m.colours, m.fresh, m.quit) = (vec![vec![[9, 8, 7]; 200]], vec![true], true);
         }
-        // G910: start and commit on the short-report collection, keys on the long one
+        // start and commit on the first collection, keys on the second
         let d = &protocols::driven(0x046D, 0xC335)[0];
         let mut devs = [Record::default(), Record::default()];
         stream(d, &mut devs, &mail).unwrap();
@@ -1822,7 +1801,7 @@ mod tests {
 
     #[test]
     fn a_device_that_answers_is_read_after_each_frame_report() {
-        let d = &protocols::driven(0x3282, 0x0005)[0]; // Everest 60
+        let d = &protocols::driven(0x3282, 0x0005)[0];
         let mail: Shared = Arc::default();
         {
             let mut m = mail.0.lock().unwrap();
@@ -1863,7 +1842,7 @@ mod tests {
 
     #[test]
     fn a_hub_sends_each_lit_channel_with_its_own_template() {
-        let d = &protocols::driven(0x1532, 0x0F1F)[0]; // Razer addressable controller
+        let d = &protocols::driven(0x1532, 0x0F1F)[0];
         let mail: Shared = Arc::default();
         {
             let mut m = mail.0.lock().unwrap();
@@ -1881,7 +1860,7 @@ mod tests {
         assert_eq!(&sent[1][..9], &[0, 0x84, 5, 5, 0, 80, 4, 5, 6]);
         assert_eq!(sent[1].len(), 321);
 
-        let d = &protocols::driven(0x2516, 0x1011)[0]; // Cooler Master ARGB controller
+        let d = &protocols::driven(0x2516, 0x1011)[0];
         {
             let mut m = mail.0.lock().unwrap();
             let mut colours = vec![Vec::new(); 4];
@@ -1936,7 +1915,7 @@ mod tests {
         wait_taken();
         {
             let mut m = lock.lock().unwrap();
-            (m.colours, m.fresh) = (vec![vec![[9, 8, 7]; 3]], vec![true]); // unchanged: not sent again
+            (m.colours, m.fresh) = (vec![vec![[9, 8, 7]; 3]], vec![true]); // unchanged
         }
         wake.notify_one();
         wait_taken();
@@ -2049,7 +2028,7 @@ mod tests {
             [
                 [0xCC, 0x60, 0, 0],    // info read
                 [0xCC, 0x32, 0x03, 0], // headers to streamed colours
-                [0xCC, 0x58, 0, 0],    // the header, held to its 32 LEDs
+                [0xCC, 0x58, 0, 0],    // cut to its 32 LEDs
                 [0xCC, 0x58, 57, 0],
                 [0xCC, 0x22, 0x04, 0], // the accent zone, static
                 [0xCC, 0x28, 0xFF, 0],
@@ -2102,7 +2081,7 @@ mod tests {
         wake.notify_one();
         let sent = t.join().unwrap();
         assert_eq!(sent[0], msi::config([3, 1, 1], true));
-        // the board's 7 LEDs dark (never lit), then the header, then one dark LED for header 2
+        // the board's 7 LEDs dark, the header, one dark LED for header 2
         assert_eq!(&sent[1][..5], &[0x53, 0x25, 0x06, 0x00, 0x00]);
         assert_eq!(&sent[1][26..38], &[5, 6, 7, 5, 6, 7, 5, 6, 7, 0, 0, 0]);
         assert_eq!(

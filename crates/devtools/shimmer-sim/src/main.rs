@@ -1,5 +1,6 @@
-//! Runs Shimmer RGB on a simulated PC and checks what comes out (`docs/simulation.md`):
-//! `tools/sim.ps1 <check>`. Nothing here reaches a real device, the app's own settings or the PC's.
+//! Runs the app on a simulated PC and checks its output (`docs/simulation.md`):
+//! `tools/sim.ps1 <check>`. Real devices, the app's own settings and the PC's settings are never
+//! touched.
 
 mod app;
 mod devices;
@@ -15,7 +16,7 @@ use std::path::PathBuf;
 
 type Check = (&'static str, fn(&mut World) -> Outcome);
 
-/// The checks by name, in the order they run.
+/// The checks by name, in running order.
 const CHECKS: [Check; 24] = [
     ("devices", device_list),
     ("smoke", smoke),
@@ -52,8 +53,7 @@ fn main() {
         return done.unwrap_or_else(|e| println!("{e}"));
     }
     if word == "serve" {
-        // "serve again" keeps the PC of the last run: its settings, layout and scenes; "closed"
-        // starts OpenRGB's server stopped
+        // "serve again" keeps the PC of the last run; "closed" starts OpenRGB's server stopped
         let dir = root.join("serve");
         let again = std::env::args().nth(2).is_some_and(|a| a == "again");
         let w = if again {
@@ -90,7 +90,7 @@ fn must(ok: bool, what: &str) -> Outcome {
     ok.then_some(()).ok_or_else(|| what.to_string())
 }
 
-/// The window on this PC's screen over a few simulated devices, for trying things by hand.
+/// The window on the real screen with a few simulated devices.
 fn play(w: &mut World) -> Outcome {
     let (boards, files) = (devices::boards(), devices::from_protocols());
     let mut some: Vec<_> = boards.iter().take(1).collect();
@@ -104,10 +104,10 @@ fn play(w: &mut World) -> Outcome {
     daemon.quit(w)
 }
 
-/// A simulated PC that keeps running with the window off screen, for driving by hand from
-/// another shell (`shimmer-sim ui <order>`). What the lights show is written to `lights.json`;
-/// lines added to `control` act: `list name:leds[:columns],...` (OpenRGB's devices, a grid with
-/// columns), `hang up` (OpenRGB's clients), `close` and `open` (its server), `stop`.
+/// Runs a simulated PC with the window off screen, driven from another shell with
+/// `shimmer-sim ui <order>`. The lights' colours go to `lights.json`. Lines added to `control` are
+/// orders: `list name:leds[:columns],...` (OpenRGB's devices), `hang up` (disconnects its clients),
+/// `close` and `open` (its server), `stop`.
 fn serve(w: &mut World) -> Outcome {
     let (boards, files) = (devices::boards(), devices::from_protocols());
     let named = |n: &str| files.iter().find(|d| d.name.contains(n));
@@ -123,19 +123,18 @@ fn serve(w: &mut World) -> Outcome {
         std::env::args().any(|a| a == "closed"),
     )?;
     println!("wled      {}", wled.address);
-    // a run before this one leaves its orders and its window's port
+    // clear the orders and the window port of an earlier run
     let _ = std::fs::write(w.dir.join("control"), "");
     let _ = std::fs::remove_file(w.dir.join("ui.port"));
-    // beside a lighting app on the conflict list the background program does not start: the
-    // window then runs alone and names the app
+    // the daemon does not start beside an app of the conflict list; the window then runs alone
     let daemon = Rgbd::start(w)
         .inspect_err(|e| println!("no daemon {e}"))
         .ok();
-    // the window takes one client at a time: leave it to `ui`
+    // the window takes one client at a time, and `ui` needs it
     let mut window = app::start(w, "shimmer-ui.exe", true)?;
     until("the window", 20.0, || w.file("ui.port").parse::<u16>().ok())?;
     println!("ready     {}", w.dir.display());
-    // what each light shows now, newest frame per OpenRGB device
+    // writes the newest colours of each light
     let show = |w: &World| {
         let frames = wled.frames.lock().unwrap();
         let age = frames.last().map(|f| f.0.elapsed().as_millis());
@@ -157,7 +156,6 @@ fn serve(w: &mut World) -> Outcome {
         for line in &lines[done.min(lines.len())..] {
             match line.split_once(' ').unwrap_or((line, "")) {
                 ("list", zones) => {
-                    // name:LEDs, or name:LEDs:columns for a grid
                     let zones: Vec<(&str, u32, u32)> = zones
                         .split(',')
                         .filter_map(|z| {
@@ -173,7 +171,6 @@ fn serve(w: &mut World) -> Outcome {
                     server.list(&zones);
                 }
                 ("hang", _) => server.hang_up(),
-                // OpenRGB's server stopped and started again
                 ("close", _) => {
                     server
                         .closed
@@ -198,8 +195,9 @@ fn serve(w: &mut World) -> Outcome {
     }
 }
 
-/// Sends one order to the window of `serve` and prints the answer; `tree [text]` prints the
-/// elements (holding `text`) one a line, `click <label>` clicks the first so labelled.
+/// Sends one order to the window of `serve` and prints the answer. `tree [text]` prints the
+/// elements that contain `text`, one a line; `click <label>` clicks the first element with that
+/// label.
 fn ui(dir: &std::path::Path, order: &str) -> Outcome {
     use std::io::{BufRead, Write};
     let port = std::fs::read_to_string(dir.join("ui.port")).map_err(|e| e.to_string())?;
@@ -266,7 +264,7 @@ fn ui(dir: &std::path::Path, order: &str) -> Outcome {
     Ok(())
 }
 
-/// Every device the app's data knows can be made, each with one entry per collection.
+/// Every device of the app's data can be made and has a collection.
 fn device_list(_: &mut World) -> Outcome {
     let (boards, files) = (devices::boards(), devices::from_protocols());
     println!(
@@ -287,8 +285,8 @@ fn device_list(_: &mut World) -> Outcome {
     )
 }
 
-/// The simulation itself works: a board, a USB device and a WLED light are found and lit, the
-/// window shows them, a device can be unplugged, and Quit turns everything dark.
+/// A board, a USB device and a WLED light are found and lit, the window shows them, a device can be
+/// unplugged, and Quit ends the daemon.
 fn smoke(w: &mut World) -> Outcome {
     let (boards, files) = (devices::boards(), devices::from_protocols());
     let board = &boards[0];
@@ -377,8 +375,7 @@ fn smoke(w: &mut World) -> Outcome {
     must(crash.is_empty(), &format!("crashes: {crash}"))
 }
 
-/// A row of `leds` LEDs across a canvas 320 pixels wide, for output `header`.
-/// An output set up with one strip of `leds` in the middle of the canvas.
+/// An output with one strip of `leds` in the middle of the canvas.
 fn strip(number: u8, address: String, leds: u16) -> shimmer_config::HeaderSetup {
     shimmer_config::HeaderSetup {
         number,
@@ -395,6 +392,7 @@ fn strip(number: u8, address: String, leds: u16) -> shimmer_config::HeaderSetup 
     }
 }
 
+/// A row of `leds` LEDs across the canvas, for output `header`.
 fn across(header: u8, leds: u16) -> Command {
     let at = |i| [f32::from(i) * 319.0 / f32::from(leds - 1), 90.0];
     Command::Layout {
@@ -406,9 +404,8 @@ fn across(header: u8, leds: u16) -> Command {
     }
 }
 
-/// The rest of the simulation works: sound and screen reach the effects, sleep and wake reach a
-/// device, a device that refuses is reported and lit again once mended, and OpenRGB's server
-/// takes over.
+/// Sound and screen reach the effects, sleep and wake reach a device, a refusing device is reported
+/// and lit again once it accepts, and OpenRGB's server takes over.
 fn parts(w: &mut World) -> Outcome {
     let files = devices::from_protocols();
     let device = files
@@ -455,7 +452,7 @@ fn parts(w: &mut World) -> Outcome {
     let mut white = Kind::Solid.defaults();
     white.colour = [255, 255, 255];
     link.send(Command::Effect(Some(white.clone())));
-    // colour packets: command 0B, a row of keys from byte 13
+    // colour packets: command 0B at byte 8, colours from byte 13
     let last = |w: &World| {
         let sent = w.sent(device.vid, device.pid);
         let colours = sent.iter().rev().find(|r| r.2.get(8) == Some(&0x0B))?;
@@ -508,8 +505,7 @@ fn parts(w: &mut World) -> Outcome {
     daemon.quit(w)
 }
 
-/// Started at sign-in before the taskbar takes icons: the program runs on, lights a device, and
-/// adds its icon once it can.
+/// Without a taskbar the daemon runs and lights a device, and it adds its icon once there is one.
 fn sign_in(w: &mut World) -> Outcome {
     w.set("taskbar", json!(false))?;
     let wled = lights::Wled::start(30)?;
@@ -535,14 +531,14 @@ fn sign_in(w: &mut World) -> Outcome {
     must(crash.is_empty(), &format!("crashes: {crash}"))
 }
 
-/// The crash record is empty.
+/// Fails when the crash record has text.
 fn no_crash(w: &World) -> Outcome {
     let crash = w.file("settings/crash.txt");
     must(crash.is_empty(), &format!("crashes: {crash}"))
 }
 
-/// Started on the settings files of 0.1.0-beta.1: the device lights by itself, and the scenes,
-/// the schedule and the preferences are all there.
+/// Settings files of version 0.1.0-beta.1 are read: the lighting, scenes, schedule and brightness
+/// are kept.
 fn update(w: &mut World) -> Outcome {
     const OLD: &str = "../../../crates/control/shimmer-config/tests/0.1.0-beta.1";
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
@@ -561,10 +557,10 @@ fn update(w: &mut World) -> Outcome {
     write(w, "setup.toml", text(toml::to_string(&setup))?)?;
     write(w, "scenes.toml", text(toml::to_string(&backup.scenes))?)?;
     let mut schedule = backup.schedule.clone();
-    schedule.on = false; // the effect that ran, whatever the hour
+    schedule.on = false; // so that the saved effect runs at any hour
     schedule.rule.clear();
     write(w, "schedule.toml", text(toml::to_string(&schedule))?)?;
-    // under the name this version gave it
+    // `board-lighting.toml` is that version's name of `lighting.toml`
     write(w, "board-lighting.toml", old("lighting.toml")?)?;
     write(w, "preferences.toml", old("preferences.toml")?)?;
     let mut daemon = Rgbd::start(w)?;
@@ -587,7 +583,6 @@ fn update(w: &mut World) -> Outcome {
     drop(link);
     let mut window = Window::open(w)?;
     window.click("Scenes")?;
-    // the list in the bar, beside its label
     std::thread::sleep(std::time::Duration::from_millis(500));
     for order in [
         "press 355 28",
@@ -616,7 +611,7 @@ fn update(w: &mut World) -> Outcome {
     must(daemon.runs(), "the background program stopped")?;
     drop(window);
     daemon.quit(w)?;
-    // the files as the version before left them are kept
+    // the earlier files are backed up
     must(
         w.file("settings/backups/earlier version/board-lighting.toml") == old("lighting.toml")?
             && w.file("settings/backups/earlier version/scenes.toml")
@@ -626,8 +621,8 @@ fn update(w: &mut World) -> Outcome {
     no_crash(w)
 }
 
-/// Every settings file damaged: both programs start, say so, and keep a copy of each file they
-/// write over.
+/// With every settings file damaged both programs start and report it, and each file is copied
+/// before it is replaced.
 fn damaged(w: &mut World) -> Outcome {
     const BROKEN: &str = "not [ a = settings file";
     let files = [
@@ -678,8 +673,8 @@ fn damaged(w: &mut World) -> Outcome {
     no_crash(w)
 }
 
-/// A device unplugged while an effect runs and while the PC sleeps is lit again once back, the
-/// others light on meanwhile, and the window outlives the background program.
+/// A device unplugged during an effect or during sleep is lit again once back, the others stay lit,
+/// and the window outlives the daemon.
 fn mishaps(w: &mut World) -> Outcome {
     let files = devices::from_protocols();
     let device = files
@@ -695,7 +690,7 @@ fn mishaps(w: &mut World) -> Outcome {
         _ => None,
     })?;
     let usb = shimmer_config::FIRST_USB;
-    // in the setup file as well, for the start after the crash
+    // also in the setup file, for the start after the kill
     let setup = shimmer_config::Setup {
         header: vec![
             strip(4, wled.address.clone(), 30),
@@ -734,7 +729,7 @@ fn mishaps(w: &mut World) -> Outcome {
     drop(link);
     let mut window = Window::open(w)?;
     std::thread::sleep(std::time::Duration::from_secs(1));
-    drop(daemon); // killed, as a crash would
+    drop(daemon); // killed
     until("the window saying so", 10.0, || {
         let all = window.tree().ok()?;
         all.iter()
@@ -746,27 +741,28 @@ fn mishaps(w: &mut World) -> Outcome {
             .then_some(())
     })?;
     drop(window);
-    // opened again, the window starts it and the lights resume
+    // a new window starts the daemon, and the lights resume
     let (frames, sent) = (wled.frames.lock().unwrap().len(), count(w));
     let window = Window::open(w)?;
     let lit = until("lights after a crash", 15.0, || {
         (wled.frames.lock().unwrap().len() > frames + 10 && count(w) > sent + 20).then_some(())
     });
     drop(window);
-    // the window started it, so it is not stopped with this check
+    // the window started this daemon, so it has to be quit here
     w.event("quit")?;
     until("quitting", 10.0, || (!app::serving()).then_some(()))?;
     lit?;
     no_crash(w)
 }
 
-/// Whether the light shows `rgb` on every LED.
+/// Whether every LED of the light shows `rgb`.
 fn all(wled: &lights::Wled, rgb: [u8; 3]) -> Option<()> {
     let c = wled.shown();
     (!c.is_empty() && c.iter().all(|&l| l == rgb)).then_some(())
 }
 
-/// Each kind of rule shows its lighting while its condition holds, and the light goes back after.
+/// Each kind of rule shows its lighting while its condition holds, and then the own lighting
+/// returns.
 fn rules(w: &mut World) -> Outcome {
     use shimmer_api::{Lighting, Rule, Schedule, When};
     let wled = lights::Wled::start(30)?;
@@ -821,7 +817,7 @@ fn rules(w: &mut World) -> Outcome {
         until(&format!("back after {when:?}"), 5.0, || all(&wled, own))?;
     }
     drop(link);
-    // a display connected while its rule is open can be picked at once
+    // a display connected while its rule is open joins the list
     w.set("displays", json!(["DELL U2720Q"]))?;
     let mut window = Window::open(w)?;
     window.click("Automation")?;
@@ -830,7 +826,7 @@ fn rules(w: &mut World) -> Outcome {
     std::thread::sleep(std::time::Duration::from_secs(3));
     window.click("Display")?;
     window.shot(&w.dir.join("displays.png"))?;
-    // from LG TV, the rule's own, one up to the new one
+    // one up from the rule's own display
     window.order("key Up")?;
     window.order("key Return")?;
     until("the rule holds by its new display", 8.0, || {
@@ -848,11 +844,11 @@ fn rules(w: &mut World) -> Outcome {
     no_crash(w)
 }
 
-/// A period from half an hour before sunset: dark before it, lit after it, moved with the season,
+/// A period that starts half an hour before sunset: off before it, on after it, moved by the date,
 /// and shown in the window.
 fn sun(w: &mut World) -> Outcome {
     use shimmer_api::{Lighting, Period, Schedule, Sun};
-    // New York: sunset at 20:31 on day 172 (summer time), 16:32 on day 355
+    // New York: sunset at 20:31 on day 172 (UTC-4), 16:32 on day 355 (UTC-5)
     w.set("zone", json!("Eastern Standard Time"))?;
     w.set("date", json!([172, -240]))?;
     w.set("clock", json!(19 * 3600))?;
@@ -897,7 +893,7 @@ fn sun(w: &mut World) -> Outcome {
     until("the own lighting before it", 5.0, || {
         all(&wled, Kind::Solid.defaults().colour)
     })?;
-    // the clock is looked at every 20 s, and at once after a wake
+    // the daemon reads the clock every 20 s and after a wake
     w.set("clock", json!((u32::from(summer) + 1) * 60))?;
     w.event("wake")?;
     until("the period after it", 5.0, || all(&wled, [200, 0, 0]))?;
@@ -908,7 +904,7 @@ fn sun(w: &mut World) -> Outcome {
     let mut window = Window::open(w)?;
     window.click("Schedule")?;
     std::thread::sleep(std::time::Duration::from_millis(700));
-    // Monday evening on the week
+    // the Monday evening period
     for order in ["press 850 103", "release 850 103"] {
         window.order(order)?;
     }
@@ -927,7 +923,7 @@ fn sun(w: &mut World) -> Outcome {
     no_crash(w)
 }
 
-/// Runs `shimmerctl` in world `w`: what it printed, or its complaint.
+/// Runs `shimmerctl` in world `w`; returns its output or its error.
 fn ctl(w: &World, words: &str) -> Outcome<String> {
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let out = std::process::Command::new(exe.with_file_name("shimmerctl.exe"))
@@ -942,9 +938,9 @@ fn ctl(w: &World, words: &str) -> Outcome<String> {
     }
 }
 
-/// `shimmerctl` sets a colour and tells what shows; the off timer turns the lights dark at its end
-/// (a simulated minute is a second), and a colour by hand, the hotkey's switch or a wake brings
-/// them back.
+/// `shimmerctl` sets a colour and reports the state. The off timer turns the lights dark at its end
+/// (a simulated minute is a second); a colour set by hand, the lights switch or a wake turns them
+/// on.
 fn timer(w: &mut World) -> Outcome {
     let wled = lights::Wled::start(30)?;
     let daemon = Rgbd::start(w)?;
@@ -1009,9 +1005,9 @@ fn timer(w: &mut World) -> Outcome {
     no_crash(w)
 }
 
-/// The shuffle shows an effect and a scene in turn (a simulated minute is a second), waits while a
-/// rule shows, goes on after a restart, and stops when something else is picked by hand; the
-/// lights switch turns them dark and back.
+/// The shuffle alternates an effect and a scene (a simulated minute is a second), waits under a
+/// rule, resumes after a restart and stops when another effect is picked. The lights switch turns
+/// the lights off and on.
 fn shuffle(w: &mut World) -> Outcome {
     use shimmer_api::{Layer, Lighting, Rule, Scene, Schedule, Shuffle, When};
     let wled = lights::Wled::start(30)?;
@@ -1049,7 +1045,7 @@ fn shuffle(w: &mut World) -> Outcome {
         _ => None,
     })?;
     until("the effect's turn", 6.0, || all(&wled, blue))?;
-    // a setting of the effect that shows is no other effect
+    // a changed setting of the running effect does not stop the shuffle
     link.send(Command::Effect(Some(solid(green))));
     until("a changed setting", 2.0, || all(&wled, green))?;
     until("the scene's turn", 6.0, || all(&wled, red))?;
@@ -1104,8 +1100,8 @@ fn shuffle(w: &mut World) -> Outcome {
     no_crash(w)
 }
 
-/// A device whose start takes the program down is found and left alone, with a Windows
-/// notification and the other device lit, until it is turned off and on again.
+/// A device whose start crashes the daemon is found and left alone, with a notification and the
+/// other device lit, until it is turned off and on again.
 fn crash(w: &mut World) -> Outcome {
     let files = devices::from_protocols();
     let named = |n: &str| (files.iter().find(|d| d.name.contains(n))).ok_or("no such device");
@@ -1132,7 +1128,7 @@ fn crash(w: &mut World) -> Outcome {
         })
         .map_err(|e| e.to_string())?,
     )?;
-    // it goes down with both starting, then with the one to blame
+    // the first crash starts both devices, the second only the faulty one
     for _ in 0..2 {
         let mut p = app::start(w, "rgbd.exe", false)?;
         until("the crash", 10.0, || p.try_wait().ok().flatten())?;
@@ -1159,7 +1155,7 @@ fn crash(w: &mut World) -> Outcome {
         "the other device was blamed",
     )?;
     must(sent(w, bad) == before.0, "the held device was written to")?;
-    // mended, then turned off and on
+    // repaired, then turned off and on
     w.plug(&[bad, good])?;
     let link = Link::open();
     let network = |on: bool| {
@@ -1183,10 +1179,10 @@ fn crash(w: &mut World) -> Outcome {
     no_crash(w)
 }
 
-/// A picture added on the Effects page plays across the devices at once; a file that is no picture
-/// is refused, and the lighting stays.
+/// A picture added on the Effects page plays on the devices; a file that is not a picture is
+/// refused and changes nothing.
 fn picture(w: &mut World) -> Outcome {
-    // 40 by 20 pixels, red on the left and blue on the right, as a 24-bit BMP
+    // a 24-bit BMP of 40 by 20 pixels, red on the left and blue on the right
     let (across_px, down) = (40_u32, 20_u32);
     let mut bmp = b"BM".to_vec();
     for v in [54 + across_px * down * 3, 0, 54, 40, across_px, down] {
@@ -1247,8 +1243,8 @@ fn picture(w: &mut World) -> Outcome {
     no_crash(w)
 }
 
-/// A renamed scene has its new name on every page and in every file that names it, also when the
-/// rename is undone; a taken name gets a number, and what was typed counts however typing ends.
+/// A renamed scene has its new name on every page and in every file, also after an undo. A taken
+/// name gets a number, and a typed name counts without Enter.
 fn names(w: &mut World) -> Outcome {
     use shimmer_api::{Layer, Lighting, Rule, Scene, Schedule, Shuffle, When};
     let scene = |name: &str| Scene {
@@ -1292,8 +1288,8 @@ fn names(w: &mut World) -> Outcome {
     )?;
     let daemon = Rgbd::start(w)?;
     let mut window = Window::open(w)?;
-    let pause = || std::thread::sleep(std::time::Duration::from_millis(900)); // a step of its own
-    // on every page and in every file that names the scene
+    let pause = || std::thread::sleep(std::time::Duration::from_millis(900)); // above `BURST`
+    // checks every page and file that names the scene
     let everywhere = |window: &mut Window, w: &World, new: &str, old: &str| -> Outcome {
         for (page, says) in [
             ("Scenes", new.to_string()),
@@ -1322,29 +1318,29 @@ fn names(w: &mut World) -> Outcome {
         }
         window.click("Scenes")
     };
-    // the first scene, from the empty picker in the bar
+    // picks the first scene in the picker
     window.click("Scenes")?;
     window.order("press 345 24")?;
     window.order("release 345 24")?;
     window.order("key Return")?;
-    everywhere(&mut window, w, "Evening", "TV")?;
+    everywhere(&mut window, w, "Evening", "Night")?;
     window.click("Rename this scene")?;
-    window.order("type TV")?;
+    window.order("type Night")?;
     window.order("key Return")?;
-    everywhere(&mut window, w, "TV", "Evening")?;
+    everywhere(&mut window, w, "Night", "Evening")?;
     window.shot(&w.dir.join("names.png"))?;
     pause();
-    // a taken name gets a number, and what was typed counts without Enter
+    // a taken name, without Enter
     window.click("Rename this scene")?;
     window.order("type Gaming")?;
     window.click("Rename this scene")?;
-    everywhere(&mut window, w, "Gaming (2)", "TV")?;
+    everywhere(&mut window, w, "Gaming (2)", "Night")?;
     pause();
     window.click("Rename this scene")?;
     window.order("type Films")?;
     window.click("Effects")?;
     everywhere(&mut window, w, "Films", "Gaming (2)")?;
-    for back in ["Gaming (2)", "TV", "Evening"] {
+    for back in ["Gaming (2)", "Night", "Evening"] {
         window.click("Undo")?;
         everywhere(&mut window, w, back, "Films")?;
     }
@@ -1353,11 +1349,12 @@ fn names(w: &mut World) -> Outcome {
     no_crash(w)
 }
 
-/// Undo and Redo on the Scenes page, by button and by key, and a list worked with the keys alone.
+/// Undo and Redo on the Scenes page by button and key, the theme settings, and a list used with the
+/// keyboard.
 fn editing(w: &mut World) -> Outcome {
     let daemon = Rgbd::start(w)?;
     let mut window = Window::open(w)?;
-    let pause = || std::thread::sleep(std::time::Duration::from_millis(900)); // a step of its own
+    let pause = || std::thread::sleep(std::time::Duration::from_millis(900)); // above `BURST`
     let saved = |w: &World| -> Vec<String> {
         let file = w.file("settings/scenes.toml");
         let all: shimmer_config::Scenes = toml::from_str(&file).unwrap_or_default();
@@ -1393,7 +1390,7 @@ fn editing(w: &mut World) -> Outcome {
     }
     scenes(w, "Ctrl+Z", &["Scene 1"])?;
 
-    // the light variant, at once and kept
+    // the light variant is saved
     window.order("size 1280 800")?;
     window.click("Settings")?;
     window.click("General")?;
@@ -1405,7 +1402,7 @@ fn editing(w: &mut World) -> Outcome {
     })?;
     pause();
     window.shot(&w.dir.join("light.png"))?;
-    // another theme, picked with the keys, kept beside the colour
+    // a theme picked with the keyboard is saved beside it
     let theme = |window: &mut Window| -> Outcome<(f64, f64)> {
         until("the themes", 5.0, || {
             let all = window.tree().ok()?;
@@ -1456,7 +1453,7 @@ fn editing(w: &mut World) -> Outcome {
     pause();
     let now = value(&mut window)?.0;
     must(now != held, "Enter chose nothing")?;
-    // closed again, with the keys back on the list itself
+    // the closed list still has the keyboard focus
     window.order("key Up")?;
     pause();
     must(value(&mut window)?.0 == held, "the keys did not come back")?;
@@ -1465,8 +1462,7 @@ fn editing(w: &mut World) -> Outcome {
     no_crash(w)
 }
 
-/// A WLED light found on the network from the Devices page: nothing typed, its own name and LED
-/// count taken, and lit at once.
+/// A WLED light found on the network is set up with its own name and LED count and is lit.
 fn find(w: &mut World) -> Outcome {
     let wled = lights::Wled::start(48)?;
     let daemon = Rgbd::start(w)?;
@@ -1505,7 +1501,7 @@ fn find(w: &mut World) -> Outcome {
     no_crash(w)
 }
 
-/// One click on the tray icon opens the window, and so does a double-click, once.
+/// A click and a double-click on the tray icon each open one window.
 fn tray(w: &mut World) -> Outcome {
     let daemon = Rgbd::start(w)?;
     let opened = |w: &World| w.file("opened.log").lines().count();
@@ -1523,8 +1519,8 @@ fn tray(w: &mut World) -> Outcome {
     no_crash(w)
 }
 
-/// A newer version is told of once in a notification while no window is open, and a click on it
-/// opens Settings, Updates; nothing is looked for once the daily look is off.
+/// A newer version is announced once while no window is open, and a click on the notification opens
+/// Settings, Updates. With the daily check off nothing is announced.
 fn release(w: &mut World) -> Outcome {
     let file = |end: &str| {
         let url = format!("https://github.com/Armin-GS/shimmer-rgb/x{end}");
@@ -1572,10 +1568,8 @@ fn release(w: &mut World) -> Outcome {
     no_crash(w)
 }
 
-/// Every maker's light found, paired where it has to be, lit in the effect's colour through its
-/// own commands, and given back as it was at Quit; its key stays out of the setup.
-/// A light becomes a backlight on the Devices page; its zones are pulled, opened, numbered and
-/// carried to another canvas on the Layout page, and copy the screen where they are.
+/// A light becomes a backlight on the Devices page. On the Layout page its zones are pulled,
+/// opened, numbered and moved to another canvas, and they follow the screen.
 fn backlight(w: &mut World) -> Outcome {
     use shimmer_config::Setup;
     let wled = lights::Wled::start(12)?;
@@ -1639,7 +1633,7 @@ fn backlight(w: &mut World) -> Outcome {
 
     window.click("Layout")?;
     window.click("TV zone 1")?;
-    // a zone beside the middle of the screen holds a little of the blend from red to blue
+    // zones beside the middle of the screen hold a little of the other colour
     let near = |a: [u8; 3], b: [u8; 3]| (0..3).all(|i| a[i].abs_diff(b[i]) <= 16);
     let shows = |what: &str, want: &[(usize, [u8; 3])]| {
         until(what, 5.0, || {
@@ -1661,7 +1655,7 @@ fn backlight(w: &mut World) -> Outcome {
         (11, red),
     ];
     shows("each zone in the colour beside it", &halves)?;
-    // half the value is about a fifth of the light, on a screen and so on its backlight
+    // half the value is about a fifth of the light
     w.set("screen", json!([[128, 128, 128]]))?;
     shows(
         "a grey as bright as the screen's",
@@ -1670,8 +1664,8 @@ fn backlight(w: &mut World) -> Outcome {
     w.set("screen", json!([[255, 0, 0], [0, 0, 255]]))?;
     shows("red and blue again", &halves)?;
 
-    // the start of the top pulled in: its zone alone is lit meanwhile, then both ends and the
-    // bottom have moved, in one step back with Undo
+    // pulling the start of the top lights its zone alone, moves both ends of the top and bottom,
+    // and is one undo step
     let (x, y) = middle(&mut window, "Top start")?;
     let (end, _) = middle(&mut window, "Top end")?;
     let long = end - x;
@@ -1693,7 +1687,7 @@ fn backlight(w: &mut World) -> Outcome {
     pause(700);
     window.shot(&w.dir.join("pulled.png"))?;
     println!("        a step of the drag takes {slowest} ms at most");
-    // a step draws the whole window, which this build does slowly
+    // a step draws the whole window
     must(
         slowest < 500,
         &format!("a step of the drag took {slowest} ms"),
@@ -1714,7 +1708,7 @@ fn backlight(w: &mut World) -> Outcome {
     window.click("Redo")?;
     kept(w, "the pull redone", &ends(1, 0.2, 0.8))?;
 
-    // a border opened with its chain
+    // opens a border with its chain button
     let (x, y) = middle(&mut window, "Top border 2")?;
     window.order(&format!("move {x} {y}"))?;
     window.click("Let these two zones part or overlap")?;
@@ -1726,7 +1720,7 @@ fn backlight(w: &mut World) -> Outcome {
         c.zones().is_some_and(|b| !b.open(1, 2))
     })?;
 
-    // zone 1 at the right end of the top, and the other way round
+    // zone 1 at the right end of the top, then the other direction
     window.click("Pick zone 1")?;
     shows("zone 1 lit", &[(0, lit), (1, dark)])?;
     window.shot(&w.dir.join("pick.png"))?;
@@ -1744,7 +1738,7 @@ fn backlight(w: &mut World) -> Outcome {
         "the screen in the new order",
         &[(0, blue), (2, red), (3, red)],
     )?;
-    // a film's black bars: the zones above and below keep the picture's colours
+    // black bars: the zones above and below keep the picture's colours
     w.set("film_bars", json!(4))?;
     pause(2500);
     let film = [(0, blue), (2, red), (6, red), (9, blue)];
@@ -1756,7 +1750,7 @@ fn backlight(w: &mut World) -> Outcome {
     window.click("Stop Run a light from 1 to 12")?;
     shows("the screen after it", &[(0, blue), (3, red)])?;
 
-    // carried by its name onto the other canvas
+    // dragged by its name onto the other canvas
     let (x, y) = middle(&mut window, "TV zone 1")?;
     let (to, down) = middle(&mut window, "Space 1")?;
     window.order(&format!("press {x} {y}"))?;
@@ -1778,8 +1772,8 @@ fn backlight(w: &mut World) -> Outcome {
     daemon.quit(w)
 }
 
-/// A backlight with red and green swapped, a weak blue and a gamma of its own is matched to the
-/// screen by someone who only compares hues; afterwards colours it never saw look right too.
+/// A backlight with red and green swapped, a weak blue and a gamma of 1.8 is matched to the screen
+/// by comparing hues only; then colours outside the matching are right too.
 fn match_screen(w: &mut World) -> Outcome {
     use shimmer_config::{Setup, tune};
     let wled = lights::Wled::start(12)?;
@@ -1798,8 +1792,7 @@ fn match_screen(w: &mut World) -> Outcome {
     Link::open().send(Command::Effect(Some(Kind::Screen.defaults())));
     let mut window = Window::open(w)?;
     let pause = |ms| std::thread::sleep(std::time::Duration::from_millis(ms));
-    // hue and paleness (CIE u' and v') of light from a red, green and blue at these points (CIE x
-    // and y) and strengths: LEDs as in strips, and a screen's
+    // CIE u' and v' of light from a red, green and blue with these CIE x and y and strengths
     let hue = |light: [f32; 3], points: [[f32; 3]; 3]| {
         let mut sum = [0.0f32; 3];
         for (l, [x, y, strong]) in light.into_iter().zip(points) {
@@ -1829,7 +1822,7 @@ fn match_screen(w: &mut World) -> Outcome {
         let s: Setup = toml::from_str(&w.file("settings/setup.toml")).ok()?;
         (s.header.iter().find(|h| h.number == n)?.component.first()).cloned()
     };
-    // colours the matching does not use, as the wall shows them
+    // the largest hue error over colours the matching does not use
     let unseen = |w: &mut World, what: &str| -> Result<f32, String> {
         let mut most = 0.0f32;
         for c in [[230, 60, 30], [40, 170, 60], [120, 120, 120], [90, 60, 200]] {
@@ -1858,7 +1851,7 @@ fn match_screen(w: &mut World) -> Outcome {
     window.click("Swap red and green")?;
     window.click("They are")?;
 
-    // looks for the spot of the pad where the wall is closest to the screen's colour
+    // searches the pad for the spot where the wall is closest to the screen's colour
     let find = |window: &mut Window, shown: [u8; 3]| -> Result<f32, String> {
         let at = until("the pad", 5.0, || {
             let all = window.tree().ok()?;
@@ -1933,7 +1926,7 @@ fn match_screen(w: &mut World) -> Outcome {
     )?;
     window.shot(&w.dir.join("after.png"))?;
 
-    // left with Esc: all as it was
+    // Esc changes nothing
     window.click("Match again")?;
     zones("the test again", [0, 255, 0])?;
     window.order("key Escape")?;
@@ -1948,6 +1941,8 @@ fn match_screen(w: &mut World) -> Outcome {
     daemon.quit(w)
 }
 
+/// Every smart light is found, paired where needed, lit through its own commands and restored at
+/// Quit. Keys stay out of the setup file.
 fn network(w: &mut World) -> Outcome {
     let lights = smart::Lights::start()?;
     w.set("network", lights.network.clone())?;
@@ -1996,7 +1991,7 @@ fn network(w: &mut World) -> Outcome {
         }
         shows(&mut window, &format!("{leds} set up"))?;
     }
-    // the zone finder: one more than the light has, and it stops taking frames; back by one, it goes on
+    // one zone more than the light has stops its frames; one less starts them again
     window.click("Govee H619A 724E")?;
     std::thread::sleep(std::time::Duration::from_millis(600));
     window.shot(&w.dir.join("zones.png"))?;
@@ -2041,8 +2036,8 @@ fn network(w: &mut World) -> Outcome {
         Ok::<(), String>(())
     };
     show([255, 0, 0])?;
-    // their own apps take lights over while colours stand still: they come back by themselves,
-    // and those switched off there stay off until they are on again
+    // lights taken over by another app come back by themselves; those switched off stay off until
+    // they are on again
     let taken = [("Govee", &lights.govee), ("Nanoleaf", &lights.nanoleaf)];
     let off = [
         ("Hue", &lights.hue),
@@ -2081,7 +2076,7 @@ fn network(w: &mut World) -> Outcome {
     window.click("Effects")?;
     std::thread::sleep(std::time::Duration::from_millis(300));
     drop(window);
-    // and also under an effect that never stands still
+    // also under a moving effect
     let link = Link::open();
     link.send(Command::Effect(Some(Kind::RainbowWave.defaults())));
     std::thread::sleep(std::time::Duration::from_secs(1));
@@ -2105,7 +2100,7 @@ fn network(w: &mut World) -> Outcome {
         "a key is not where it belongs",
     )?;
     daemon.quit(w)?;
-    // as each was before
+    // each light as it was before
     let last = |l: &std::sync::Mutex<smart::Told>| l.lock().unwrap().last.clone();
     for (maker, light, back) in [
         ("Govee", &lights.govee, "uwABsQAL"),
@@ -2128,7 +2123,8 @@ fn network(w: &mut World) -> Outcome {
     no_crash(w)
 }
 
-/// The Screen effect follows a picture sent to this PC: ports, connection, HDR and the Inputs page.
+/// The Screen effect follows a picture sent over the network: ports, connection, HDR and the Inputs
+/// page.
 fn remote_picture(w: &mut World) -> Outcome {
     let wled = lights::Wled::start(30)?;
     w.set("screen", json!([[0, 255, 0]]))?;

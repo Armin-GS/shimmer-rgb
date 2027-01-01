@@ -1,7 +1,5 @@
 # Project structure
 
-How the repository is organized, the dependency rule between layers, and where a new feature goes.
-
 ## Top level
 
 | Folder | Holds |
@@ -10,18 +8,19 @@ How the repository is organized, the dependency rule between layers, and where a
 | `apps/<app>` | Rust binaries; each one only wires libraries together |
 | `ui/` | Presentation only, in Slint: `screens/`, `components/`, `theme/` (colours, spacing, fonts), `icons/`. No logic |
 | `data/devices/` | Device database, one file per brand (generated, committed) |
-| `data/protocols/` | Packet templates of one protocol each and the devices they drive; a device family that fits the template fields needs only a file here |
+| `data/protocols/` | Packet templates of one protocol each and the devices they drive |
 | `data/boards/` | Motherboard header layouts |
 | `data/probed.toml` | Devices found by bus probing or on the network (no USB or PCI ID) |
-| `effects/` | Example user effects: `waves`, `reactive` (sound, screen and games) and `leaky` (a leak test) |
+| `effects/` | User effects: `waves`, `reactive` (sound, screen and games) and `leaky` (a leak test) |
 | `packaging/` | Package identity for `rgbd.exe`, its manifest and resources, the PawnIO modules, the read-me shipped in the package |
-| `tools/` | Developer scripts: toolchain (`env.ps1`, `env.sh`), `package.ps1`, `identity.ps1`, `build-effect.ps1`, `soak.ps1`, `sim.ps1` |
+| `tools/` | Developer scripts: toolchain (`env.ps1`, `env.sh`), `package.ps1`, `identity.ps1`, `build-effect.ps1`, `soak.ps1`, `exit-check.ps1`, `sim.ps1`, `test-installer.ps1`, `link_icon.rs` |
 | `docs/` | Reference notes (`index.md`) |
+| `site/` | The website; `devices.json` is generated |
 
 ## Layers
 
-A crate may depend only on crates in its own layer or lower ones. Apps sit on top and may use
-anything. The window talks to the daemon only through `interface/shimmer-api`.
+A crate may depend only on crates in its own layer or lower ones; apps may use anything.
+The window talks to the daemon only through `interface/shimmer-api`.
 
 | # | Layer | Crate | Owns |
 |---|---|---|---|
@@ -54,7 +53,7 @@ anything. The window talks to the daemon only through `interface/shimmer-api`.
 | A device ecosystem reached through another system | `shimmer-devices/src/providers/<name>.rs` |
 | A safety limit | `shimmer-safety`, never inside a driver or effect |
 | A built-in effect | `shimmer-effects` |
-| An example user effect | `effects/<effect>/` (`effects-sdk.md`) |
+| A user effect | `effects/<effect>/` (`effects-sdk.md`) |
 | An input source or game | `shimmer-inputs`, with its simulated source in its `sim.rs` |
 | A setting | `shimmer-config`, a command in `shimmer-api`, a row in `ui/screens/settings.slint` |
 | A page | `ui/screens/`, commands in `shimmer-api`, wiring in `apps/shimmer-ui` |

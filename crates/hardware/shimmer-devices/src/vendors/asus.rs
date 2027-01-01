@@ -1,37 +1,34 @@
-//! ASUS devices: ROG mice (Aura mouse protocol) and Aura USB lighting controllers (motherboards,
-//! ARGB controllers). The two take different reports and commands, each in its own section.
+//! ASUS devices: ROG mice (Aura mouse protocol) and Aura USB lighting controllers.
 
 pub mod mouse {
-    //! ROG mice, directly or through the ROG Omni receiver. Protocol and the reason for every
-    //! allowed or blocked command: docs/hardware/asus-rog-mouse.md.
+    //! ROG mice, directly or through the ROG Omni receiver. Commands:
+    //! docs/hardware/asus-rog-mouse.md.
 
     use shimmer_transport::Hid;
     use std::io;
 
     pub const VID: u16 = 0x0B05;
     pub const OMNI_PID: u16 = 0x1ACE;
-    /// Omni receiver channels: the receiver itself and the paired mouse (both usage 1).
+    /// Omni receiver channels (usage 1): the receiver itself and the paired mouse.
     pub const OMNI_RECEIVER_PAGE: u16 = 0xFF02;
     pub const OMNI_MOUSE_PAGE: u16 = 0xFF01;
-    /// Report ID of mouse commands: 0x00 on the mouse's own interface, 0x03 through the Omni receiver.
+    /// Report ID of mouse commands, through the Omni receiver and on the mouse's own interface.
     pub const OMNI_REPORT_ID: u8 = 0x03;
     pub const DIRECT_REPORT_ID: u8 = 0x00;
-    /// The mouse on its cable (`1A70`) or its own 2.4 GHz dongle (`1A72`): the vendor channel on
-    /// interface 0, usage page 0xFF01.
+    /// The mouse on its cable (`1A70`) or its own 2.4 GHz dongle (`1A72`).
     pub const DIRECT_PIDS: [u16; 2] = [0x1A70, 0x1A72];
     pub const DIRECT_INTERFACE: i32 = 0;
     pub const DIRECT_PAGE: u16 = 0xFF01;
 
-    /// Whether Shimmer RGB drives this ASUS product ID: the Omni receiver, or the mouse on its cable or
-    /// its own dongle.
+    /// Whether this ASUS product ID is driven.
     pub fn driven(pid: u16) -> bool {
         pid == OMNI_PID || DIRECT_PIDS.contains(&pid)
     }
     const LEN: usize = 64;
     const MAX_READS: usize = 10;
 
-    /// Product IDs paired to an Omni receiver: output report `01 A0 00 00` on the receiver channel,
-    /// then from byte 5 one little-endian ID per 4 bytes until a zero.
+    /// Product IDs paired to an Omni receiver: output report `01 A0 00 00`; the reply holds one
+    /// little-endian ID per 4 bytes from byte 5, up to a zero.
     pub fn paired<H: Hid>(receiver: &mut H) -> io::Result<Vec<u16>> {
         let mut req = [0u8; LEN];
         req[..2].copy_from_slice(&[0x01, 0xA0]);
@@ -50,11 +47,10 @@ pub mod mouse {
             .collect())
     }
 
-    /// The paired keyboard's channel on an Omni receiver (usage 1); its commands take report ID
-    /// 0x02.
+    /// The paired keyboard's channel on an Omni receiver (usage 1, report ID 0x02).
     pub const OMNI_KEYBOARD_PAGE: u16 = 0xFF00;
 
-    /// The keyboard among the product IDs paired to an Omni receiver: its ID and name.
+    /// The first known keyboard among paired product IDs: its ID and name.
     pub fn omni_keyboard(paired: &[u16]) -> Option<(u16, &'static str)> {
         paired.iter().find_map(|&p| {
             let name = match p {
@@ -70,7 +66,7 @@ pub mod mouse {
         })
     }
 
-    /// The mouse among the product IDs paired to an Omni receiver, by name.
+    /// The name of the first known mouse among paired product IDs.
     pub fn omni_mouse(paired: &[u16]) -> Option<&'static str> {
         paired.iter().find_map(|p| match p {
             0x1A72 => Some("ASUS ROG Gladius III Wireless AimPoint"),
@@ -86,9 +82,9 @@ pub mod mouse {
         })
     }
 
-    /// A paired keyboard's colour through the receiver: static mode (`51 2C 00 00`), normal
-    /// speed (1E), full brightness (64), colour mode 0, 00, 02, the colour. No channel goes below
-    /// 1, since black asks for random colours. Volatile: the save command (`50 55`) is never sent.
+    /// A paired keyboard's colour: static mode (`51 2C 00 00`), normal speed (1E), full
+    /// brightness (64), colour mode 0, 00, 02, the colour. Channels are at least 1, since black
+    /// selects random colours. Volatile: the save command (`50 55`) is never sent.
     pub fn omni_keyboard_colour(c: [u8; 3]) -> [u8; LEN] {
         let mut r = [0u8; LEN];
         r[..10].copy_from_slice(&[0x02, 0x51, 0x2C, 0x00, 0x00, 0x1E, 0x64, 0x00, 0x00, 0x02]);
@@ -96,13 +92,13 @@ pub mod mouse {
         r
     }
 
-    /// Direct colours on, sent once before the first colour on the cable or the mouse's own
-    /// dongle: every zone (`03`) to mode `02` at full brightness.
+    /// Direct colours on, sent once before the first colour without the receiver: every zone
+    /// (`03`) to mode `02` at full brightness.
     pub const DIRECT_START: [u8; 7] = [0x51, 0x28, 0x03, 0x00, 0x02, 0x64, 0x02];
 
-    /// Whether a mouse command may be sent: lighting reads and sets, direct colours (`51 29 FF 00
-    /// 00`, one colour), battery and profile reads. Everything else (DPI, polling, power, profile
-    /// switch, `50 03` save to the mouse's memory) is refused here.
+    /// Whether a mouse command may be sent: lighting reads and sets, one direct colour (`51 29 FF
+    /// 00 00`), battery and profile reads. Everything else (DPI, polling, power, profile switch,
+    /// save `50 03`) is refused.
     pub fn allowed(r: &[u8], report_id: u8) -> bool {
         r.len() == LEN
             && r[0] == report_id
@@ -113,8 +109,7 @@ pub mod mouse {
             }
     }
 
-    /// A zone's lighting in the order the set command takes it: mode, brightness, R, G, B, direction,
-    /// random, speed.
+    /// A zone's lighting: mode, brightness, R, G, B, direction, random, speed.
     pub type Lighting = [u8; 8];
 
     pub struct AuraMouse<H: Hid> {
@@ -131,7 +126,7 @@ pub mod mouse {
             self.dev
         }
 
-        /// The report for a command, if it may be sent.
+        /// The report for a command; an error when it may not be sent.
         fn report(&self, head: &[u8]) -> io::Result<[u8; LEN]> {
             let mut r = [0u8; LEN];
             r[0] = self.report_id;
@@ -145,7 +140,7 @@ pub mod mouse {
             Ok(r)
         }
 
-        /// Sends a command without waiting for the mouse, then drops any reply left waiting.
+        /// Sends a command without waiting for its reply and drops replies already received.
         fn send(&mut self, head: &[u8]) -> io::Result<()> {
             let r = self.report(head)?;
             self.dev.write(&r)?;
@@ -154,8 +149,7 @@ pub mod mouse {
             Ok(())
         }
 
-        /// Sends a command and returns the mouse's reply to it (same first three bytes), skipping
-        /// unrelated input reports.
+        /// Sends a command and returns its reply (same first three bytes), skipping other reports.
         fn request(&mut self, head: &[u8]) -> io::Result<[u8; LEN]> {
             let r = self.report(head)?;
             self.dev.write(&r)?;
@@ -177,11 +171,11 @@ pub mod mouse {
         /// Current lighting of the zone at `index` in the model's zone list.
         pub fn lighting(&mut self, index: u8) -> io::Result<Lighting> {
             let r = self.request(&[0x12, 0x03, index])?;
-            // the reply has one extra byte before direction, random and speed
+            // the reply has one extra byte before direction
             Ok([r[5], r[6], r[7], r[8], r[9], r[11], r[12], r[13]])
         }
 
-        /// Switches every zone to direct colours (`DIRECT_START`). Volatile.
+        /// Switches every zone to direct colours. Volatile.
         pub fn start_direct(&mut self) -> io::Result<()> {
             self.send(&DIRECT_START)
         }
@@ -191,12 +185,12 @@ pub mod mouse {
             self.send(&[0x51, 0x29, 0xFF, 0, 0, rgb[0], rgb[1], rgb[2]])
         }
 
-        /// Reads the battery level; the mouse answers only while awake.
+        /// The battery level; a sleeping mouse does not answer.
         pub fn battery(&mut self) -> io::Result<u8> {
             self.request(&[0x12, 0x07]).map(|r| r[5])
         }
 
-        /// Sets a zone's lighting (zone 3 = all). Volatile: never followed by a save.
+        /// Sets a zone's lighting (zone 3: all). Volatile.
         pub fn set_lighting(&mut self, zone: u8, l: Lighting) -> io::Result<()> {
             let mut head = [0x51, 0x28, zone, 0x00, 0, 0, 0, 0, 0, 0, 0, 0];
             head[4..].copy_from_slice(&l);
@@ -247,7 +241,7 @@ pub mod mouse {
         #[test]
         fn reads_and_restores_lighting() {
             let mut dev = Record::default();
-            dev.replies.push_back(reply(&[0x03, 0x99, 0x01])); // unrelated report, skipped
+            dev.replies.push_back(reply(&[0x03, 0x99, 0x01])); // unrelated report
             dev.replies.push_back(reply(&[
                 0x03, 0x12, 0x03, 0, 0, 0x02, 80, 1, 2, 3, 0xEE, 1, 0, 2,
             ]));
@@ -309,9 +303,9 @@ pub mod mouse {
 }
 
 pub mod board {
-    //! Aura USB lighting controllers: the motherboard controller (the board's own LEDs and its
-    //! ARGB headers), the separate ARGB header controllers, the ROG Aura Terminal and the ROG
-    //! Strix LC III cooler. Commands and their storage: docs/hardware/asus-aura-usb.md.
+    //! Aura USB lighting controllers: motherboards, ARGB header controllers, the ROG Aura Terminal
+    //! and the ROG Strix LC III cooler. Commands and their storage:
+    //! docs/hardware/asus-aura-usb.md.
 
     use shimmer_transport::Hid;
     use std::io;
@@ -321,14 +315,13 @@ pub mod board {
     pub const LEN: usize = 65;
     const ID: u8 = 0xEC;
     const PER_PACKET: usize = 20;
-    /// Collection of product 0x19AF that takes the commands; other products have one.
+    /// Usage page and usage of the command collection of product 0x19AF.
     const PAGE_19AF: (u16, u16) = (0xFF72, 0x00A1);
 
-    /// What a controller drives.
     #[derive(Clone, Copy, Debug, PartialEq)]
     pub enum Kind {
-        /// The board's own LEDs, its 12 V RGB headers and its ARGB headers (effect command
-        /// 0x35), described by its configuration table.
+        /// The board's own LEDs, 12 V RGB headers and ARGB headers (effect command 0x35), described
+        /// by its configuration table.
         Board,
         /// Two ARGB headers (effect command 0x3B).
         Argb,
@@ -336,7 +329,7 @@ pub mod board {
         Terminal,
     }
 
-    /// The products driven, the name shown and their kind.
+    /// Product ID, name and kind.
     pub const PRODUCTS: [(u16, &str, Kind); 11] = [
         (0x1867, "ASUS Aura ARGB controller", Kind::Argb),
         (0x1872, "ASUS Aura ARGB controller", Kind::Argb),
@@ -351,11 +344,11 @@ pub mod board {
         (0x1BED, "ASUS Aura motherboard", Kind::Board),
     ];
 
-    /// Board products that take the start packet before their first frame.
+    /// Board products that take the `start` packet.
     const STARTED: [u16; 3] = [0x1AA6, 0x1B29, 0x1BED];
 
-    /// Boards laid out differently from their configuration table, by firmware name or the
-    /// motherboard name the firmware gives: (name, [board LEDs, ARGB headers, RGB headers]).
+    /// Boards whose layout replaces their configuration table, by firmware or motherboard name:
+    /// (name, [board LEDs, ARGB headers, RGB headers]).
     pub const BY_NAME: [(&str, [u8; 3]); 6] = [
         ("AULA3-AR32-0207", [3, 3, 1]),
         ("AULA3-AR32-0213", [2, 3, 1]),
@@ -365,10 +358,10 @@ pub mod board {
         ("PRIME Z790-A Wifi", [3, 3, 1]),
     ];
 
-    /// LEDs of the Polymo panel some boards have (an 8 by 12 grid of 19 LEDs).
+    /// LEDs of the Polymo panel (an 8 by 12 grid).
     pub const POLYMO_LEDS: u8 = 19;
 
-    /// The name and kind of a driven product, matched on its HID collection.
+    /// The name and kind of a driven product's command collection.
     pub fn product(
         vid: u16,
         pid: u16,
@@ -379,7 +372,7 @@ pub mod board {
         (pid != 0x19AF || (usage_page, usage) == PAGE_19AF).then_some((name, kind))
     }
 
-    /// The collection to open for a product: page and usage where it has several.
+    /// Usage page and usage to open for a product, where it has several collections.
     pub fn collection(pid: u16) -> (Option<u16>, Option<u16>) {
         match pid {
             0x19AF => (Some(PAGE_19AF.0), Some(PAGE_19AF.1)),
@@ -387,25 +380,24 @@ pub mod board {
         }
     }
 
-    /// One lighting channel: its number in the direct command, and its LEDs when they are fixed
-    /// (0: an ARGB header whose LEDs the user sets up).
+    /// A lighting channel: its number in the direct command and its fixed LEDs (0: an ARGB header
+    /// with a user-set count).
     #[derive(Clone, Copy, Debug, PartialEq)]
     pub struct Channel {
         pub direct: u8,
         pub fixed: u8,
     }
 
-    /// A controller's channels and what it is sent before the first frame.
     #[derive(Clone, Debug, PartialEq)]
     pub struct Layout {
         pub kind: Kind,
-        /// Whether the start packet goes first.
+        /// Whether the `start` packet goes first.
         pub start: bool,
-        /// Effect channels 0 to `modes - 1` are switched to direct mode before the first frame.
+        /// Effect channels 0 to `modes - 1` go to direct mode before the first frame.
         pub modes: u8,
-        /// Most LEDs an ARGB header takes.
+        /// Most LEDs of an ARGB header.
         pub max: usize,
-        /// In the order their colours are sent.
+        /// In sending order.
         pub channels: Vec<Channel>,
     }
 
@@ -430,10 +422,9 @@ pub mod board {
         ))
     }
 
-    /// Reads what a controller of product `pid` needs to be driven on the motherboard named
-    /// `name`: a board's firmware name (request 0x82) and configuration table (request 0xB0);
-    /// an ARGB controller's configuration request, whose reply is not used; nothing from the
-    /// Terminal.
+    /// Reads a controller's layout. A board: firmware name (request 0x82) and configuration table
+    /// (request 0xB0), with `name` the motherboard name; an ARGB controller: the configuration
+    /// request, reply unused; the Terminal: nothing.
     pub fn read_layout<H: Hid>(
         dev: &mut H,
         pid: u16,
@@ -461,7 +452,6 @@ pub mod board {
             }),
             Kind::Argb => {
                 dev.write(&request(0xB0))?;
-                // the reply is not used
                 let _ = dev.read(&mut [0; LEN], 1000);
                 Ok(Layout {
                     kind,
@@ -481,11 +471,9 @@ pub mod board {
         }
     }
 
-    /// The channels of a board from its firmware name and configuration reply: reply byte 6 the
-    /// ARGB headers (4: three headers and a Polymo panel), byte 31 the board's LEDs together with
-    /// its RGB headers, unless `BY_NAME` lists the firmware or the motherboard `name`. The
-    /// board's LEDs (direct channel 4) are sent first, then the Polymo panel (direct channel 0),
-    /// then each header (from direct channel 0, or 1 after a Polymo panel).
+    /// A board's channels. Reply byte 6: ARGB headers (4: three headers and a Polymo panel); byte
+    /// 31: board LEDs plus RGB headers; `BY_NAME` replaces both. Order and direct channels: board
+    /// LEDs (4), Polymo panel (0), headers (from 0, or 1 after a Polymo panel).
     pub fn layout(firmware: &[u8], reply: &[u8], name: &str) -> Layout {
         let firmware = String::from_utf8_lossy(firmware);
         let firmware = firmware.trim_matches(|c: char| c == '\0' || c.is_whitespace());
@@ -520,15 +508,14 @@ pub mod board {
         }
     }
 
-    /// Sent once before the first frame by the board products in `STARTED`.
+    /// Sent once before the first frame by the products in `STARTED`.
     pub fn start() -> [u8; LEN] {
         let mut p = request(0x52);
         p[2..5].copy_from_slice(&[0x53, 0x00, 0x01]);
         p
     }
 
-    /// Switches effect channel `effect` to direct mode (0xFF): effect command 0x35 on a board,
-    /// 0x3B on the others.
+    /// Switches effect channel `effect` to direct mode (0xFF): command 0x35 on a board, else 0x3B.
     pub fn direct_mode(kind: Kind, effect: u8) -> [u8; LEN] {
         let board = kind == Kind::Board;
         let mut p = request(if board { 0x35 } else { 0x3B });
@@ -537,9 +524,9 @@ pub mod board {
         p
     }
 
-    /// Appends the direct packets (command 0x40) of one channel's colours to `out`, 20 LEDs each,
-    /// then the apply: on a board, 0x80 in the channel byte of the last packet; on the others, a
-    /// packet of its own with only that channel byte. Colours past `max` are left out.
+    /// Appends one channel's direct packets (command 0x40, 20 LEDs each) to `out`, then the apply:
+    /// on a board 0x80 in the channel byte of the last packet, else a packet with only that channel
+    /// byte. Drops colours past `max`.
     pub fn direct(
         kind: Kind,
         max: usize,
@@ -570,8 +557,8 @@ pub mod board {
     }
 
     /// Whether a packet may be sent: the two requests, the start packet, direct mode and direct
-    /// colours. Anything else (other effects, effect colours, `3F` commit to the board's memory) is
-    /// refused here.
+    /// colours. Other effects, effect colours and the commit to the board's memory (`3F`) are
+    /// refused.
     pub fn allowed(p: &[u8]) -> bool {
         p.len() == LEN
             && p[0] == ID

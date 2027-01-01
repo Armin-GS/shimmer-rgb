@@ -1,7 +1,6 @@
-# SRGBmods LC v1 LED controller: one channel of up to 800 LEDs, set up by the user. Output reports
-# of 65 bytes on interface 2. Each frame: reports of up to 20 LEDs (report number from 1, reports
-# in the frame, 00, AA, colours). The firmware version query and the controller's own lighting
-# settings are not sent.
+# SRGBmods LC v1: one channel of up to 800 LEDs, set by the user. Reports: their number from 1, the
+# reports in the frame, 00, AA, up to 20 colours. The firmware query and the controller's own
+# lighting settings are not sent.
 report = "output"
 length = 65
 per_packet = 20

@@ -1,7 +1,5 @@
-# SteelSeries Apex keyboards (first generation): every key addressed by its HID usage ID. One
-# feature report of 643 bytes per frame: report ID 0, command 3A, the number of keys, then each
-# key's ID and its colour. Volatile: the keyboard shows its stored lighting again when it is
-# plugged in again; the onboard-mode, profile and brightness commands are never sent.
+# SteelSeries Apex keyboards (first generation): 3A, the number of keys, then each key's HID usage
+# ID and colour. Volatile: the onboard-mode, profile and brightness commands are never sent.
 report = "feature"
 length = 643
 per_packet = 160

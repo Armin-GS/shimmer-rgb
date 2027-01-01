@@ -1,6 +1,5 @@
-//! The simulated PC of a `sim` build (`docs/simulation.md`): what is plugged in, running and
-//! happening comes from `world.json` in the simulation's folder instead of from Windows, and
-//! whatever the app would change or open on the PC is written to files there.
+//! The simulated PC of a `sim` build (`docs/simulation.md`): its state is read from `world.json` in
+//! the simulation's folder, and what the app would change or open is written to files there.
 
 use serde_json::Value;
 use std::io::Write;
@@ -8,7 +7,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant, SystemTime};
 
-/// How often a changed world file is looked for.
+/// How often the world file is checked for a change.
 const LOOK: Duration = Duration::from_millis(20);
 
 /// The simulation's folder: `SHIMMER_SIM`, else `sim-data` beside the program.
@@ -32,8 +31,7 @@ struct Cache {
     world: Arc<Value>,
 }
 
-/// The world as its file describes it now; the last readable one while the file is being
-/// written, and an empty PC without one.
+/// The world file's content; the last readable one while it is being written, empty without a file.
 pub fn world() -> Arc<Value> {
     static CACHE: Mutex<Option<Cache>> = Mutex::new(None);
     let mut cache = CACHE.lock().unwrap_or_else(|e| e.into_inner());
@@ -68,7 +66,7 @@ pub fn list(key: &str) -> Vec<String> {
     all.filter_map(|v| v.as_str().map(String::from)).collect()
 }
 
-/// Adds a line to `file` in the simulation's folder: what the app would have done on the PC.
+/// Adds a line to `file` in the simulation's folder.
 pub fn record(file: &str, line: &str) {
     let _ = std::fs::create_dir_all(dir());
     let f = std::fs::OpenOptions::new()
@@ -80,8 +78,8 @@ pub fn record(file: &str, line: &str) {
     }
 }
 
-/// The world's `events` ("sleep", "wake", "quit", "item 3000", "key 0.5 0.5"...), each handed to
-/// a reader once; those there when the reader starts are past.
+/// The world's `events`, each handed to a reader once, without those present when the reader
+/// starts.
 pub struct Events(usize);
 
 impl Default for Events {

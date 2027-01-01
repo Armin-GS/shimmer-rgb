@@ -1,6 +1,5 @@
-//! Nanoleaf panels over Nanoleaf's published interface: HTTP on port 16021 for the layout and for
-//! switching to outside control, then colours over UDP. A key comes from holding the controller's
-//! power button.
+//! Nanoleaf panels: HTTP on port 16021 for the layout and for switching to external control, then
+//! colours over UDP.
 
 use super::{At, Lamp, Rgb, json, udp};
 use serde_json::{Value, json as j};
@@ -11,12 +10,12 @@ use std::time::Duration;
 
 pub const PORT: u16 = 16021;
 const STREAM: u16 = 60222;
-/// The first panels, which take the first version of the stream.
+/// The model that takes version 1 of the stream.
 const FIRST: &str = "NL22";
-/// Tenths of a second a panel takes to a new colour.
+/// A panel's fade to a new colour, in tenths of a second.
 const FADE: u8 = 1;
 
-/// A key, once the power button was held; `PermissionDenied` until then.
+/// A key, while the controller is in pairing mode (power button held); else `PermissionDenied`.
 pub fn pair(at: &At) -> io::Result<String> {
     let http = Http::new(&at.host, at.port.unwrap_or(PORT), false)?;
     let (status, body) = http.ask("POST", "/api/v1/new", "")?;
@@ -26,7 +25,7 @@ pub fn pair(at: &At) -> io::Result<String> {
     }
 }
 
-/// The panels that light (id, centre), in the order the controller lists them.
+/// The panels with light (ID, centre), in the controller's order.
 pub fn panels(info: &Value) -> Vec<(u16, [f32; 2])> {
     let all = info["panelLayout"]["layout"]["positionData"].as_array();
     let turn = info["panelLayout"]["globalOrientation"]["value"].as_f64();
@@ -38,7 +37,7 @@ pub fn panels(info: &Value) -> Vec<(u16, [f32; 2])> {
         .filter_map(|p| {
             let id = u16::try_from(p["panelId"].as_u64()?).ok()?;
             let (x, y) = (p["x"].as_f64()?, p["y"].as_f64()?);
-            // the controller counts upwards; the canvas downwards
+            // the controller's y axis points up, the canvas's down
             let spot = [x * cos - y * sin, -(x * sin + y * cos)];
             Some((id, spot.map(|v| v as f32)))
         })
@@ -72,7 +71,7 @@ pub struct Panels {
     first: bool,
     stream: Option<UdpSocket>,
     before: Value,
-    /// It did not answer the last check: its power may have been cut, and the control with it.
+    /// Whether the last check went unanswered; external control may be lost.
     away: bool,
 }
 
@@ -112,7 +111,7 @@ impl Panels {
         }
     }
 
-    /// Hands the panels to whoever streams to them.
+    /// Switches the panels on and to external control.
     fn start(&mut self) -> io::Result<()> {
         if self.before["state"]["on"]["value"] == false {
             self.put("state", &j!({"on": {"value": true}}))?;
@@ -120,7 +119,7 @@ impl Panels {
         let version = if self.first { "v1" } else { "v2" };
         let ask = j!({"write": {"command": "display", "animType": "extControl", "extControlVersion": version}});
         let answer = json(&self.put("effects", &ask)?).unwrap_or_default();
-        // the first panels name a port; the others listen on one that never changes
+        // version 1 names its port
         let port = answer["streamControlPort"].as_u64();
         let port = port.and_then(|p| u16::try_from(p).ok()).unwrap_or(STREAM);
         self.stream = Some(udp(&self.host, port)?);
@@ -147,8 +146,7 @@ impl Lamp for Panels {
         let was_away = std::mem::replace(&mut self.away, now.is_err());
         let (on, effect) = now?;
         let on = on["value"] != false;
-        // an effect of the user's shows, chosen in its app or by its schedule (names in stars are
-        // colours set from outside)
+        // a running effect has replaced external control; names in stars are colours set externally
         let taken = effect.as_str().is_some_and(|e| !e.starts_with('*'));
         if on && (was_away || taken) {
             self.start()?;
@@ -159,7 +157,7 @@ impl Lamp for Panels {
     fn restore(&mut self) {
         self.stream = None;
         let (state, effect) = (&self.before["state"], &self.before["effects"]["select"]);
-        // names in stars are not effects of the user's: a colour or a white was set
+        // names in stars are no effects: a colour or a white was set
         let _ = match effect.as_str().filter(|e| !e.starts_with('*')) {
             Some(e) => self.put("effects", &j!({"select": e})),
             None if state["colorMode"] == "ct" => {

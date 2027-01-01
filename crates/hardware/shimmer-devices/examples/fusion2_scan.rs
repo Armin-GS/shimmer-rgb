@@ -1,6 +1,5 @@
-//! Gen2 strip scan on ARGB headers 1 to 3: prints the LEDs of each fan or strip the controller
-//! detects, then turns every zone off. The usual scan sequence, ending each header with
-//! persistent lighting off (`47 00`).
+//! Prints the LEDs of each Gen2 strip detected on ARGB headers 1 to 3, then turns every zone off.
+//! Each header's scan ends with persistent lighting off (`47 00`).
 
 use shimmer_devices::vendors::gigabyte_fusion2::{Fusion2, Header, PIDS, USAGE, USAGE_PAGE, VID};
 

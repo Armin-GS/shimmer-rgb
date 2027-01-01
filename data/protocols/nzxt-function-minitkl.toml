@@ -1,7 +1,5 @@
-# NZXT Function MiniTKL keyboard: lighting zones. Output reports with report ID 43 on HID interface
-# 1. Start: 43 81 00 84 and 43 81 00 86 (10 bytes). Each frame: four reports of 65 bytes holding
-# each zone's colour between the fixed zone layout bytes. Volatile: key remapping, effects and the
-# save command are never sent.
+# NZXT Function MiniTKL keyboard: each zone's colour between fixed zone layout bytes. Volatile: key
+# remapping, effects and the save command are never sent.
 report = "output"
 length = 65
 per_packet = 9

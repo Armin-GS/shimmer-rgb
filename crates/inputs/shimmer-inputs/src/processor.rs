@@ -1,6 +1,4 @@
-//! How busy the processor is, for the Processor load effect: the system's idle, kernel and user
-//! times, sampled by the frames that draw the effect, at most four times a second. No thread and
-//! nothing read from other processes.
+//! Processor load from the system's idle, kernel and user times, sampled by the calling frame.
 
 use shimmer_effects::set_load;
 use std::sync::Mutex;
@@ -8,12 +6,11 @@ use std::time::{Duration, Instant};
 use windows::Win32::Foundation::FILETIME;
 use windows::Win32::System::Threading::GetSystemTimes;
 
-/// The last sample: when, the idle, kernel and user times, and the load shown.
+/// The last sample: its time, the idle, kernel and user times, and the load shown.
 static LAST: Mutex<Option<(Instant, [u64; 3], f32)>> = Mutex::new(None);
 
-/// Hands the effects the load since the last sample once that is a quarter second old, eased
-/// halfway so one busy moment does not flash the desk. A sample older than 2 s (the effect was
-/// off) starts again from idle.
+/// Updates the load when the last sample is at least 250 ms old, easing halfway to the new value.
+/// A sample older than 2 s restarts from 0.
 pub fn want() {
     crate::ask(crate::SENSORS);
     let mut last = LAST.lock().unwrap();
@@ -31,8 +28,7 @@ pub fn want() {
     *last = Some((Instant::now(), now, shown));
 }
 
-/// The share of time not idle between two samples of [idle, kernel, user]; kernel time
-/// includes idle time.
+/// The share of time not idle between two samples of [idle, kernel, user]; kernel includes idle.
 fn busy(before: [u64; 3], now: [u64; 3]) -> f32 {
     let [idle, kernel, user] = [0, 1, 2].map(|i| now[i].saturating_sub(before[i]));
     let total = kernel + user;
@@ -57,7 +53,7 @@ mod tests {
 
     #[test]
     fn load_is_the_share_of_time_not_idle() {
-        // 100 ticks passed: 30 idle (counted in kernel's 60), 40 user
+        // 100 ticks: 30 idle (within kernel's 60), 40 user
         assert_eq!(busy([5, 10, 20], [35, 70, 60]), 0.7);
         assert_eq!(busy([1, 2, 3], [1, 2, 3]), 0.0, "no time passed");
         assert_eq!(busy([0, 0, 0], [50, 50, 0]), 0.0, "all idle");

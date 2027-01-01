@@ -1,7 +1,5 @@
-# XPG Summoner. Feature reports 07 of 265 bytes on HID interface 2 (usage page FF01, usage 1).
-# Each frame: 07 A3 08 00, the report number (00, 01), 00, then 64 places of four bytes each: 64 and
-# the key's colour, or 00 00 00 00 where no key is; then a 1 ms rest. Volatile: effects and the save
-# command are never sent.
+# XPG Summoner: 64 places a report, each 64 and the key's colour, or 00 00 00 00 where no key is.
+# Volatile: effects and the save command are never sent.
 report = "feature"
 length = 265
 per_packet = 64

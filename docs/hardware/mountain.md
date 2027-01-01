@@ -10,8 +10,8 @@ Driven from `data/protocols/mountain-*.toml`.
 | Makalu 67 | Feature report `A1`, 64 bytes, interface 1 | `A1 3C`, `01` at byte 16, `64` at byte 41 | `A1 3C`, `0F` at byte 16, eight colours from byte 17, `64` at byte 41 | Volatile |
 
 No DPI, polling rate, debounce, angle snapping, lift-off distance, profile or save command is
-sent. The Everest Max's numpad can sit on either side: the device's panel has a Model choice (left
-first, `mountain-everest-max-right.toml` for the right).
+sent. The Everest Max has a model for each side its numpad can sit on: left
+(`mountain-everest-max.toml`, the default) and right (`mountain-everest-max-right.toml`).
 
 ## Tier
 

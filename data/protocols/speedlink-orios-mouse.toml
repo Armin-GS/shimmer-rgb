@@ -1,7 +1,5 @@
-# SpeedLink ORIOS RGB Gaming Mouse. Output reports of 64 bytes, report ID 04, on HID interface 1
-# (usage page FF1C, usage 92). Each frame: 04 01 00 01; the colour report (04 00 00 12 38, then
-# each LED i's red at byte 8 + 3i, its blue two bytes on and its green four bytes on); 04 02 00
-# 02; a 1 ms rest. Volatile: DPI and the save command are never sent.
+# SpeedLink ORIOS mouse: LED i's red at byte 8 + 3i, its blue two bytes on and its green four bytes
+# on. Volatile: DPI and the save command are never sent.
 report = "output"
 length = 64
 per_packet = 6

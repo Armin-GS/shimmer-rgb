@@ -1,6 +1,5 @@
-# SteelSeries Arena 7 and Arena 9 speakers: the bottom ring and rear light of the left speaker,
-# then of the right. One output report of 64 bytes per frame: report ID 06, A7 0F, then the four
-# colours. Volatile: audio settings and the save command are never sent.
+# SteelSeries Arena 7 and Arena 9: the bottom ring and rear light of the left speaker, then of the
+# right. Volatile: audio settings and the save command are never sent.
 report = "output"
 length = 64
 per_packet = 4

@@ -16,7 +16,7 @@ const SIZE: (usize, usize) = (192, 108);
 struct State {
     /// The colours of the left and right halves.
     halves: Mutex<[[u8; 3]; 2]>,
-    /// Connected, but sends no pictures.
+    /// Connected, but sending no pictures.
     paused: AtomicBool,
     ends: AtomicBool,
     registered: AtomicBool,
@@ -24,7 +24,7 @@ struct State {
     pictures: AtomicU32,
 }
 
-/// Connects again a second after each lost connection, until dropped.
+/// Reconnects a second after a lost connection, until dropped.
 pub struct Sender(Arc<State>, Option<std::thread::JoinHandle<()>>);
 
 impl Drop for Sender {
@@ -72,13 +72,13 @@ impl Sender {
     }
 }
 
-/// Whether the port takes connections.
+/// Whether the picture port takes connections.
 pub fn port_open() -> bool {
     let at = ([127, 0, 0, 1], PORT).into();
     TcpStream::connect_timeout(&at, Duration::from_millis(300)).is_ok()
 }
 
-/// Posts a command to the port for the kind of picture; its answer.
+/// Posts a command to `MODE_PORT` and returns the answer.
 pub fn post(body: &str) -> Outcome<String> {
     let ask = || -> io::Result<String> {
         let mut c = TcpStream::connect(("127.0.0.1", MODE_PORT))?;
@@ -94,8 +94,8 @@ pub fn post(body: &str) -> Outcome<String> {
     ask().map_err(|e| e.to_string())
 }
 
-/// One connection: registers until an answer repeats the priority, then sends 30 pictures a second;
-/// ends after a second without an answer.
+/// One connection: registers until an answer repeats the priority, then sends 30 pictures a second.
+/// Ends after a second without an answer.
 fn send(s: &State) -> io::Result<()> {
     let mut out = TcpStream::connect(("127.0.0.1", PORT))?;
     out.set_read_timeout(Some(Duration::from_secs(1)))?;
@@ -129,8 +129,8 @@ fn send(s: &State) -> io::Result<()> {
 }
 
 // ─── Messages ─────────────────────────────────────────────────────
-/// A flatbuffer table of 4-byte fields, its list of fields before it. Gives where it is and where
-/// its first field is.
+/// A flatbuffer table of 4-byte fields behind its vtable; returns the positions of the table and of
+/// its first field.
 fn table(b: &mut Vec<u8>, fields: &[u32]) -> (usize, usize) {
     let n = fields.len() as u16;
     b.resize(b.len().next_multiple_of(4), 0);
@@ -145,12 +145,12 @@ fn table(b: &mut Vec<u8>, fields: &[u32]) -> (usize, usize) {
     (at, at + 4)
 }
 
-/// Points field `at` to `to`.
+/// Writes the offset from field `at` to `to`.
 fn point(b: &mut [u8], at: usize, to: usize) {
     b[at..at + 4].copy_from_slice(&((to - at) as u32).to_le_bytes());
 }
 
-/// A request for command `kind`; gives the field for the command's table.
+/// A request of command `kind`, and the position of the field for the command's table.
 fn request(kind: u32) -> (Vec<u8>, usize) {
     let mut b = vec![0; 4];
     let (at, first) = table(&mut b, &[kind, 0]);

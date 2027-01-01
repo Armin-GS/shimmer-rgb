@@ -1,8 +1,6 @@
-# Mountain Everest Max with the numpad on the right (the same product ID). Output reports of 65
-# bytes, report ID 0. Start: 14 00 00 00 01 06, then 14 2C 0A 00 FF 64 and FF to the end. Each
-# frame: one colour buffer, three bytes (R, G, B) at each key's place, places with no key FF FF FF;
-# sent as 14 2C 00 01, the report number (00 to 06), 4B 00 and 19 places each, then a 5 ms rest.
-# Volatile: profiles and the save command are never sent.
+# Mountain Everest Max with the numpad on the right (same product ID as on the left). One colour
+# buffer, three bytes (R, G, B) at each key's place and FF FF FF where no key is: 14 2C 00 01, the
+# report number, 4B 00, 19 places. Volatile: profiles and the save command are never sent.
 report = "output"
 length = 65
 per_packet = 109

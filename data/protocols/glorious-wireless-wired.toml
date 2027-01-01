@@ -1,6 +1,5 @@
-# Glorious Model O and Model D Wireless on the cable: one LED. Feature report of 65 bytes, report ID
-# 0: 00 00 02 08 02 00 01 FF 04 00 09 and the colour, then 00 00 02 02 02 02 01 FF and 00 00 02 02
-# 02 02 00 FF. Volatile: DPI, polling rate and the save command are never sent.
+# Glorious Model O and Model D Wireless on the cable, one LED. Volatile: DPI, polling rate and the
+# save command are never sent.
 report = "feature"
 length = 65
 per_packet = 1

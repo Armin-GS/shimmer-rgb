@@ -1,9 +1,8 @@
-//! Global hotkeys as text ("Ctrl+Alt+L") and as Windows needs them (modifier flags, virtual key).
+//! Global hotkeys as text and as Windows needs them.
 
-/// The modifier flags and virtual-key code of a hotkey written as modifiers and one key joined by
-/// "+": Ctrl, Alt, Shift and Win, then a letter, a digit, F1 to F24, an arrow (Up, Down, Left,
-/// Right), Home, End, PageUp, PageDown, Insert, Delete, Space or Pause. None for anything else,
-/// and for a key with no Ctrl, Alt or Win unless it is F1 to F24, so typing is never taken.
+/// The modifier flags and virtual-key code of a hotkey written as modifiers (Ctrl, Alt, Shift, Win)
+/// and one key joined by "+". None for anything else, and for a key without Ctrl, Alt or Win unless
+/// it is F1 to F24.
 pub fn hotkey(text: &str) -> Option<(u32, u32)> {
     let (mut mods, mut key) = (0, None);
     for part in text.split('+').map(str::trim) {

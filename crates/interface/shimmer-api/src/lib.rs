@@ -1,5 +1,5 @@
-//! The UI's way to act on devices: commands in, events out. They travel to the `rgbd` daemon, which
-//! owns the devices, over two one-way local named pipes as JSON lines; `Daemon` is the UI's end.
+//! Commands in, events out between the UI and the `rgbd` daemon, as JSON lines over two one-way
+//! local named pipes; `Daemon` is the UI's end.
 
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 pub use shimmer_config::{Lighting, Period, Rule, Schedule, Shuffle, Sun, When};
@@ -21,8 +21,7 @@ fn no_slices(s: &[Option<shimmer_canvas::Zone>]) -> bool {
     s.iter().all(Option::is_none)
 }
 
-/// Pipe names under `\\.\pipe\`. The daemon creates the event pipe first, so a client that finds
-/// the command pipe also finds the event pipe.
+/// Pipe names under `\\.\pipe\`.
 pub const COMMAND_PIPE: &str = if cfg!(feature = "sim") {
     "shimmer-sim-commands"
 } else {
@@ -33,8 +32,7 @@ pub const EVENT_PIPE: &str = if cfg!(feature = "sim") {
 } else {
     "shimmer-rgb-events"
 };
-/// `shimmerctl`'s pipe: one line of its words at a time (`scene Evening`, `brightness 40`), read by
-/// the daemon while it runs, whether a window is open or not.
+/// `shimmerctl`'s pipe: one line of words per command.
 pub const CONTROL_PIPE: &str = if cfg!(feature = "sim") {
     "shimmer-sim-control"
 } else {
@@ -43,14 +41,12 @@ pub const CONTROL_PIPE: &str = if cfg!(feature = "sim") {
 /// Raised whenever a message changes shape.
 pub const API_VERSION: u32 = 68;
 
-/// The Task Scheduler task that starts `rgbd` at logon with administrator rights; the UI starts
-/// it through the task too when it exists.
+/// The Task Scheduler task that starts `rgbd` at logon with administrator rights.
 pub const LOGON_TASK: &str = "Shimmer RGB";
 /// The logon task of the app's former name, replaced by `LOGON_TASK`.
 pub const FORMER_LOGON_TASK: &str = "Glint RGB";
 
-/// What else the UI and the daemon must agree on beyond the message shapes: the effects each
-/// knows (a hash of their names in order).
+/// A hash of the effect names in order, which the UI and the daemon must share.
 pub fn build_id() -> u64 {
     format!("{:?}", Kind::ALL)
         .bytes()
@@ -58,14 +54,12 @@ pub fn build_id() -> u64 {
             (h ^ u64::from(b)).wrapping_mul(0x100_0000_01b3)
         })
 }
-/// What each place of the hotkey list does: lights off and back on (brightness 0 and back),
-/// the next scene, brightness up and down by 10, back to the schedule.
+/// The number of hotkeys: lights off and on, next scene, brighter, dimmer, back to the schedule.
 pub const HOTKEY_ACTIONS: usize = 5;
 /// How long "Preview now" shows a period.
 pub const PREVIEW: std::time::Duration = std::time::Duration::from_secs(10);
 
-/// The colour `name` stands for: a hex code ("#FF8000", the # optional) or one of the picker's
-/// names, whatever their case.
+/// The colour of a hex code (the # optional) or a picker name, in any case.
 pub fn colour_named(name: &str) -> Option<[u8; 3]> {
     const NAMED: [(&str, [u8; 3]); 8] = [
         ("red", [255, 0, 0]),
@@ -86,29 +80,39 @@ pub fn colour_named(name: &str) -> Option<[u8; 3]> {
     Some([(v >> 16) as u8, (v >> 8) as u8, v as u8])
 }
 
-/// Every device has its own chain of commands: a command takes over
-/// at once on the LEDs it touches, and never ends or waits on what another device is doing. Of a
-/// run of queued commands that replace each other, only the newest is sent.
+/// What the UI asks of the daemon. Each device runs its own chain of commands. The daemon keeps the
+/// preferences these set.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Command {
-    /// Blink LEDs `first..first + count` of a header (1 per second, 8 s), then put back what was
-    /// showing on them.
-    Identify { header: u8, first: u16, count: u16 },
-    /// End the Identify blinks on those LEDs now.
-    StopIdentify { header: u8, first: u16, count: u16 },
-    /// Light a header from LED `first` to the end, the rest dark (finding the LED count). Test
-    /// lights: they replace the header's lighting for 10 s after the last one, then it comes back.
-    LightFrom { header: u8, first: u16 },
-    /// Light one LED of a header, the rest dark (mapping where each LED sits); test lights too.
-    LightOne { header: u8, index: u16 },
-    /// Send the LEDs of a header from `first` on these values as they are (no gamma, balance or
-    /// channel order; brightness counts), the rest dark: matching colours by eye. Test lights too.
+    /// Blink LEDs `first..first + count` of a header for 8 s, then restore them.
+    Identify {
+        header: u8,
+        first: u16,
+        count: u16,
+    },
+    /// End the Identify blinks on those LEDs.
+    StopIdentify {
+        header: u8,
+        first: u16,
+        count: u16,
+    },
+    /// Test lights: light a header from LED `first` to the end, the rest dark, for 10 s.
+    LightFrom {
+        header: u8,
+        first: u16,
+    },
+    /// Test lights: one LED of a header, the rest dark.
+    LightOne {
+        header: u8,
+        index: u16,
+    },
+    /// Test lights: these values from LED `first` on, with only the brightness applied, the rest
+    /// dark.
     Show {
         header: u8,
         first: u16,
         values: Vec<[u8; 3]>,
     },
-    /// End the test lights now (every other board command ends them too).
     EndTest,
     /// Show a colour on LEDs `first..first + count` of a header.
     Colour {
@@ -117,44 +121,41 @@ pub enum Command {
         count: u16,
         rgb: [u8; 3],
     },
-    /// Every output off and the effect or scene ended.
+    /// Every output off; ends the effect or scene.
     AllOff,
-    /// Every device dark in so many minutes, keeping what it showed, until something is picked by
-    /// hand, the PC wakes or this program starts again; 0 ends the wait or the dark.
+    /// Every device dark in so many minutes, until something is picked by hand, the PC wakes or the
+    /// daemon restarts; 0 ends the wait or the dark.
     OffIn(u16),
-    /// The brightness to 0, and back to where it was; also ends the dark of `OffIn`.
+    /// The brightness to 0 and back; also ends the dark of `OffIn`.
     ToggleLights,
-    /// Shows effects and scenes in turn, or stops; the daemon keeps the choice and when the last
-    /// turn came (`turned` is not read). Turned on, the first turn comes at once.
+    /// Show effects and scenes in turn, or stop; `turned` is ignored. The first turn comes at once.
     SetShuffle(Shuffle),
-    /// Every device dark, keeping what it showed: used for sleep.
+    /// Every device dark, keeping what it showed.
     Pause,
     /// Every device back to what it showed before `Pause`.
     Resume,
-    /// Quit the background program as Quit in its tray icon does (lights off).
+    /// Quit the daemon, lights off.
     Quit,
-    /// Turn every device dark while the display is off (or dimmed) and back on with it; the
-    /// daemon keeps the choice.
+    /// Turn every device dark while the display is off.
     OffWithDisplay(bool),
-    /// Hold every device to one flash a second instead of three; the daemon keeps the choice.
+    /// Limit every device to one flash a second instead of three.
     ReduceFlashing(bool),
-    /// Tell problems in a Windows notification while no window is open; the daemon keeps the choice.
+    /// Show problems in a Windows notification while no window is open.
     Notify(bool),
-    /// Light RAM over the SMBus (only when the daemon runs with administrator rights); the daemon
-    /// keeps the choice. The modules are looked for once per start.
+    /// Light RAM over the SMBus, which needs administrator rights. The modules are looked for once
+    /// per start.
     RamLighting(bool),
     /// Also look for memory with ENE controllers, whose detection moves the modules to new
-    /// addresses (the Risky tier, docs/safety.md rule 13); the daemon keeps the choice.
+    /// addresses (the Risky tier, docs/safety.md rule 13).
     EneMemory(bool),
-    /// Effect frames a second on every device, 10 to 60 (clamped); the daemon keeps it.
+    /// Effect frames a second on every device, clamped to 10 to 60.
     FrameRate(u8),
-    /// Send `Rates` every second (Settings, Diagnostics is open), or stop.
+    /// Send `Rates` every second, or stop.
     Diagnostics(bool),
-    /// Writes the config file that makes the game (Counter-Strike 2 or Dota 2) send its game state
-    /// to Shimmer RGB into the game's folder (found through Steam); answered with a `Status` or a
-    /// `Problem`.
+    /// Write the config file that makes a game send its state into the game's folder; answered with
+    /// a `Status` or a `Problem`.
     SetUpGame(Kind),
-    /// Deletes the config file `SetUpGame` wrote for that game; answered like `SetUpGame`.
+    /// Delete the config file of `SetUpGame`; answered like it.
     RemoveGame(Kind),
     /// The output the audio effects listen to, by endpoint id (empty: the default); answered with
     /// `InputChoices`.
@@ -163,30 +164,23 @@ pub enum Command {
     Sensitivity(u8),
     /// The display the Screen effect follows, by device name (empty: the main one).
     Display(String),
-    /// Whether a picture sent to this PC is read as HDR: 0 as its sender says, 1 always, 2 never; answered with
-    /// `InputChoices`.
+    /// How a picture sent to this PC is read: 0 as its sender says, 1 as HDR, 2 as SDR; answered
+    /// with `InputChoices`.
     RemoteHdr(u8),
     /// List the USB lighting devices plugged in (`Event::Detected`); nothing is sent to them.
     Detect,
-    /// The daemon's own word to its workers (ignored from a UI): the lighting app that owns the
-    /// devices now, by its image name without ".exe" (none: Shimmer RGB drives them itself). The
-    /// USB worker lets go of its devices after turning them dark, or opens them again; the
-    /// OpenRGB worker connects only while it is "openrgb", the Dynamic Lighting worker only while
-    /// it is none.
+    /// From the daemon to its workers, ignored from a UI: the lighting app that owns the devices,
+    /// by its image name without ".exe"; `None` when Shimmer RGB drives them.
     Owner(Option<String>),
-    /// Global hotkeys by action (`HOTKEY_ACTIONS`), as "Ctrl+Alt+L"; empty is none. The daemon
-    /// keeps them and they work while the window is closed.
+    /// Global hotkeys by action (`HOTKEY_ACTIONS`), as "Ctrl+Alt+L"; empty is none.
     SetHotkeys(Vec<String>),
-    /// Runs an effect on every output that follows it, or ends it; all off also ends it, and a
-    /// colour set on an output shows there over it.
+    /// Run an effect on every output, or end it. A colour set on an output shows over it.
     Effect(Option<Effect>),
-    /// Runs effect `kind` with the settings it last ran with by hand, its defaults the first
-    /// time; the daemon answers with `Event::Effect`.
+    /// Run effect `kind` with the settings it last ran with by hand, or its defaults.
     Pick(Kind),
-    /// The canvases of saved layout `layout` (empty: the one in use): where each sits on the
-    /// engine's canvas (`Setup::tiles_of`, empty for one canvas) and, for the one in use, the
-    /// effect each space runs in place of the running one. Sent when they change and when the UI
-    /// starts, with the `Layout` points they place.
+    /// The canvases of saved layout `layout` (empty: the one in use): each one's tile on the
+    /// engine's canvas (`Setup::tiles_of`, empty for one canvas), and the effects that spaces run
+    /// in place of the running one (only for the layout in use).
     Spaces {
         #[serde(default, skip_serializing_if = "String::is_empty")]
         layout: String,
@@ -194,18 +188,16 @@ pub enum Command {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         effects: Vec<(u16, Effect)>,
     },
-    /// Plays one round of a game's event (`Kind::events`) in place of the game's state, or ends
-    /// the one playing.
-    Demo { game: Kind, event: Option<u8> },
-    /// Runs a scene (its layers on the outputs) in place of the effect, or ends it; an effect or
-    /// all off also ends it, and a colour set on an output shows there over it.
+    /// Play one round of a game's event (`Kind::events`) in place of the game's state, or end it.
+    Demo {
+        game: Kind,
+        event: Option<u8>,
+    },
+    /// Run a scene in place of the effect, or end it. A colour set on an output shows over it.
     Scene(Option<Scene>),
-    /// Where each LED of a header sits on the canvas, in chain order (pixels); LEDs past the end
-    /// keep the default row; `sizes` the radius in pixels of the patch each LED averages (none or
-    /// 0: one pixel), `slices` the zone an LED averages instead (`Setup`'s
-    /// `HeaderSetup::slices`). Sent when the layout changes and when the UI starts.
-    /// `layout` names the saved layout the places come from (for a scene that follows it); empty
-    /// is the one in use.
+    /// Where each LED of a header sits on the canvas, in chain order, in pixels. `sizes`: the
+    /// radius each LED averages (0: one pixel). `slices`: the zone an LED averages instead.
+    /// `layout`: the saved layout the places come from (empty: the one in use).
     Layout {
         header: u8,
         #[serde(default, skip_serializing_if = "String::is_empty")]
@@ -216,11 +208,10 @@ pub enum Command {
         #[serde(default, skip_serializing_if = "no_slices")]
         slices: Vec<Option<shimmer_canvas::Zone>>,
     },
-    /// White balance of each LED of a header, in chain order (percent red, green, blue), and how
-    /// many LEDs each address lights (fans on a splitter), for the current limit, and the channel
-    /// each LED takes from red, green and blue (`shimmer_config::channels`), and each LED's gamma in
-    /// tenths (10 to 30); LEDs past the end stay at full, count once, keep the header's order and
-    /// a gamma of 1. `tuned`: what matching the screen changes, by component. Sent with `Layout`.
+    /// The calibration of a header's LEDs, in chain order. `gains`: white balance in percent red,
+    /// green, blue. `copies`: LEDs each address lights, for the current limit. `channels`: the
+    /// channel each LED takes from red, green and blue. `gamma`: in tenths, 10 to 30. `tuned`:
+    /// changes from matching the screen, by component. LEDs past the end keep the defaults.
     Balance {
         header: u8,
         gains: Vec<[u8; 3]>,
@@ -230,54 +221,50 @@ pub enum Command {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         tuned: Vec<shimmer_config::tune::Tuned>,
     },
-    /// The network devices (WLED), OpenRGB zones and Dynamic Lighting arrays to stream to: each
-    /// one's number (4 on, as in `Layout` and `Balance`) and host name or IP address, "openrgb:"
-    /// and the zone's key (`Event::OpenRgb`), or "lamparray:" and the array's key
-    /// (`Event::Lamps`). Sent when the UI starts and when one changes.
+    /// The outputs to stream to: each one's number (as in `Layout` and `Balance`) and address: a
+    /// host name or IP address, or a prefix and the key from `Event::OpenRgb`, `Event::Lamps` or
+    /// `Event::Usb`.
     Network(Vec<(u8, String)>),
-    /// The USB devices (each one's key, as in `Event::Usb`) that write their memory: each is
-    /// sent its save packets once while lit. Sent when the UI starts and when one changes.
+    /// The keys (`Event::Usb`) of the USB devices that write their memory; each is sent its save
+    /// packets once while lit.
     Writes(Vec<String>),
-    /// The model each USB device that several models share is driven as: its key (as in
-    /// `Event::Usb`) and the model's name. Sent when the UI starts and when one changes.
+    /// The model picked for each USB device whose ID several models share: its key and the model's
+    /// name.
     Models(Vec<(String, String)>),
-    /// A setting a Slash bar keeps itself (its key, as in `Event::Usb`), sent to it once, with
-    /// its next frame; sent when the user changes it.
-    Slash { key: String, setting: SlashSetting },
-    /// Replaces the week schedule (the daemon keeps it and runs it).
+    /// A setting a Slash bar stores (its key, as in `Event::Usb`), sent once with its next frame.
+    Slash {
+        key: String,
+        setting: SlashSetting,
+    },
     SetSchedule(Schedule),
-    /// Ends the hold a change by hand put on the schedule.
+    /// End the hold a change by hand put on the schedule.
     BackToSchedule,
-    /// Shows the lighting of the schedule's period with this index for `PREVIEW`, then what showed
-    /// before.
+    /// Show the schedule's period with this index for `PREVIEW`.
     PreviewPeriod(usize),
-    /// Ends a preview now.
     EndPreview,
-    /// Brightness over every device, 0 to 100, on top of the schedule's; the daemon keeps it.
+    /// Brightness over every device, 0 to 100, on top of the schedule's.
     Brightness(u8),
-    /// Replaces the user's scenes (the daemon keeps them, so the schedule can run one).
     SetScenes(Vec<Scene>),
-    /// The scene set by hand was edited (renamed, or its layers changed): the devices draw it from
-    /// now on, and it does not count as a change by hand (the schedule's lighting stays).
+    /// The scene set by hand was edited; this does not hold the schedule.
     SceneEdited(Scene),
-    /// From the daemon's schedule to a device worker: show this lighting at this brightness
-    /// instead of the colours set by hand, or (none) go back to them. Not sent by the UI.
+    /// From the daemon to its workers: show this lighting at this brightness, or (none) what was
+    /// set by hand.
     Scheduled(Option<(Shown, u8)>),
 }
 
-/// The schedule's lighting made ready for a device worker: a scene or effect as its layers.
-/// A setting a Slash bar keeps itself.
+/// A setting a Slash bar stores.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub enum SlashSetting {
     /// Lit on battery power.
     Battery(bool),
     /// Lit with the lid closed.
     Lid(bool),
-    /// Dimmed below a battery level in percent (100: always), and whether the switch itself
-    /// changed (false: only the level).
+    /// Dimmed below a battery level in percent (100: always); `switched` is false when only the
+    /// level changed.
     Dim { on: bool, level: u8, switched: bool },
 }
 
+/// The schedule's lighting, resolved for the workers.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Shown {
     Off,
@@ -287,26 +274,25 @@ pub enum Shown {
     Layers(Vec<Layer>, String),
 }
 
+/// What the daemon tells the UI. A state is sent on connect and after each change.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Event {
-    /// The daemon's first event to each UI; a UI only talks to a daemon with its own
-    /// `API_VERSION` and `build_id()` (a daemon from before `build` existed sends none: 0).
+    /// The first event to each UI, which must match its `API_VERSION` and `build_id()`; a missing
+    /// `build` reads as 0.
     Hello {
         api: u32,
         #[serde(default)]
         build: u64,
     },
-    /// Whether the background program starts when the user signs in (sent on connect and after
-    /// each change).
+    /// Whether the daemon starts when the user signs in; sent on connect.
     StartAtLogin(bool),
-    /// The effect running now (none: the devices show their own colours).
+    /// The effect running; none when the devices show their own colours.
     Effect(Option<Effect>),
-    /// The name of the scene running now, if one is.
+    /// The name of the scene running.
     Scene(Option<String>),
-    /// The daemon's resources, once a minute: committed memory in MB, its samples over the last
-    /// hour (oldest first), the slope over that hour in MB/h once a full hour is in (the leak rule
-    /// fails above 1, docs/testing.md), CPU use in percent of the whole machine, and the effect frames
-    /// drawn per second (0 while colours stand still), and the open handles.
+    /// The daemon's resources, every 10 s: committed memory in MB, its samples over the last hour
+    /// (oldest first), their slope in MB/h once an hour is in, CPU use in percent of the whole
+    /// machine, effect frames drawn per second, and open handles.
     Memory {
         mb: f32,
         history: Vec<f32>,
@@ -315,50 +301,42 @@ pub enum Event {
         fps: f32,
         handles: u32,
     },
-    /// The brightness over every device, 0 to 100, on connect and after each change.
+    /// The brightness over every device, 0 to 100.
     Brightness(u8),
     /// The wait of `Command::OffIn`: seconds left and in all (both 0: none), and whether the lights
-    /// went dark at its end. On connect, on each change and every 30 s.
+    /// went dark at its end; also sent every 30 s.
     OffIn {
         left: u32,
         of: u32,
         dark: bool,
     },
-    /// Whether the lights go off with the display, on connect and after each change.
+    /// Whether the lights go off with the display.
     OffWithDisplay(bool),
-    /// Whether flashing is reduced, on connect and after each change.
     ReduceFlashing(bool),
-    /// The daemon found a newer version of Shimmer RGB while no window was open, on connect; `show` when
-    /// its notification was clicked.
+    /// On connect: a newer version of Shimmer RGB is out; `show` when its notification was clicked.
     UpdateOut {
         show: bool,
     },
-    /// The effects and scenes shown in turn, on connect and after each change: the one that comes
-    /// next (empty while off) and when, in seconds since 1970; `None` while it waits for the
-    /// schedule's period or rule to end.
+    /// The shuffle's settings, the next turn (empty while off) and when it comes, in seconds since
+    /// 1970; `None` while the schedule shows.
     Shuffle {
         set: Shuffle,
         next: String,
         at: Option<u64>,
     },
-    /// Whether problems are told while the window is closed, on connect and after each change.
+    /// Whether problems are notified while no window is open.
     Notify(bool),
-    /// Whether RAM lighting is on, on connect and after each change.
     RamLighting(bool),
-    /// Whether memory with ENE controllers is looked for, on connect and after each change.
+    /// Whether memory with ENE controllers is looked for.
     EneMemory(bool),
-    /// The firmware's SPD write protection, once RAM lighting has opened the memory bus (on
-    /// connect after that): on or off as an Intel bus reports it, none where the bus does not.
+    /// The firmware's SPD write protection, once the memory bus is open; none where the bus does
+    /// not report it.
     SpdProtection(Option<bool>),
-    /// The effect frame-rate cap, on connect and after each change.
     FrameRate(u8),
-    /// The user's scenes, on connect and after each change.
     Scenes(Vec<Scene>),
-    /// The week schedule, on connect and after each change.
     Schedule(Schedule),
-    /// The period on now (index into the schedule), since when (minutes after midnight) a change
-    /// by hand holds the schedule, and the rule that holds now (index into its rules), which
-    /// shows over the period unless held.
+    /// The period on (index), since when a change by hand holds the schedule (minutes after
+    /// midnight), and the rule that holds (index), which shows over the period.
     ScheduleState {
         period: Option<usize>,
         held_at: Option<u16>,
@@ -369,88 +347,76 @@ pub enum Event {
         target: [u16; 3],
         on: bool,
     },
-    /// The answer to `Detect`: lighting devices plugged in, one per product.
+    /// The answer to `Detect`, one per product.
     Detected(Vec<Found>),
-    /// Sent only while OpenRGB runs, when Shimmer RGB drives no device itself: OpenRGB's zones that
-    /// have LEDs, as (key, name, LEDs, spots), on connect and when its list changes; empty while
-    /// its SDK server cannot be reached. The spots place each LED in mm from the zone's centre
-    /// where OpenRGB maps it on a grid (a keyboard), else they are empty.
+    /// OpenRGB's zones while OpenRGB runs, as (key, name, LEDs, spots); empty while its SDK server
+    /// does not answer. Spots place each LED in mm from the zone's centre when OpenRGB maps it on a
+    /// grid, else they are empty.
     OpenRgb(Vec<(String, String, u16, Vec<[f32; 2]>)>),
-    /// Sent only while Shimmer RGB drives the devices itself: the Windows Dynamic Lighting arrays
-    /// it does not drive directly, as (key, name, lamps, spots) like `OpenRgb`, on start and when
-    /// the list changes, and whether Windows lets Shimmer RGB light them now (false while another
-    /// app has them, or Shimmer RGB has no package identity for background lighting).
+    /// The Windows Dynamic Lighting arrays Shimmer RGB does not drive directly, as (key, name,
+    /// lamps, spots), and whether Windows lets it light them.
     Lamps {
         arrays: Vec<(String, String, u16, Vec<[f32; 2]>)>,
         available: bool,
     },
-    /// Sent only while Shimmer RGB drives the devices itself: the USB devices plugged in that a
-    /// protocol file drives, as (key, name, LEDs, spots) like `OpenRgb`, on start and when the list
-    /// changes, the keys of those no test on the device has confirmed yet, and those in the
-    /// Risky tier (docs/safety.md rule 13) with the warning that names their known case.
+    /// The outputs Shimmer RGB drives over USB and the SMBus, as (key, name, LEDs, spots), the keys
+    /// of those not confirmed on hardware, and those in the Risky tier (docs/safety.md rule 13)
+    /// with their warning.
     Usb {
         devices: Vec<(String, String, u16, Vec<[f32; 2]>)>,
         untested: Vec<String>,
         risky: Vec<(String, String)>,
         /// Each output's source rank (`shimmer_devices::protocols::Driven::source`).
         sources: Vec<(String, u8)>,
-        /// The outputs that can write the device's memory apart from their colours, and whether
-        /// an established lighting app sends that write (`Protocol::save_known`).
+        /// The outputs that can write the device's memory, and whether that write is an established
+        /// one (`Protocol::save_known`).
         saves: Vec<(String, bool)>,
-        /// The devices whose product ID several models share: each one's key and the models'
-        /// names, the one driven when none was picked first.
+        /// The devices whose product ID several models share: each key and the models' names, the
+        /// default first.
         #[serde(default)]
         models: Vec<(String, Vec<String>)>,
-        /// The outputs that take one brightness per LED and no colour, and whether each is a
-        /// Slash bar (which keeps the settings of `Command::Slash`).
+        /// The outputs that take brightness and no colour, and whether each is a Slash bar.
         #[serde(default)]
         mono: Vec<(String, bool)>,
     },
-    /// The lighting app that owns the devices now, by its image name without ".exe" (none: Shimmer
-    /// RGB drives them itself), on connect and on change.
+    /// The lighting app that owns the devices, by its image name without ".exe"; none when Shimmer
+    /// RGB drives them.
     Owner(Option<String>),
-    /// The games whose data arrives now (a match or race is on), on connect and on change.
+    /// The games whose data arrives.
     Receiving(Vec<Kind>),
-    /// What the inputs give the effects, about ten times a second while effects follow them and
-    /// a UI is connected, so the window draws its previews with the same numbers; `running` holds
-    /// the `source` bits of the inputs in use, sent once more as 0 when the
-    /// last one stops.
+    /// The inputs' values, about ten times a second while effects follow them. `running` holds the
+    /// `source` bits of the inputs in use, sent once more as 0 when the last one stops.
     Inputs {
         inputs: Inputs,
         running: u8,
     },
-    /// The games set up to send their state (`SetUpGame`), on connect and after each change.
+    /// The games set up to send their state.
     GamesSetUp(Vec<Kind>),
-    /// What the devices' effect clock reads (`effect_time`), on connect: the window's previews
-    /// draw at the same time, so they show what the LEDs show.
+    /// The devices' effect clock (`effect_time`), on connect.
     EffectTime(f64),
-    /// The audio outputs and displays to choose from, as (id, name), with the choices made; on
-    /// connect and after each change.
+    /// The audio outputs and displays as (id, name), with the choices made.
     InputChoices {
         outputs: Vec<(String, String)>,
         displays: Vec<(String, String)>,
         output: String,
         display: String,
         sensitivity: u8,
-        /// Where a picture is sent to (this PC's address and the port), and `RemoteHdr`.
+        /// The address and port a picture is sent to, and `RemoteHdr`.
         remote_address: (String, u16),
         remote_hdr: u8,
     },
-    /// The global hotkeys, on connect and after each change.
     Hotkeys(Vec<String>),
-    /// Every second while `Diagnostics` asked for it: for each device that drew effect frames
-    /// ("Motherboard", "Mouse" or a network address), the frames drawn, shown and failed in
-    /// that second.
+    /// Every second while `Diagnostics` is on: the effect frames drawn, shown and failed in that
+    /// second, by output address.
     Rates(Vec<(String, [u32; 3])>),
     Status(String),
     Problem(String),
-    /// An output at `address` (as the setup has it) started failing, as `problem` in a few words,
-    /// or works again (empty).
+    /// The output at `address` started failing with `problem`, or works again (empty).
     Trouble {
         address: String,
         problem: String,
     },
-    /// The daemon is quitting (from its tray icon); the UI closes with it.
+    /// The daemon is quitting; the UI closes with it.
     Quit,
 }
 
@@ -460,10 +426,10 @@ pub struct Found {
     pub name: String,
     pub vid: u16,
     pub pid: u16,
-    /// What it is (keyboard, mouse, motherboard, ...) when the device list knows it.
+    /// What it is, when the device list knows it.
     pub kind: String,
     pub status: FoundStatus,
-    /// Its HID collections as `[usage page, usage]`, for the device report.
+    /// Its HID collections as `[usage page, usage]`.
     pub usages: Vec<[u16; 2]>,
 }
 
@@ -471,11 +437,11 @@ pub struct Found {
 pub enum FoundStatus {
     /// Shimmer RGB drives it.
     Controlled,
-    /// In the device list, with the protocol family a driver would implement; not driven yet.
+    /// In the device list with this protocol family, but not driven.
     Known(String),
-    /// A Windows Dynamic Lighting device (lighting usage page), not driven yet.
+    /// A Windows Dynamic Lighting device that is not driven.
     DynamicLighting,
-    /// Not in the device list, with a vendor-defined collection, where lighting usually sits.
+    /// Not in the device list, with a vendor-defined collection.
     Unknown,
 }
 
@@ -489,8 +455,8 @@ pub fn write<T: Serialize>(mut w: impl Write, message: &T) -> io::Result<()> {
 /// Longest message `read` accepts, newline included.
 pub const MAX_MESSAGE: u64 = 1 << 20;
 
-/// The messages in `r`, one JSON line each, until it ends; a malformed or longer than
-/// `MAX_MESSAGE` one ends the stream with an error.
+/// The messages in `r`, one JSON line each; a malformed or too long one ends the stream with an
+/// error.
 pub fn read<T: DeserializeOwned>(r: impl Read) -> impl Iterator<Item = io::Result<T>> {
     use std::io::BufRead;
     let mut r = BufReader::new(r);
@@ -515,22 +481,21 @@ pub fn read<T: DeserializeOwned>(r: impl Read) -> impl Iterator<Item = io::Resul
     })
 }
 
-/// The UI's connection to `rgbd`. Dropping it closes the command pipe; the daemon keeps the
-/// lighting and waits for the next UI (it stops from its tray icon).
+/// The UI's connection to `rgbd`. Dropping it leaves the daemon running.
 pub struct Daemon {
     commands: OnceLock<File>,
 }
 
 impl Daemon {
-    /// A handle that sends nothing until `connect` (the first run asks before any device is touched).
+    /// A handle that sends nothing until `connect`.
     pub fn idle() -> Self {
         Self {
             commands: OnceLock::new(),
         }
     }
 
-    /// Connects to `rgbd`, starting it from this program's folder when it is not running. Events,
-    /// including a failure to connect, arrive through `on_event` on a reader thread.
+    /// Connects to `rgbd`, starting it when it is not running. Events, including a failure to
+    /// connect, arrive through `on_event` on a reader thread.
     pub fn connect(&self, on_event: impl Fn(Event) + Send + 'static) {
         let (commands, events) = match handshake() {
             Ok(pipes) => pipes,
@@ -560,9 +525,7 @@ impl Daemon {
     }
 }
 
-/// Connects and checks that the daemon is this build's. One of another build (left running by
-/// an older or newer copy) is asked to quit, which turns its lights off as Quit does, and this
-/// build's is started in its place.
+/// Connects to the daemon of this build; one of another build is asked to quit and replaced.
 fn handshake() -> Result<(File, impl Iterator<Item = io::Result<Event>>), String> {
     let mut asked = false;
     loop {
@@ -577,7 +540,7 @@ fn handshake() -> Result<(File, impl Iterator<Item = io::Result<Event>>), String
                 asked = true;
                 let _ = write(&mut commands, &Command::Quit);
                 drop((commands, events));
-                // wait for its process to end (opening its pipe would look like a new window)
+                // wait for its process to end; opening its pipe would count as a new window
                 for _ in 0..50 {
                     if shimmer_platform::running(&["rgbd.exe"]).is_ok_and(|r| r.is_none()) {
                         break;
@@ -591,9 +554,9 @@ fn handshake() -> Result<(File, impl Iterator<Item = io::Result<Event>>), String
     }
 }
 
-/// A UI with no daemon to talk to shows no devices and why.
+/// Reports that there is no daemon, and why.
 fn failed(on_event: &impl Fn(Event), problem: String) {
-    on_event(Event::Status("Not running".into())); // the status corner leaves "Starting"
+    on_event(Event::Status("Not running".into()));
     on_event(Event::Problem(problem));
 }
 
@@ -610,7 +573,7 @@ fn connect() -> Result<(File, File), String> {
     let unreachable =
         |e: io::Error| format!("Could not reach the Shimmer RGB background program: {e}");
     const PIPE_BUSY: Option<i32> = Some(231); // ERROR_PIPE_BUSY
-    // the daemon takes a UI's two pipes one after the other, so the event pipe can be busy for a moment
+    // the daemon takes a UI's two pipes one after the other, so the event pipe can be busy briefly
     let open_events = || {
         for _ in 0..20 {
             match open(EVENT_PIPE, false) {
@@ -628,7 +591,7 @@ fn connect() -> Result<(File, File), String> {
     for attempt in 0..50 {
         match open(COMMAND_PIPE, true) {
             Ok(commands) => return Ok((commands, open_events().map_err(unreachable)?)),
-            // not running: start it, and again every 2 s in case it met an old copy still closing
+            // not running: start it, and again every 2 s in case an old copy was still closing
             Err(e) if e.kind() == io::ErrorKind::NotFound => {
                 if attempt == 0 {
                     if let Some(app) = shimmer_platform::running(&shimmer_platform::BLOCKING_APPS)
@@ -640,7 +603,8 @@ fn connect() -> Result<(File, File), String> {
                         ));
                     }
                 }
-                // through the logon task when it starts this copy: administrator rights without asking
+                // through the logon task when it starts this copy: administrator rights without a
+                // prompt
                 let by_task = attempt == 0
                     && shimmer_platform::login_task_runs(LOGON_TASK, &daemon)
                     && shimmer_platform::run_login_task(LOGON_TASK).is_ok();
@@ -658,7 +622,8 @@ fn connect() -> Result<(File, File), String> {
                 }
                 thread::sleep(Duration::from_millis(100));
             }
-            // busy for a moment while the daemon lets the previous UI go; busy for longer: another UI has it
+            // busy briefly while the daemon releases the previous UI; longer means another UI has
+            // it
             Err(e) if e.raw_os_error() == PIPE_BUSY && attempt < 10 => {
                 thread::sleep(Duration::from_millis(100))
             }
@@ -683,10 +648,8 @@ pub fn balance(h: &shimmer_config::HeaderSetup, placing: &[shimmer_config::Placi
     }
 }
 
-/// The commands that hand the daemon a setup: the outputs to light, their memory writes and
-/// models, and each output's places and colour calibration, in the layout in use and, by name, in
-/// every saved layout (a scene may name one). The UI sends them when it connects; the daemon sends
-/// them to itself at start, so every device resumes before a window opens.
+/// The commands that hand the daemon a setup: outputs, memory writes, models, and each output's
+/// places and calibration, for the layout in use and every saved one.
 pub fn setup_commands(setup: &shimmer_config::Setup) -> Vec<Command> {
     let mut s = setup.clone();
     let mut out = vec![
@@ -779,13 +742,12 @@ mod tests {
         assert_eq!(got.len(), 2, "the bad message ends it");
         assert_eq!(got[0].as_ref().unwrap(), &Command::FrameRate(30));
 
-        // an endless message is cut at the limit, never read whole
+        // cut at the limit
         let long = std::io::repeat(b'[').take(MAX_MESSAGE * 4);
         let got: Vec<_> = read::<Command>(long).collect();
         assert_eq!(got.len(), 1);
         assert!(got[0].is_err());
 
-        // arbitrary bytes never panic
         let mut x = 0x2545_F491u32;
         let noise: Vec<u8> = (0..20_000)
             .map(|_| {

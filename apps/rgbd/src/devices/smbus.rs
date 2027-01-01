@@ -1,7 +1,7 @@
-//! RAM lighting over the system SMBus through PawnIO: its library from the PawnIO installation,
-//! one signed SMBus module (Intel i801 or AMD PIIX4 first port) from this program's folder.
-//! Loaded only when RAM lighting is on and the program runs with administrator rights. Every
-//! transfer passes `guard` and holds the shared SMBus mutex; nothing else reaches the bus.
+//! RAM lighting over the system SMBus through PawnIO: its installed library and a signed SMBus
+//! module (Intel i801 or the AMD PIIX4's first port) from this program's folder. Loaded only with
+//! RAM lighting on and administrator rights. Every transfer passes `guard` and holds the shared
+//! SMBus mutex; nothing else reaches the bus.
 
 use shimmer_devices::vendors::{corsair::ram, ene::ram as ene, kingston::ram as fury};
 use shimmer_platform::NamedMutex;
@@ -10,18 +10,17 @@ use std::io;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-/// Whether RAM lighting is on (the user's choice, kept in the preferences).
+/// Whether RAM lighting is on.
 pub static ON: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-/// Whether memory with ENE controllers is looked for too (the user's choice: detection moves the
-/// modules to new addresses).
+/// Whether ENE controllers are looked for; their detection moves the modules to new addresses.
 pub static ENE_ON: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
-/// How long RAM writes wait after the PC wakes, while the firmware and other tools settle.
+/// How long RAM writes wait after the PC wakes.
 const WAKE_HOLD: Duration = Duration::from_secs(10);
-/// Until when RAM writes wait (`woke`).
+/// Until when RAM writes wait.
 static HELD_UNTIL: std::sync::Mutex<Option<Instant>> = std::sync::Mutex::new(None);
 
-/// Holds every RAM write for `WAKE_HOLD` from now: called when the PC wakes.
+/// Holds every RAM write for `WAKE_HOLD`; called when the PC wakes.
 pub fn woke() {
     if let Ok(mut until) = HELD_UNTIL.lock() {
         *until = Some(Instant::now() + WAKE_HOLD);
@@ -34,7 +33,7 @@ fn held() -> bool {
         .map_or(true, |u| u.is_some_and(|t| Instant::now() < t))
 }
 
-/// The mutex tools that share the SMBus take around each transfer sequence.
+/// The mutex every tool sharing the SMBus holds during its transfers.
 const SMBUS_MUTEX: &str = r"Global\Access_SMBUS.HTP.Method";
 
 type Hresult = i32;
@@ -59,10 +58,10 @@ const BYTE_DATA: u64 = 2;
 const WORD_DATA: u64 = 3;
 const BLOCK_DATA: u64 = 5;
 
-/// What a transfer does, for `guard`.
+/// A transfer, checked by `guard`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Transfer<'a> {
-    /// The address alone, no data: whether anything answers there.
+    /// The address alone: whether anything answers there.
     Quick,
     ReadByte {
         register: u8,
@@ -78,8 +77,8 @@ enum Transfer<'a> {
         register: u8,
         data: &'a [u8],
     },
-    /// An ENE controller's 16-bit register: selected, then one byte or two read, bytes written
-    /// one after another, or a block written.
+    /// An ENE controller's 16-bit register: selected, then read or written by byte, or written as a
+    /// block.
     EneRead {
         register: u16,
     },
@@ -96,10 +95,9 @@ enum Transfer<'a> {
     },
 }
 
-/// Whether a transfer may reach the bus: only what a RAM driver sends. 48 to 57 (DDR5 PMIC and
-/// SPD hub, DDR4 SPD) is refused except for two things, both as the drivers' reference does:
-/// reads of a Kingston Fury module's hub type and data registers, and ENE transfers at 4E and
-/// 4F (the scan skips those where a DDR5 slot puts a power controller).
+/// Whether a transfer may reach the bus: only what a RAM driver sends. 48 to 57 (DDR5 PMIC and SPD
+/// hub, DDR4 SPD) is refused, except reads of a Kingston Fury hub's type and data registers, and
+/// ENE transfers at 4E and 4F (the scan skips those where a DDR5 slot has its power controller).
 fn guard(address: u8, t: Transfer) -> bool {
     let hub_read = matches!(t, Transfer::ReadByte { register }
         if (0x50..=0x53).contains(&address) && [fury::HUB_TYPE.0, fury::HUB_DATA].contains(&register));
@@ -141,30 +139,30 @@ enum Family {
     Corsair(ram::Kind),
     /// The colour bytes it holds, `None` until the setup was sent.
     Kingston(std::sync::Mutex<Option<Vec<u8>>>),
-    /// Its colour register, and whether direct colours were switched on.
+    /// Its colour register, and whether direct colours are on.
     Ene(u16, std::sync::atomic::AtomicBool),
 }
 
-/// A lighting module found at start.
+/// A lighting module found at the start.
 #[derive(Debug)]
 pub struct Module {
     pub address: u8,
     pub leds: u16,
     pub name: &'static str,
-    /// The warning of a Risky family (docs/safety.md rule 13); empty for every other.
+    /// The warning of a Risky family (docs/safety.md rule 13), else empty.
     pub risk: &'static str,
     family: Family,
 }
 
-/// The bus and the modules found on it, once per start.
+/// The bus and the modules found on it.
 pub struct Ram {
     handle: *mut c_void,
     execute: Execute,
     turn: NamedMutex,
-    /// Whether the bus is an AMD one (PIIX4), where ASUS boards also put a controller at 4E.
+    /// The bus is an AMD PIIX4, where a controller may also sit at 4E.
     amd: bool,
-    /// The firmware's SPD write protection as the Intel SMBus controller reports it (read once,
-    /// when the module starts); none on an AMD bus, which does not report it.
+    /// The firmware's SPD write protection, read once; `None` on an AMD bus, which does not report
+    /// it.
     pub spd_protected: Option<bool>,
     pub modules: Vec<Module>,
 }
@@ -189,15 +187,14 @@ fn push(modules: &mut Vec<Module>, address: u8, leds: u16, name: &'static str, f
 }
 
 impl Ram {
-    /// Opens the bus and looks for lighting modules: done once.
+    /// Opens the bus and looks for lighting modules.
     pub fn open() -> Result<Self, String> {
         if !shimmer_platform::is_elevated() {
             return Err(
                 "needs Start at login, which runs Shimmer RGB with administrator rights".into(),
             );
         }
-        // the memory modules and slots, for the Corsair models' LED counts, the names of ENE
-        // memory, the Kingston Fury DDR4 check and the DDR5 power controllers; empty when unread
+        // the memory modules and slots; empty when unread
         let firmware = shimmer_platform::firmware().unwrap_or_default();
         let here = std::env::current_exe().map_err(|e| e.to_string())?;
         let mut ram = Self::load(here.parent().unwrap_or(&here)).map_err(|e| e.to_string())?;
@@ -251,10 +248,10 @@ impl Ram {
                 modules: Vec::new(),
             };
             if !ram.amd {
-                // a value the module stored when it started; it reads no register now
+                // a value stored when the module started; no register is read
                 let mut out = [0];
                 ram.spd_protected = ram
-                    .call("ioctl_write_protection ", &[], &mut out)
+                    .call("ioctl_write_protection\0", &[], &mut out)
                     .ok()
                     .map(|_| out[0] != 0);
             }
@@ -289,8 +286,8 @@ impl Ram {
         }
     }
 
-    /// One transfer, refused unless `guard` allows it; what a read returns. An ENE transfer is
-    /// checked whole, then sent as the register select and the reads or writes.
+    /// One transfer, refused unless `guard` allows it; returns what a read gives. An ENE transfer
+    /// is checked whole, then sent as its register select and its reads or writes.
     fn transfer(&self, address: u8, t: Transfer) -> io::Result<u16> {
         if !guard(address, t) {
             return Err(io::Error::other("refused: not an allowed SMBus transfer"));
@@ -332,8 +329,8 @@ impl Ram {
         }
     }
 
-    /// One SMBus transfer as PawnIO takes it: address, direction, command, size, then the 34-byte
-    /// data union in five words (a block starts with its length; a byte or word comes first).
+    /// One SMBus transfer in PawnIO's form: address, direction, command, size, then the 34-byte
+    /// data union in five words (a block starts with its length).
     fn raw(&self, address: u8, rw: u64, command: u8, size: u64, data: &[u8]) -> io::Result<u16> {
         let mut input = [0u64; 9];
         input[..4].copy_from_slice(&[address.into(), rw, command.into(), size]);
@@ -357,13 +354,12 @@ impl Ram {
         self.transfer(address, Transfer::Quick).is_ok()
     }
 
-    /// Looks for each family's modules at its addresses, holding the SMBus mutex for the whole
-    /// scan: Corsair, Kingston Fury DDR5, Kingston Fury DDR4 (only when the firmware lists a
-    /// Kingston Fury DDR4 part, since those share the Corsair addresses), then ENE controllers
-    /// when their switch is on (at 4E too on an AMD bus; never at a DDR5 power controller).
+    /// Looks for each family's modules, holding the SMBus mutex throughout. Kingston Fury DDR4
+    /// shares the Corsair addresses, so it is probed only when the firmware lists such a part. ENE
+    /// controllers only with `ENE_ON`: at 4E only on an AMD bus, never at a DDR5 power controller.
     fn scan(&mut self, firmware: &shimmer_platform::Firmware) -> Result<(), String> {
         let memory = &firmware.memory;
-        // an unread table counts as DDR5 in eight slots: no power-controller address is probed
+        // an unread table counts as DDR5 in eight slots, so no power-controller address is probed
         let ddr5 = memory.is_empty() || memory.iter().any(|m| m.0 == shimmer_platform::DDR5);
         let slots = if memory.is_empty() { 8 } else { firmware.slots };
         let clear = |a: &u8| ene::clear_of_pmic(*a, ddr5, slots);
@@ -439,9 +435,8 @@ impl Ram {
         Ok(())
     }
 
-    /// Moves every module at 77 to the first address of its list where nothing answers, slot by
-    /// slot, while something answers at 77: an XTREEM module with its own registers, any other
-    /// with the ENE ones; only to an address `clear` allows.
+    /// Moves every ENE module at 77, slot by slot, to the first address of its list that `clear`
+    /// allows and where nothing answers.
     fn move_ene(&self, clear: &dyn Fn(&u8) -> bool) {
         let pause = || std::thread::sleep(Duration::from_millis(1));
         let write = |register, value| {
@@ -480,8 +475,7 @@ impl Ram {
         }
     }
 
-    /// Whether an XTREEM module answers at `address`: its two marking words, then its marking
-    /// bytes.
+    /// Whether an XTREEM module answers at `address`, by its marking words and bytes.
     fn xtreem(&self, address: u8) -> bool {
         ene::XTREEM_WORDS.iter().all(|&(register, want)| {
             self.transfer(address, Transfer::EneReadWord { register })
@@ -492,9 +486,9 @@ impl Ram {
         })
     }
 
-    /// The name, colour register and LED count of an ENE controller at `address`: its name is
-    /// one driven here and its maker string does not hold "Micron"; the name and configuration
-    /// table are read again (up to 20 times) until the name is known and the LED count below 15.
+    /// The name, colour register and LED count of an ENE controller at `address`. Its name must be
+    /// a known one and its maker string not hold "Micron". The name and configuration table are
+    /// read up to 20 times, until the name is known and the LED count below 15.
     fn ene(&self, address: u8) -> Option<(String, u16, u16)> {
         let text = |from: u16, len: u16| -> String {
             (from..from + len)
@@ -524,9 +518,8 @@ impl Ram {
         })
     }
 
-    /// Whether a Kingston Fury DDR5 module answers at `address`: its hub reads type `51` and a
-    /// data byte above 0, and between begin and apply its registers 1 to 4 spell "FURY" (the
-    /// model word is read too).
+    /// Whether a Kingston Fury DDR5 module answers at `address`: its hub reads type 51 and a data
+    /// byte above 0, and between begin and apply its registers 1 to 4 spell "FURY".
     fn fury_ddr5(&self, address: u8) -> bool {
         let Some(hub) = fury::hub(address) else {
             return false;
@@ -555,9 +548,9 @@ impl Ram {
             && signature == fury::SIGNATURE.map(Some)
     }
 
-    /// The model of a Kingston Fury DDR4 module at `address`: nothing is written where nothing
-    /// answers a read; else begin, the "FURY" signature and the model code, then apply, with
-    /// 10 ms after each step.
+    /// The model of a Kingston Fury DDR4 module at `address`, from its "FURY" signature and model
+    /// code between begin and apply, 10 ms after each step. Nothing is written where no read is
+    /// answered.
     fn fury_ddr4(&self, address: u8) -> Option<&'static str> {
         let pause = || std::thread::sleep(Duration::from_millis(10));
         let word = |register| {
@@ -584,8 +577,8 @@ impl Ram {
             .flatten()
     }
 
-    /// Shows `colours` on module `m`; skips the frame when another tool holds the bus or the PC
-    /// woke less than `WAKE_HOLD` ago.
+    /// Shows `colours` on module `m`; skips the frame while another tool holds the bus or within
+    /// `WAKE_HOLD` of a wake.
     pub fn set(&self, m: &Module, colours: &[[u8; 3]]) -> io::Result<()> {
         if held() {
             return Ok(());
@@ -648,8 +641,7 @@ impl Ram {
                     byte(fury::SETUP[2])?;
                 }
                 for &(register, value) in colour_bytes {
-                    // up to four more tries, 3 ms apart; a byte that never went out is sent
-                    // again next frame
+                    // up to four more tries, 3 ms apart; a byte never sent goes again next frame
                     let sent = (0..5).any(|i| {
                         if i > 0 {
                             pause();

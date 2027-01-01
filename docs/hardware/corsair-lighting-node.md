@@ -22,9 +22,8 @@ Each ARGB channel is an output that starts empty; it takes up to 204 LEDs unless
 When a Lighting Node Pro is opened, its firmware request (`02`) is sent once. Nothing else is
 read from the hub apart from each command's reply.
 
-Apps that share these hubs (iCUE, sensor and fan tools) take the system mutex
-`Global\CorsairLinkReadWriteGuardMutex` around each command and its reply; Shimmer RGB does too,
-waiting at most 500 ms.
+Each command and its reply hold the system mutex `Global\CorsairLinkReadWriteGuardMutex`, shared
+with other apps that use these hubs; the wait for it is at most 500 ms.
 
 ## Commands
 
@@ -41,9 +40,10 @@ waiting at most 500 ms.
 
 A frame sends, for each lit channel, its port state, the stream start (LT100 and LS100) and the
 three colour planes per 50 LEDs (on the LT100 at half brightness), 1 ms between channels, and
-then one show for all of them; while lit, a frame goes out at least every second, inside the hub's 5-second
-timeout for software control. After that timeout or a restart, the hub shows its own effects again.
+then one show for all of them. While lit, a frame goes out at least every second: software control
+times out after 5 s. After that or a restart, the hub shows its own effects again.
 
 ## Tier
 
-Caution (`../safety.md` rule 13): each channel is put under software control (`38`, volatile, and `34` on the LT100 and LS100) before its colours.
+Caution (`../safety.md` rule 13): each channel is put under software control (`38`, volatile, and
+`34` on the LT100 and LS100) before its colours.

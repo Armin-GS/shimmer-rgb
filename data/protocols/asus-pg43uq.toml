@@ -1,6 +1,5 @@
-# ASUS ROG Swift PG43UQ monitor: one colour. Six feature reports of 8 bytes per frame (report ID
-# 03, 02 A1 80): 20 01, 30 01 and A0 01, then 00 with the red byte, 01 with the blue byte and 02
-# with the green byte. Volatile: picture settings and the save command are never sent.
+# ASUS ROG Swift PG43UQ monitor, one colour: the last three reports carry red (00), blue (01) and
+# green (02). Volatile: picture settings and the save command are never sent.
 report = "feature"
 length = 8
 per_packet = 1

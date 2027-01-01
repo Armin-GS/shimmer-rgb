@@ -1,6 +1,5 @@
-# ROCCAT Kone XP Air dock. Feature reports. Start: the dock lighting setup (02, 39 bytes) and 01 FF
-# FF. Each frame: 03 and four colours, each followed by FF (17 bytes). Volatile: DPI, polling rate,
-# profiles and the save command are never sent.
+# ROCCAT Kone XP Air dock: 03 and four colours, each followed by FF. Volatile: profiles and the save
+# command are never sent.
 report = "feature"
 length = 17
 per_packet = 4

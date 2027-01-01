@@ -1,8 +1,7 @@
-# Thermaltake Riing fan controllers (lighting only): five channels of up to 20 LEDs, set up by the
-# user. Output reports of 65 bytes. Start: FE 33. Each frame: one report per lit channel, 32 52,
-# the channel (01 to 05), per-LED mode 18 and the colours, green, red, blue. Volatile. The
-# controller answers each report; the answers are not read. Fan speed (32 51) and the speed read
-# (33 51) are never sent; the controller keeps running its fans by itself.
+# Thermaltake Riing fan controllers, lighting only: five channels of up to 20 LEDs, set by the user.
+# Per lit channel: 32 52, the channel (01 to 05), per-LED mode 18, the colours as green, red, blue.
+# The answers to each report are not read. Volatile: fan speed (32 51) and the speed read (33 51)
+# are never sent; the controller runs its fans by itself.
 report = "output"
 length = 65
 per_packet = 20
