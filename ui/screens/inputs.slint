@@ -1,6 +1,6 @@
-// Inputs page: what effects can react to, in four tiles of one size: audio (live bands), the
-// screen (the grid the Screen effect sees), processor and graphics card (live meters) and the
-// games (one row each, with Set up and Remove where a game needs a config file). A dot shows
+// Inputs page: what effects can react to, in tiles: audio (live bands), the screen (the grid the
+// Screen effect sees), a picture sent to this PC (the same grid, and where to send it), processor and
+// graphics card (live meters) and the games (one row each, with Set up and Remove where a game needs a config file). A dot shows
 // whether an input runs now and pulses while it does; values show only while one runs.
 
 import { Button, ComboBox, PageScroll, Slider } from "../components/glass.slint";
@@ -10,11 +10,13 @@ import { Card, HoldButton, Row, StatusDot } from "../components/basics.slint";
 import { PageTitle, SectionTitle, ItemTitle, BodyText, Emphasis, Caption, Hint, Tiny } from "../components/classes.slint";
 
 export global InputsState {
-    // the inputs running now, as bits: 1 audio, 2 screen, 4 a game, 8 key presses, 16 sensors
+    // the inputs running now, as bits: 1 audio, 2 screen, 4 a game, 8 key presses, 16 sensors,
+    // 32 a picture sent to this PC, 64 its sender is connected, 128 the picture is read as HDR
     in property <int> running;
     // level, bass, middle, treble, 0 to 1
     in property <[float]> audio: [0, 0, 0, 0];
     in property <image> screen;
+    in property <image> remote;
     // 0 to 1
     in property <float> load;
     in property <float> graphics-load;
@@ -30,17 +32,26 @@ export global InputsState {
     in property <int> display;
     // percent, 50 to 200
     in property <int> sensitivity: 100;
+    // where a picture is sent to ("" without a network), and how HDR is told: 0 as its sender says,
+    // 1 always, 2 never
+    in property <string> remote-address;
+    in property <int> remote-port;
+    in property <int> remote-hdr;
     callback set-up-game(int);
     callback remove-game(int);
     callback choose-output(int);
     callback choose-display(int);
     callback set-sensitivity(int);
+    callback choose-remote-hdr(int);
 }
 
 component Tile inherits Card {
     in property <string> title;
     in property <string> used;
     in property <bool> on;
+    // runs, and nothing comes in yet
+    in property <bool> waiting;
+    in property <string> state: root.on ? "Running" : "Not running";
     min-width: 420px;
     VerticalLayout {
         padding: Space.card;
@@ -49,9 +60,27 @@ component Tile inherits Card {
             spacing: 10px;
             SectionTitle { text: root.title; vertical-alignment: center; horizontal-stretch: 1; }
             Hint { text: root.used; vertical-alignment: center; }
-            StatusDot { lit: root.on; label: root.on ? "Running" : "Not running"; }
+            StatusDot { lit: root.on; waiting: root.waiting; colour: root.waiting ? Theme.attention : Theme.verified; label: root.state; }
         }
         @children
+    }
+}
+
+// The grid an effect sees, as a small picture.
+component Preview inherits Rectangle {
+    in property <image> picture;
+    in property <bool> on;
+    width: 192px;
+    height: 108px;
+    border-radius: 6px;
+    clip: true;
+    background: Theme.glass;
+    Image {
+        width: parent.width;
+        height: parent.height;
+        source: root.picture;
+        image-fit: fill;
+        opacity: root.on ? 1 : 0.35;
     }
 }
 
@@ -110,7 +139,10 @@ export component InputsPage inherits Rectangle {
     property <bool> audio-on: Math.mod(InputsState.running, 2) == 1;
     property <bool> screen-on: Math.mod(InputsState.running / 2, 2) >= 1;
     property <bool> games-on: Math.mod(InputsState.running / 4, 2) >= 1;
-    property <bool> sensors-on: InputsState.running >= 16;
+    property <bool> sensors-on: Math.mod(InputsState.running / 16, 2) >= 1;
+    property <bool> remote-on: Math.mod(InputsState.running / 32, 2) >= 1;
+    property <bool> remote-connected: root.remote-on && Math.mod(InputsState.running / 64, 2) >= 1;
+    property <bool> remote-hdr-on: InputsState.running >= 128;
     PageScroll {
         width: 100%;
         height: 100%;
@@ -196,21 +228,53 @@ export component InputsPage inherits Rectangle {
                         }
                         HorizontalLayout {
                             spacing: 12px;
-                            Rectangle {
-                                width: 192px;
-                                height: 108px;
-                                border-radius: 6px;
-                                clip: true;
-                                background: Theme.glass;
-                                Image {
-                                    width: parent.width;
-                                    height: parent.height;
-                                    source: InputsState.screen;
-                                    image-fit: fill;
-                                    opacity: root.screen-on ? 1 : 0.35;
+                            Preview { picture: InputsState.screen; on: root.screen-on; }
+                            BodyText { text: "The screen as the Screen effect sees it: small and blurred, while an effect follows it. Black bars are left out."; wrap: word-wrap; horizontal-stretch: 1; }
+                        }
+                    }
+                    Tile {
+                        title: "TV (PicCap)";
+                        used: "Screen";
+                        on: root.remote-on;
+                        waiting: root.remote-on && !root.remote-connected;
+                        state: !root.remote-on ? "Not running" : root.remote-connected ? "The TV is connected" : "Waiting for the TV";
+                        HorizontalLayout {
+                            spacing: 12px;
+                            Preview { picture: InputsState.remote; on: root.remote-connected; }
+                            VerticalLayout {
+                                spacing: 6px;
+                                horizontal-stretch: 1;
+                                alignment: center;
+                                if InputsState.remote-address != "": HorizontalLayout {
+                                    spacing: 20px;
+                                    alignment: start;
+                                    for f in [
+                                        { name: "Address", value: InputsState.remote-address },
+                                        { name: "Port", value: InputsState.remote-port },
+                                    ]: VerticalLayout {
+                                        Caption { text: f.name; }
+                                        Emphasis { text: f.value; }
+                                    }
+                                }
+                                BodyText {
+                                    text: InputsState.remote-address == "" ? "This PC is on no network the TV could reach it by."
+                                        : !root.remote-on ? "Type these in PicCap on an LG TV, then choose TV under Picture from in the Screen effect."
+                                        : !root.remote-connected ? "Waiting for the TV. Type these in PicCap and press Start there. If Windows asks, allow Shimmer RGB on private networks."
+                                        : root.remote-hdr-on ? "Connected, showing HDR. Black bars are left out."
+                                        : "Connected. Black bars are left out.";
+                                    wrap: word-wrap;
                                 }
                             }
-                            BodyText { text: "The screen as the Screen effect sees it: small and blurred, while an effect follows it. Black bars are left out."; wrap: word-wrap; horizontal-stretch: 1; }
+                        }
+                        HorizontalLayout {
+                            spacing: 12px;
+                            BodyText { text: "HDR"; vertical-alignment: center; }
+                            ComboBox {
+                                horizontal-stretch: 1;
+                                model: ["As the TV says", "Always", "Never"];
+                                index: InputsState.remote-hdr;
+                                selected => { InputsState.choose-remote-hdr(self.current-index); }
+                            }
                         }
                     }
                     Tile {

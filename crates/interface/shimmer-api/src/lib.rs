@@ -5,9 +5,9 @@ use serde::{Deserialize, Serialize, de::DeserializeOwned};
 pub use shimmer_config::{Lighting, Period, Rule, Schedule, Shuffle, Sun, When};
 pub use shimmer_effects::{
     Effect, Inputs, Kind, PICTURE, PICTURE_FRAMES, Param, SCREEN, demo, effect_time, inputs,
-    load_user_effects, picture_module, sample_when_idle, screen_at, set_effect_time, set_inputs,
-    set_time_of_day, source, user_effect, user_effect_in, user_effect_loaded, user_effect_problems,
-    user_inputs,
+    load_user_effects, picture_module, remote_at, sample_when_idle, screen_at, set_effect_time,
+    set_inputs, set_time_of_day, source, user_effect, user_effect_in, user_effect_loaded,
+    user_effect_problems, user_inputs,
 };
 pub use shimmer_scenes::{Blend, Follows, Layer, Scene, Target};
 use std::fs::{File, OpenOptions};
@@ -41,7 +41,7 @@ pub const CONTROL_PIPE: &str = if cfg!(feature = "sim") {
     "shimmer-rgb-control"
 };
 /// Raised whenever a message changes shape.
-pub const API_VERSION: u32 = 67;
+pub const API_VERSION: u32 = 68;
 
 /// The Task Scheduler task that starts `rgbd` at logon with administrator rights; the UI starts
 /// it through the task too when it exists.
@@ -163,6 +163,9 @@ pub enum Command {
     Sensitivity(u8),
     /// The display the Screen effect follows, by device name (empty: the main one).
     Display(String),
+    /// Whether a picture sent to this PC is read as HDR: 0 as its sender says, 1 always, 2 never; answered with
+    /// `InputChoices`.
+    RemoteHdr(u8),
     /// List the USB lighting devices plugged in (`Event::Detected`); nothing is sent to them.
     Detect,
     /// The daemon's own word to its workers (ignored from a UI): the lighting app that owns the
@@ -429,6 +432,9 @@ pub enum Event {
         output: String,
         display: String,
         sensitivity: u8,
+        /// Where a picture is sent to (this PC's address and the port), and `RemoteHdr`.
+        remote_address: (String, u16),
+        remote_hdr: u8,
     },
     /// The global hotkeys, on connect and after each change.
     Hotkeys(Vec<String>),

@@ -1674,6 +1674,9 @@ pub struct Preferences {
     /// The display the Screen effect follows, by its device name (`\\.\DISPLAY2`); empty: the main one.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub display: String,
+    /// Whether a picture sent to this PC is read as HDR: 0 as its sender says, 1 always, 2 never.
+    #[serde(default)]
+    pub remote_hdr: u8,
     #[serde(default)]
     pub shuffle: Shuffle,
 }
@@ -1793,6 +1796,7 @@ impl Default for Preferences {
             audio_output: String::new(),
             sensitivity: full(),
             display: String::new(),
+            remote_hdr: 0,
             shuffle: Shuffle::default(),
         }
     }

@@ -1,7 +1,7 @@
 //! Input sources that effects react to: `audio` listens to what Windows plays, `game` receives
 //! the state Counter-Strike 2 and Dota 2 post, `league` reads League of Legends' live data,
 //! `forza` receives Forza's Data Out, `flight` reads Microsoft Flight Simulator over SimConnect, `keys` when a key goes down (never which), `screen` looks
-//! at the main display, `rocket` reads Rocket League's Stats API, `processor` and `graphics`
+//! at the main display, `remote_picture` receives one sent over the network, `rocket` reads Rocket League's Stats API, `processor` and `graphics`
 //! measure how busy the processor and the graphics card are (and how warm the card is). Each runs only while frames keep
 //! asking for it (`want`); all but `processor` on a thread of their own.
 
@@ -16,6 +16,7 @@ pub mod graphics;
 pub mod keys;
 pub mod league;
 pub mod processor;
+pub mod remote_picture;
 pub mod rocket;
 pub mod screen;
 #[cfg(feature = "sim")]
@@ -29,7 +30,9 @@ use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx};
 
 /// The inputs asked for since `asked_since()` last read them: a bit for each kind.
 static ASKED: AtomicU8 = AtomicU8::new(0);
-pub use shimmer_effects::source::{AUDIO, GAMES, KEYS, SCREEN, SENSORS};
+pub use shimmer_effects::source::{
+    AUDIO, GAMES, KEYS, REMOTE, REMOTE_CONNECTED, REMOTE_HDR, SCREEN, SENSORS,
+};
 
 /// The inputs frames asked for since the last call (they ask every frame while an effect that
 /// follows one is shown), as bits; 0 for none.

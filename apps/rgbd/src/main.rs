@@ -392,6 +392,7 @@ fn run() -> std::io::Result<()> {
     shimmer_inputs::audio::choose(&prefs.audio_output);
     shimmer_inputs::audio::set_sensitivity(prefs.sensitivity);
     shimmer_inputs::screen::choose(&prefs.display);
+    shimmer_inputs::remote_picture::read_as_hdr(prefs.remote_hdr);
     outbox
         .lock()
         .unwrap()
@@ -931,6 +932,11 @@ fn handle(
         Command::Display(name) => {
             shimmer_inputs::screen::choose(&name);
             change_prefs(prefs, outbox, |p| p.display = name);
+            outbox.lock().unwrap().send(input_choices(prefs));
+        }
+        Command::RemoteHdr(v) => {
+            shimmer_inputs::remote_picture::read_as_hdr(v);
+            change_prefs(prefs, outbox, |p| p.remote_hdr = v);
             outbox.lock().unwrap().send(input_choices(prefs));
         }
         Command::Scheduled(_) | Command::Owner(_) => {} // only the daemon sends these
@@ -1599,6 +1605,8 @@ fn input_choices(prefs: &Path) -> Event {
         output: p.audio_output,
         display: p.display,
         sensitivity: p.sensitivity,
+        remote_address: shimmer_inputs::remote_picture::address(),
+        remote_hdr: p.remote_hdr,
     }
 }
 

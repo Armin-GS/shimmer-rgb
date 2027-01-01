@@ -34,7 +34,7 @@ anything. The window talks to the daemon only through `interface/shimmer-api`.
 | 2 | `render` | `shimmer-canvas` | Canvas, device transforms, LED sampling tables, layers and blending |
 | 2 | `render` | `shimmer-effects` | Built-in effects (`lib.rs`), game effects (`games.rs`), user effects (`user.rs`) |
 | 2 | `render` | `shimmer-effect-host` | WebAssembly sandbox: Wasmtime pool, memory and fuel caps, recycling |
-| 3 | `inputs` | `shimmer-inputs` | Sound, screen, processor and graphics load, key presses, and the games: Counter-Strike 2 and Dota 2 (`game.rs`), League of Legends, Forza, Rocket League, Microsoft Flight Simulator (`flight.rs`) |
+| 3 | `inputs` | `shimmer-inputs` | Sound, screen, a picture sent over the network (`remote_picture.rs`), processor and graphics load, key presses, and the games: Counter-Strike 2 and Dota 2 (`game.rs`), League of Legends, Forza, Rocket League, Microsoft Flight Simulator (`flight.rs`) |
 | 4 | `control` | `shimmer-config` | Settings, layouts, setup and schedule storage |
 | 4 | `control` | `shimmer-scenes` | Scenes as layer stacks, blended per LED |
 | 5 | `interface` | `shimmer-api` | Commands, events, the JSON-lines pipe codec, the daemon client |

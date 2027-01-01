@@ -5,6 +5,7 @@ mod app;
 mod devices;
 mod games;
 mod lights;
+mod remote;
 mod smart;
 
 use app::{Link, Outcome, Rgbd, Window, World, until};
@@ -15,7 +16,7 @@ use std::path::PathBuf;
 type Check = (&'static str, fn(&mut World) -> Outcome);
 
 /// The checks by name, in the order they run.
-const CHECKS: [Check; 23] = [
+const CHECKS: [Check; 24] = [
     ("devices", device_list),
     ("smoke", smoke),
     ("parts", parts),
@@ -37,6 +38,7 @@ const CHECKS: [Check; 23] = [
     ("tray", tray),
     ("release", release),
     ("network", network),
+    ("remote-picture", remote_picture),
     ("flight", games::flight),
     ("games", games::games),
 ];
@@ -2124,4 +2126,103 @@ fn network(w: &mut World) -> Outcome {
         )?;
     }
     no_crash(w)
+}
+
+/// The Screen effect follows a picture sent to this PC: ports, connection, HDR and the Inputs page.
+fn remote_picture(w: &mut World) -> Outcome {
+    let wled = lights::Wled::start(30)?;
+    w.set("screen", json!([[0, 255, 0]]))?;
+    let setup = shimmer_config::Setup {
+        header: vec![strip(4, wled.address.clone(), 30)],
+        ..Default::default()
+    };
+    w.settings(
+        "setup.toml",
+        &toml::to_string(&setup).map_err(|e| e.to_string())?,
+    )?;
+    let daemon = Rgbd::start(w)?;
+    let link = Link::open();
+    link.send(Command::Network(vec![(4, wled.address.clone())]));
+    link.send(across(4, 30));
+    let ends = |what: &str, left: [u8; 3], right: [u8; 3]| {
+        until(what, 6.0, || {
+            let c = wled.shown();
+            let near = |a: &[u8; 3], b: [u8; 3]| (0..3).all(|i| a[i].abs_diff(b[i]) <= 6);
+            (near(c.first()?, left) && near(c.last()?, right)).then_some(())
+        })
+        .map_err(|e| format!("{e}: {:?}", (wled.shown().first(), wled.shown().last())))
+    };
+    let (red, green, blue) = ([255, 0, 0], [0, 255, 0], [0, 0, 255]);
+    let mut effect = Kind::Screen.defaults();
+    link.send(Command::Effect(Some(effect.clone())));
+    ends("the screen", green, green)?;
+    must(!remote::port_open(), "the port is open with no use for it")?;
+
+    let sender = remote::Sender::start([red, blue]);
+    effect.extra.numbers[1] = 1;
+    link.send(Command::Effect(Some(effect.clone())));
+    ends("the picture sent", red, blue)?;
+    let (_, before) = sender.counts();
+    sender.pause(true);
+    std::thread::sleep(std::time::Duration::from_millis(1500));
+    sender.pause(false);
+    ends("the picture after a pause", red, blue)?;
+    until("more pictures", 3.0, || {
+        (sender.counts().1 > before + 10).then_some(())
+    })?;
+    must(sender.counts().0 == 1, "the connection was lost")?;
+
+    let grey = [148; 3];
+    sender.show([grey, grey]);
+    ends("a grey as it is", grey, grey)?;
+    let said = remote::post(r#"{"command":"sysinfo"}"#)?;
+    must(said.contains("hyperhdr"), "no answer to who is there")?;
+    let kind = |name: &str| {
+        let table = format!("\"flatbuffers_user_lut_filename\":\"{name}\"");
+        remote::post(&format!(
+            "{{\"command\":\"videomodehdr\",{table},\"HDR\":1}}"
+        ))
+    };
+    kind("lut_lin_tables_hdr.3d")?;
+    ends("HDR white", [255; 3], [255; 3])?;
+    link.send(Command::RemoteHdr(2));
+    ends("never HDR", grey, grey)?;
+    link.send(Command::RemoteHdr(0));
+    ends("HDR as told", [255; 3], [255; 3])?;
+    kind("lut_lin_tables.3d")?;
+    ends("no HDR again", grey, grey)?;
+    sender.show([red, blue]);
+    ends("the picture again", red, blue)?;
+    drop(link);
+
+    let mut window = Window::open(w)?;
+    window.click("Inputs")?;
+    let shows = |window: &mut Window, text: &str| {
+        until(&format!("\"{text}\" on show"), 5.0, || {
+            let all = window.tree().ok()?;
+            all.iter().any(|e| e["label"] == text).then_some(())
+        })
+    };
+    shows(&mut window, "192.168.1.20")?;
+    std::thread::sleep(std::time::Duration::from_millis(500));
+    window.shot(&w.dir.join("connected.png"))?;
+    shows(&mut window, "The TV is connected")?;
+    drop(sender);
+    shows(&mut window, "Waiting for the TV")?;
+    ends("dark after the sender", [0; 3], [0; 3])?;
+    window.shot(&w.dir.join("waiting.png"))?;
+    window.click("Effects")?;
+    std::thread::sleep(std::time::Duration::from_millis(500));
+    window.shot(&w.dir.join("effects.png"))?;
+    drop(window);
+
+    effect.extra.numbers[1] = 0;
+    let link = Link::open();
+    link.send(Command::Effect(Some(effect)));
+    ends("the screen again", green, green)?;
+    until("a closed port", 5.0, || {
+        (!remote::port_open()).then_some(())
+    })?;
+    drop(link);
+    daemon.quit(w)
 }

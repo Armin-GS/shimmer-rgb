@@ -215,8 +215,15 @@ fn listen(layers: &[shimmer_scenes::Layer]) {
     {
         shimmer_inputs::audio::want();
     }
-    if shown().any(|k| k.sees()) || user & shimmer_api::source::SCREEN != 0 {
+    let sees = |remote| {
+        let mut all = layers.iter().filter(|l| l.visible);
+        all.any(|l| l.effect.kind.sees() && l.effect.sees_remote() == remote)
+    };
+    if sees(false) || user & shimmer_api::source::SCREEN != 0 {
         shimmer_inputs::screen::want();
+    }
+    if sees(true) {
+        shimmer_inputs::remote_picture::want();
     }
     if user_games
         || shown().any(|k| {

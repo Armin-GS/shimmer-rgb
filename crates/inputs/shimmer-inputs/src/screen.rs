@@ -35,7 +35,7 @@ const WAIT_MS: u32 = 100;
 const GAP: Duration = Duration::from_millis(33);
 /// How often the brightness of ordinary white on an HDR display is read again.
 const WHITE: Duration = Duration::from_secs(5);
-const CELLS: usize = SCREEN.0 * SCREEN.1;
+pub(crate) const CELLS: usize = SCREEN.0 * SCREEN.1;
 
 /// Keeps the capture running for about the next second (starting it if needed).
 pub fn want() {
@@ -338,16 +338,28 @@ fn half(v: u16) -> f32 {
 fn average<const N: usize>(
     image: &[u8],
     pitch: usize,
-    (w, h): (usize, usize),
+    size: (usize, usize),
     cells: &mut Cells,
     light: impl Fn(&[u8; N]) -> [f32; 3],
+) {
+    average_at(size, cells, |x, y| {
+        light(image[y * pitch + x * N..].first_chunk().unwrap())
+    });
+}
+
+/// Averages an image of this size into the screen grid as `average` does, by the light `light`
+/// gives for the pixel at (x, y).
+pub(crate) fn average_at(
+    (w, h): (usize, usize),
+    cells: &mut Cells,
+    light: impl Fn(usize, usize) -> [f32; 3],
 ) {
     let mut sums = [[0.0f32; 4]; CELLS];
     for y in 0..h {
         let cy = y * SCREEN.1 / h;
-        for (x, px) in image[y * pitch..][..w * N].as_chunks().0.iter().enumerate() {
+        for x in 0..w {
             let sum = &mut sums[cy * SCREEN.0 + x * SCREEN.0 / w];
-            let [r, g, b] = light(px);
+            let [r, g, b] = light(x, y);
             for (s, v) in sum.iter_mut().zip([r, g, b, 1.0]) {
                 *s += v;
             }

@@ -78,6 +78,7 @@ Every input runs only while an effect or binding uses it.
 |---|---|
 | Sound | WASAPI loopback of the default output or one chosen on the Inputs page; level and three bands against their recent peak |
 | Screen | Desktop Duplication of the chosen display, downscaled on the graphics card; a few KB read back |
+| Picture sent over the network | Hyperion's flatbuffer protocol on TCP 19400, whether it is HDR on TCP 8090; only local network addresses are answered |
 | Keys (Typing effect) | Raw Input to a hidden window, registered only while the effect runs. Only the moment a key goes down is used; which key is never read, kept or logged |
 | Graphics load and temperature | Performance counters twice a second; temperature from the display driver |
 | Counter-Strike 2, Dota 2 | Valve's Game State Integration: the game posts its state to `127.0.0.1:29470` with a token made for this PC. "Set up" writes the config file into the game's folder |
@@ -87,7 +88,7 @@ Every input runs only while an effect or binding uses it.
 | Microsoft Flight Simulator (2020, 2024) | SimConnect, the simulator's interface for other programs, every simulated frame. Its client library comes with the simulator's free SDK and is loaded from the SDK's folder while the effect runs; nothing of it ships with this app. "Set up" checks that the simulator and the SDK are installed |
 
 Game memory is never read and nothing is injected into a game. Ports are open only while an
-effect follows the game; a post without the token, too large or not JSON is ignored.
+effect follows their input; a post without the token, too large or not JSON is ignored.
 
 Windows Dynamic Lighting devices are lit through Windows' LampArray API. Background control needs
 package identity; without it Windows keeps them on their own lighting, and the Devices page shows

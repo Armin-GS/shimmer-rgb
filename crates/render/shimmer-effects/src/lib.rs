@@ -58,7 +58,8 @@ pub enum Kind {
     AudioPulse,
     /// Bars from the bottom, bass on the left to treble on the right.
     AudioSpectrum,
-    /// The screen stretched over the canvas, so each LED shows the part of the screen it sits under.
+    /// The screen, or a picture sent to this PC, stretched over the canvas, so each LED shows the part it sits
+    /// under.
     Screen,
     /// The whole canvas between two colours with how busy the processor is.
     ProcessorLoad,
@@ -482,6 +483,7 @@ impl Kind {
             Kind::Screen => {
                 const {
                     &[
+                        choice("Picture from", 1, &["PC screen", "TV (PicCap)"], 0),
                         Size("Colour boost"),
                         num("Brightness", 0, 10, 200, 100, "%"),
                     ]
@@ -1022,6 +1024,11 @@ impl Effect {
         }
     }
 
+    /// Whether the effect follows a picture sent to this PC (`set_remote`) in place of the screen's.
+    pub fn sees_remote(&self) -> bool {
+        self.kind.sees() && self.number(1) == 1
+    }
+
     /// Extra colour `slot` (`Param::Tint`).
     pub fn tint(&self, slot: usize) -> Rgb {
         self.extra.colours[slot]
@@ -1238,8 +1245,13 @@ impl Effect {
             // lowest; Brightness scales the result
             Kind::Screen => {
                 let bright = f32::from(self.number(0).clamp(10, 200)) / 100.0;
+                let picture = if self.sees_remote() {
+                    remote_at
+                } else {
+                    screen_at
+                };
                 c.paint(|x, y| {
-                    let p = screen_at(
+                    let p = picture(
                         (x as f32 + 0.5) / WIDTH as f32,
                         (y as f32 + 0.5) / HEIGHT as f32,
                     );
@@ -1638,13 +1650,17 @@ impl Audio {
 /// Every live input as plain numbers, for a program that draws the effects without running the
 /// inputs itself (the window's previews); taken with `inputs` where they run, handed over with
 /// `set_inputs`.
-/// Bits naming the inputs: sound, the screen, a game, key presses, processor or graphics card.
+/// Bits naming the inputs: sound, the screen, a game, key presses, processor or graphics card, a
+/// picture sent to this PC, and while that one runs, a sender connected and its picture read as HDR.
 pub mod source {
     pub const AUDIO: u8 = 1;
     pub const SCREEN: u8 = 2;
     pub const GAMES: u8 = 4;
     pub const KEYS: u8 = 8;
     pub const SENSORS: u8 = 16;
+    pub const REMOTE: u8 = 32;
+    pub const REMOTE_CONNECTED: u8 = 64;
+    pub const REMOTE_HDR: u8 = 128;
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -1660,12 +1676,22 @@ pub struct Inputs {
     pub keys_ago: Vec<(u64, u32)>,
     /// The screen grid as 0x00RRGGBB, row by row; empty while all of it is black.
     pub screen: Vec<u32>,
+    /// The grid of a picture sent to this PC, likewise.
+    #[serde(default)]
+    pub remote: Vec<u32>,
 }
 
 /// What the inputs give the effects now.
 pub fn inputs() -> Inputs {
     let now = clock_ms();
-    let screen: Vec<u32> = SCREEN_PX.iter().map(|p| p.load(Relaxed)).collect();
+    let grid = |px: &Grid| -> Vec<u32> {
+        let all = px.iter().map(|p| p.load(Relaxed));
+        if all.clone().all(|p| p == 0) {
+            Vec::new()
+        } else {
+            all.collect()
+        }
+    };
     Inputs {
         audio: audio().to_array(),
         load: load(),
@@ -1679,11 +1705,8 @@ pub fn inputs() -> Inputs {
             .filter(|&(t, _)| t != 0)
             .map(|(t, at)| (now.saturating_sub(t), at))
             .collect(),
-        screen: if screen.iter().all(|&p| p == 0) {
-            Vec::new()
-        } else {
-            screen
-        },
+        screen: grid(&SCREEN_PX),
+        remote: grid(&REMOTE_PX),
     }
 }
 
@@ -1741,11 +1764,10 @@ pub fn set_inputs(i: &Inputs) {
             Relaxed,
         );
     }
-    for (slot, &p) in SCREEN_PX
-        .iter()
-        .zip(i.screen.iter().chain(std::iter::repeat(&0)))
-    {
-        slot.store(p, Relaxed);
+    for (px, grid) in [(&SCREEN_PX, &i.screen), (&REMOTE_PX, &i.remote)] {
+        for (slot, &p) in px.iter().zip(grid.iter().chain(std::iter::repeat(&0))) {
+            slot.store(p, Relaxed);
+        }
     }
 }
 
@@ -2576,14 +2598,26 @@ pub fn clock() -> f32 {
 /// The screen as a grid of cells (columns, rows), each the average colour under it.
 pub const SCREEN: (usize, usize) = (48, 27);
 
+type Grid = [AtomicU32; SCREEN.0 * SCREEN.1];
+
 /// The last screen grid, row by row, as 0x00RRGGBB: written by the screen input, read by frames.
-static SCREEN_PX: [AtomicU32; SCREEN.0 * SCREEN.1] =
-    [const { AtomicU32::new(0) }; SCREEN.0 * SCREEN.1];
+static SCREEN_PX: Grid = [const { AtomicU32::new(0) }; SCREEN.0 * SCREEN.1];
+/// The same for a picture sent to this PC.
+static REMOTE_PX: Grid = [const { AtomicU32::new(0) }; SCREEN.0 * SCREEN.1];
 
 /// Hands the effects the screen grid, `SCREEN.0 * SCREEN.1` cells row by row (extra cells are
 /// ignored; no lock, no allocation).
 pub fn set_screen(cells: &[Rgb]) {
-    for (slot, [r, g, b]) in SCREEN_PX.iter().zip(cells) {
+    fill(&SCREEN_PX, cells);
+}
+
+/// Hands the effects a picture sent to this PC, as `set_screen` does the screen.
+pub fn set_remote(cells: &[Rgb]) {
+    fill(&REMOTE_PX, cells);
+}
+
+fn fill(px: &Grid, cells: &[Rgb]) {
+    for (slot, [r, g, b]) in px.iter().zip(cells) {
         slot.store(u32::from_be_bytes([0, *r, *g, *b]), Relaxed);
     }
 }
@@ -2593,13 +2627,22 @@ pub use shimmer_canvas::{from_light, to_light};
 /// The screen's colour at `x` and `y` (0 to 1), running smoothly from the middle of one cell of
 /// the grid to the next.
 pub fn screen_at(x: f32, y: f32) -> [f32; 3] {
+    grid_at(&SCREEN_PX, x, y)
+}
+
+/// That picture's colour there.
+pub fn remote_at(x: f32, y: f32) -> [f32; 3] {
+    grid_at(&REMOTE_PX, x, y)
+}
+
+fn grid_at(px: &Grid, x: f32, y: f32) -> [f32; 3] {
     let spot = |v: f32, n: usize| {
         let v = (v * n as f32 - 0.5).clamp(0.0, (n - 1) as f32);
         (v as usize, (v as usize + 1).min(n - 1), v.fract())
     };
     let ((x0, x1, fx), (y0, y1, fy)) = (spot(x, SCREEN.0), spot(y, SCREEN.1));
     let cell = |col: usize, row: usize| {
-        let [_, r, g, b] = SCREEN_PX[row * SCREEN.0 + col].load(Relaxed).to_be_bytes();
+        let [_, r, g, b] = px[row * SCREEN.0 + col].load(Relaxed).to_be_bytes();
         [r, g, b].map(f32::from)
     };
     let (a, b, c, d) = (cell(x0, y0), cell(x1, y0), cell(x0, y1), cell(x1, y1));
@@ -2791,6 +2834,21 @@ mod tests {
         assert!(e.slots(0).0.is_empty(), "health has no slots");
         let s = sample(Kind::Dota2);
         assert!(s.live && s.health < 1.0 && s.abilities != 0b1111 && s.items != 0b11_1111);
+    }
+
+    #[test]
+    fn the_screen_effect_shows_the_screen_or_a_picture_sent_as_chosen() {
+        let _turn = GAMES.lock();
+        set_screen(&[[10, 20, 30]; SCREEN.0 * SCREEN.1]);
+        set_remote(&[[90, 80, 70]; SCREEN.0 * SCREEN.1]);
+        let (mut e, mut c) = (Kind::Screen.defaults(), Canvas::default());
+        e.render(0.0, &mut c);
+        assert_eq!(c.px[0], [10, 20, 30]);
+        assert!(!e.sees_remote());
+        e.extra.numbers[1] = 1;
+        e.render(0.0, &mut c);
+        assert_eq!(c.px[0], [90, 80, 70]);
+        set_remote(&[[0; 3]; SCREEN.0 * SCREEN.1]);
     }
 
     #[test]

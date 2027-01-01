@@ -466,7 +466,7 @@ export component HomePage inherits Rectangle {
                         spacing-vertical: 6px;
                         for input[i] in [
                             { bit: 4, name: "Game" }, { bit: 1, name: "Sound" }, { bit: 2, name: "Screen" },
-                            { bit: 8, name: "Keys" }, { bit: 16, name: "Sensors" }
+                            { bit: 8, name: "Keys" }, { bit: 16, name: "Sensors" }, { bit: 32, name: "TV" }
                         ]: HorizontalLayout {
                             property <bool> on: Math.mod(Math.floor(InputsState.running / input.bit), 2) == 1;
                             row: i / 3;

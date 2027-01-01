@@ -346,7 +346,13 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                     output,
                     display,
                     sensitivity,
+                    remote_address: (address, port),
+                    remote_hdr,
                 } => {
+                    let inputs = ui.global::<InputsState>();
+                    inputs.set_remote_address(address.into());
+                    inputs.set_remote_port(port.into());
+                    inputs.set_remote_hdr(remote_hdr.into());
                     let ids = show_input_choices(
                         &ui,
                         &outputs,
@@ -806,6 +812,8 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     inputs.on_choose_output(move |i| a.send(Command::AudioOutput(chosen(0, i))));
     let a = api.clone();
     inputs.on_choose_display(move |i| a.send(Command::Display(chosen(1, i))));
+    let a = api.clone();
+    inputs.on_choose_remote_hdr(move |v| a.send(Command::RemoteHdr(v.clamp(0, 2) as u8)));
     let a = api.clone();
     inputs.on_set_sensitivity(move |v| a.send(Command::Sensitivity(v.clamp(50, 200) as u8)));
     filter_effects(&effects, &window.borrow().favourites);

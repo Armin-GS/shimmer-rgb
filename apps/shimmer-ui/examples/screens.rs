@@ -1057,7 +1057,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             if name == "inputs" {
                 // audio and the sensors run; a sunset on the screen grid; Counter-Strike 2 set up and in a match
                 let (w, h) = shimmer_api::SCREEN;
-                let screen = (0..w * h)
+                let screen: Vec<u32> = (0..w * h)
                     .map(|p| {
                         if p / w < h / 2 {
                             0x1D_3F_8F + (p / w) as u32 * 0x02_03_05
@@ -1075,17 +1075,27 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     }),
                     load: 0.23,
                     graphics_load: 0.71,
+                    remote: screen
+                        .iter()
+                        .map(|c: &u32| c.rotate_right(8) >> 8)
+                        .collect(),
                     screen,
                     ..Default::default()
                 };
+                shimmer_api::set_inputs(&inputs);
                 views::show_inputs(
                     &ui,
                     &inputs,
                     shimmer_api::source::AUDIO
                         | shimmer_api::source::SENSORS
                         | shimmer_api::source::GAMES
-                        | shimmer_api::source::SCREEN,
+                        | shimmer_api::source::SCREEN
+                        | shimmer_api::source::REMOTE
+                        | shimmer_api::source::REMOTE_CONNECTED,
                 );
+                let g = ui.global::<InputsState>();
+                g.set_remote_address("192.168.1.20".into());
+                g.set_remote_port(19400);
                 views::show_receiving(&ui, &[shimmer_api::Kind::CounterStrike]);
                 views::show_games_set_up(&ui, &[shimmer_api::Kind::CounterStrike]);
                 let pair = |a: &str, b: &str| (a.to_string(), b.to_string());

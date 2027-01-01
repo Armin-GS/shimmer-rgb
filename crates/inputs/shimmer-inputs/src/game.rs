@@ -101,11 +101,20 @@ fn listen() -> io::Result<()> {
 
 /// Reads one HTTP post, answers it, and returns the state it carries if it is the game's.
 fn receive(mut stream: TcpStream) -> io::Result<Option<(Kind, Game)>> {
+    let Some(body) = read_post(&mut stream)? else {
+        return Ok(None);
+    };
+    stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")?;
+    Ok(state(&body, &TOKEN.lock().unwrap()))
+}
+
+/// The body of an HTTP post; none when it is too large or cut short.
+pub(crate) fn read_post(stream: &mut TcpStream) -> io::Result<Option<Vec<u8>>> {
     stream.set_nonblocking(false)?;
     stream.set_read_timeout(Some(Duration::from_secs(1)))?;
     let mut buf = Vec::new();
     let mut chunk = [0; 4096];
-    let body = loop {
+    loop {
         let n = stream.read(&mut chunk)?;
         if n == 0 || buf.len() + n > MAX_POST {
             return Ok(None);
@@ -123,11 +132,9 @@ fn receive(mut stream: TcpStream) -> io::Result<Option<(Kind, Game)>> {
                 }
                 buf.extend_from_slice(&chunk[..n]);
             }
-            break &buf[end + 4..total];
+            return Ok(Some(buf[end + 4..total].to_vec()));
         }
-    };
-    stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")?;
-    Ok(state(body, &TOKEN.lock().unwrap()))
+    }
 }
 
 fn content_length(head: &[u8]) -> Option<usize> {
