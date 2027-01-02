@@ -32,10 +32,8 @@ static SENSITIVITY: AtomicU8 = AtomicU8::new(100);
 
 /// Keeps the capture running for about a second, starting it if needed.
 pub fn want() {
-    LEASE.want("audio", || {
-        crate::serve("Sound for the audio effects", &LEASE, capture, || {
-            set_audio(Audio::default())
-        })
+    LEASE.want("Sound for the audio effects", capture, || {
+        set_audio(Audio::default())
     });
 }
 
@@ -137,10 +135,9 @@ fn capture() -> windows::core::Result<()> {
         let channels = usize::from(f.nChannels.max(1));
         let mut meter = Meter::new(f.nSamplesPerSec.max(8000) as f32);
         client.Start()?;
-        let (mut ticks, mut idle) = (0, 0);
-        while idle < RECHECK {
+        let (mut ticks, mut run) = (0, LEASE.run());
+        while run.on() {
             std::thread::sleep(TICK);
-            idle = if LEASE.asked() { 0 } else { idle + 1 };
             while reader.GetNextPacketSize()? > 0 {
                 let (mut data, mut frames, mut flags) = (std::ptr::null_mut(), 0, 0);
                 reader.GetBuffer(&mut data, &mut frames, &mut flags, None, None)?;
@@ -163,7 +160,6 @@ fn capture() -> windows::core::Result<()> {
                 break;
             }
         }
-        set_audio(Audio::default());
         client.Stop()
     }
 }

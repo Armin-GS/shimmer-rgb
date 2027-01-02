@@ -13,7 +13,6 @@ use std::net::{IpAddr, Ipv4Addr, TcpListener, TcpStream, UdpSocket};
 use std::sync::LazyLock;
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering::Relaxed};
 use std::time::{Duration, Instant};
-use windows::Win32::Foundation::E_FAIL;
 
 /// The ports for pictures and for their HDR mode.
 pub const PORT: u16 = if cfg!(feature = "sim") { 39400 } else { 19400 };
@@ -32,10 +31,8 @@ static LEASE: crate::Lease = crate::Lease::new(crate::REMOTE);
 
 /// Keeps the ports open for about a second.
 pub fn want() {
-    LEASE.want("remote-picture", || {
-        crate::serve("The picture sent to this PC", &LEASE, capture, || {
-            set_remote(&[[0; 3]; CELLS])
-        })
+    LEASE.want("The picture sent to this PC", capture, || {
+        set_remote(&[[0; 3]; CELLS])
     });
 }
 
@@ -73,18 +70,14 @@ fn capture() -> windows::core::Result<()> {
         let l = TcpListener::bind((Ipv4Addr::UNSPECIFIED, port))?;
         l.set_nonblocking(true).map(|()| l)
     };
-    let pictures =
-        open(PORT).map_err(|e| windows::core::Error::new(E_FAIL, format!("port {PORT}: {e}")))?;
+    let pictures = open(PORT).map_err(crate::at_port(PORT))?;
     // optional: without it `read_as_hdr` decides
     let modes = open(MODE_PORT).ok();
     let (mut cells, mut shown) = ([[0u32; 4]; CELLS], [[0u8; 3]; CELLS]);
-    let (mut asked, mut seen) = (Instant::now(), None::<Instant>);
-    let mut film = Film::new(asked);
+    let (mut run, mut seen) = (LEASE.run(), None::<Instant>);
+    let mut film = Film::new(Instant::now());
     let mut sender = None::<Sender>;
-    while asked.elapsed() < Duration::from_secs(1) {
-        if LEASE.asked() {
-            asked = Instant::now();
-        }
+    while run.on() {
         // a new sender replaces the last
         if let Some(s) = caller(&pictures) {
             sender = Sender::new(s).ok();
@@ -107,7 +100,6 @@ fn capture() -> windows::core::Result<()> {
         film.ease(&cells, &mut shown, Instant::now());
         set_remote(&shown);
     }
-    set_remote(&[[0; 3]; CELLS]);
     Ok(())
 }
 
@@ -349,7 +341,7 @@ fn light_hdr(c: [u8; 3]) -> [f32; 3] {
 /// Answers a JSON post: `sysinfo` with an HDR-capable server, `videomodehdr` with success. Returns
 /// whether the latter asks for HDR, by its colour table's name or its `HDR` value.
 fn mode(mut s: TcpStream) -> Option<bool> {
-    let body = crate::game_state::read_post(&mut s).ok()??;
+    let body = crate::http_post::read(&mut s).ok()??;
     let said: serde_json::Value = serde_json::from_slice(&body).ok()?;
     let (info, hdr) = match said["command"].as_str()? {
         "sysinfo" => (serde_json::json!({ "hyperhdr": {} }), None),

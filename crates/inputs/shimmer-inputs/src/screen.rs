@@ -37,10 +37,8 @@ const WHITE: Duration = Duration::from_secs(5);
 
 /// Keeps the capture running for about a second, starting it if needed.
 pub fn want() {
-    LEASE.want("screen", || {
-        crate::serve("The screen for the Screen effect", &LEASE, capture, || {
-            set_screen(&[[0; 3]; CELLS])
-        })
+    LEASE.want("The screen for the Screen effect", capture, || {
+        set_screen(&[[0; 3]; CELLS])
     });
 }
 
@@ -228,12 +226,9 @@ fn capture() -> windows::core::Result<()> {
         let mut made: Option<(DXGI_FORMAT, Shrink)> = None;
         let (mut white, mut white_read) = (shimmer_platform::sdr_white(&on), Instant::now());
         let (mut cells, mut shown) = ([[0u32; 4]; CELLS], [[0u8; 3]; CELLS]);
-        let (mut asked, mut settled) = (Instant::now(), true);
-        let mut film = Film::new(asked);
-        while asked.elapsed() < Duration::from_secs(1) && *CHOSEN.lock().unwrap() == chosen {
-            if LEASE.asked() {
-                asked = Instant::now();
-            }
+        let (mut run, mut settled) = (LEASE.run(), true);
+        let mut film = Film::new(Instant::now());
+        while run.on() && *CHOSEN.lock().unwrap() == chosen {
             let (mut info, mut frame) = (DXGI_OUTDUPL_FRAME_INFO::default(), None);
             let wait = if settled {
                 WAIT_MS
@@ -300,7 +295,6 @@ fn capture() -> windows::core::Result<()> {
             set_screen(&shown);
             std::thread::sleep(GAP);
         }
-        set_screen(&[[0; 3]; CELLS]);
         Ok(())
     }
 }

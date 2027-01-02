@@ -5,7 +5,7 @@ use serde_json::Value;
 use shimmer_effects::{Game, Kind, clock, posted, set_game};
 use std::ffi::c_void;
 use std::net::{Ipv4Addr, TcpStream};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 use windows::Win32::Networking::WinHttp::*;
 use windows::core::{Error, PCWSTR, w};
 
@@ -24,10 +24,8 @@ const MAX_ANSWER: usize = 256 * 1024;
 
 /// Keeps the data read for about a second.
 pub fn want() {
-    LEASE.want("league", || {
-        crate::serve("League of Legends' live data", &LEASE, capture, || {
-            set_game(Kind::League, Game::default())
-        })
+    LEASE.want("League of Legends' live data", capture, || {
+        set_game(Kind::League, Game::default())
     });
 }
 
@@ -68,14 +66,8 @@ fn capture() -> windows::core::Result<()> {
             session,
         )
     };
-    let mut asked = Instant::now();
-    loop {
-        if LEASE.asked() {
-            asked = Instant::now();
-        } else if asked.elapsed() > Duration::from_secs(1) {
-            set_game(Kind::League, Game::default());
-            return Ok(());
-        }
+    let mut run = LEASE.run();
+    while run.on() {
         // WinHTTP takes about 2 s to give up on a closed port, whatever its timeouts
         let open = TcpStream::connect_timeout(
             &(Ipv4Addr::LOCALHOST, PORT).into(),
@@ -97,6 +89,7 @@ fn capture() -> windows::core::Result<()> {
             Duration::from_secs(1)
         });
     }
+    Ok(())
 }
 
 /// The answer of `/liveclientdata/activeplayer`; None when the game does not answer.

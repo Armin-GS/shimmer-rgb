@@ -2,7 +2,7 @@
 //! GPU engine performance counters and the temperature the display driver reports. Read only.
 
 use shimmer_effects::{set_graphics_load, set_graphics_temperature};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 use windows::Wdk::Graphics::Direct3D::*;
 use windows::Win32::System::Performance::*;
 use windows::core::{Error, HRESULT};
@@ -13,11 +13,9 @@ const EVERY: Duration = Duration::from_millis(500);
 
 /// Keeps the readings going for about a second.
 pub fn want() {
-    LEASE.want("graphics", || {
-        crate::serve("The graphics card load", &LEASE, capture, || {
-            set_graphics_load(0.0);
-            set_graphics_temperature(0.0);
-        })
+    LEASE.want("The graphics card load", capture, || {
+        set_graphics_load(0.0);
+        set_graphics_temperature(0.0);
     });
 }
 
@@ -167,22 +165,16 @@ impl Counters {
 /// Reads until nothing asked for a second.
 fn capture() -> windows::core::Result<()> {
     let (mut counters, adapters) = (Counters::open()?, Adapters::open());
-    let (mut shown, mut asked) = (0.0f32, Instant::now());
-    loop {
+    let (mut shown, mut run) = (0.0f32, LEASE.run());
+    while run.on() {
         std::thread::sleep(EVERY);
-        if LEASE.asked() {
-            asked = Instant::now();
-        } else if asked.elapsed() > Duration::from_secs(1) {
-            set_graphics_load(0.0);
-            set_graphics_temperature(0.0);
-            return Ok(());
-        }
         set_graphics_temperature(adapters.warmest().unwrap_or(0.0));
         if let Some(v) = counters.read()? {
             shown += (v - shown) / 2.0;
             set_graphics_load(shown);
         }
     }
+    Ok(())
 }
 
 /// The load of the busiest engine, 0 to 1. Each item is one process's percentage of one engine

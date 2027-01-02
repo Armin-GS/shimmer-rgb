@@ -1,10 +1,10 @@
 //! Forza Motorsport and Forza Horizon telemetry (Data Out): UDP packets to 127.0.0.1:`PORT`, the
 //! address set in the game's options. The port is open only while an effect asks.
 
+use crate::at_port;
 use shimmer_effects::{Game, Kind, clock, posted, set_game};
 use std::net::{Ipv4Addr, UdpSocket};
 use std::time::{Duration, Instant};
-use windows::Win32::Foundation::E_FAIL;
 
 /// The UDP port on 127.0.0.1.
 pub const PORT: u16 = if cfg!(feature = "sim") { 39471 } else { 29471 };
@@ -15,29 +15,20 @@ static LEASE: crate::Lease = crate::Lease::new(crate::GAMES);
 
 /// Keeps the port open for about a second.
 pub fn want() {
-    LEASE.want("forza", || {
-        crate::serve("Forza's Data Out", &LEASE, capture, || {
-            set_game(Kind::Forza, Game::default())
-        })
+    LEASE.want("Forza's Data Out", capture, || {
+        set_game(Kind::Forza, Game::default())
     });
 }
 
 /// Receives packets until nothing asked for a second.
 fn capture() -> windows::core::Result<()> {
-    let failed = |e: std::io::Error| windows::core::Error::new(E_FAIL, format!("port {PORT}: {e}"));
-    let socket = UdpSocket::bind((Ipv4Addr::LOCALHOST, PORT)).map_err(failed)?;
+    let socket = UdpSocket::bind((Ipv4Addr::LOCALHOST, PORT)).map_err(at_port(PORT))?;
     socket
         .set_read_timeout(Some(Duration::from_millis(250)))
-        .map_err(failed)?;
-    let (mut asked, mut heard) = (Instant::now(), None::<Instant>);
+        .map_err(at_port(PORT))?;
+    let (mut run, mut heard) = (LEASE.run(), None::<Instant>);
     let mut packet = [0u8; 512];
-    loop {
-        if LEASE.asked() {
-            asked = Instant::now();
-        } else if asked.elapsed() > Duration::from_secs(1) {
-            set_game(Kind::Forza, Game::default());
-            return Ok(());
-        }
+    while run.on() {
         if let Ok(n) = socket.recv(&mut packet) {
             let (prev, mut g) = (posted(Kind::Forza), state(&packet[..n]));
             g.shifted_at = match prev.live && g.gear != prev.gear {
@@ -51,6 +42,7 @@ fn capture() -> windows::core::Result<()> {
             set_game(Kind::Forza, Game::default());
         }
     }
+    Ok(())
 }
 
 /// Parses a packet (little endian): `IsRaceOn` (s32 at 0); maximum, idle and current engine speed

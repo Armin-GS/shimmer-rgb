@@ -8,11 +8,8 @@ use std::time::{Duration, Instant};
 
 /// Calls `each` every 20 ms until nothing asked for a second.
 fn while_asked(lease: &Lease, mut each: impl FnMut()) {
-    let mut asked = Instant::now();
-    while asked.elapsed() <= Duration::from_secs(1) {
-        if lease.asked() {
-            asked = Instant::now();
-        }
+    let mut run = lease.run();
+    while run.on() {
         each();
         std::thread::sleep(Duration::from_millis(20));
     }
@@ -31,7 +28,6 @@ pub fn audio(lease: &Lease) -> windows::core::Result<()> {
             bands: std::array::from_fn(|i| v(1 + i * 3 / BANDS)),
         });
     });
-    set_audio(Audio::default());
     Ok(())
 }
 
@@ -55,7 +51,6 @@ pub fn screen(lease: &Lease) -> windows::core::Result<()> {
         film.ease(&cells, &mut shown, Instant::now());
         set_screen(&shown);
     });
-    set_screen(&[[0; 3]; SCREEN.0 * SCREEN.1]);
     Ok(())
 }
 

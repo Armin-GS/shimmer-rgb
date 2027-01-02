@@ -3,7 +3,6 @@
 //! or logged, and other programs still receive it.
 
 use shimmer_effects::key_pressed;
-use std::time::{Duration, Instant};
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WAIT_OBJECT_0, WPARAM};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Input::*;
@@ -14,9 +13,7 @@ static LEASE: crate::Lease = crate::Lease::new(crate::KEYS);
 
 /// Keeps key presses received for about a second.
 pub fn want() {
-    LEASE.want("keys", || {
-        crate::serve("Key presses for the Typing effect", &LEASE, capture, || {})
-    });
+    LEASE.want("Key presses for the Typing effect", capture, || {});
 }
 
 /// The hidden window; dropping it ends the raw input registration and destroys it.
@@ -76,13 +73,8 @@ fn capture() -> windows::core::Result<()> {
             hwndTarget: window.0,
         };
         RegisterRawInputDevices(&[on], size_of::<RAWINPUTDEVICE>() as u32)?;
-        let mut asked = Instant::now();
-        loop {
-            if LEASE.asked() {
-                asked = Instant::now();
-            } else if asked.elapsed() > Duration::from_secs(1) {
-                return Ok(());
-            }
+        let mut run = LEASE.run();
+        while run.on() {
             if MsgWaitForMultipleObjects(None, false, 250, QS_ALLINPUT) != WAIT_OBJECT_0 {
                 continue;
             }
@@ -97,6 +89,7 @@ fn capture() -> windows::core::Result<()> {
                 DispatchMessageW(&msg);
             }
         }
+        Ok(())
     }
 }
 

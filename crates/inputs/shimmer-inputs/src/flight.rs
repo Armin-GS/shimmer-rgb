@@ -2,6 +2,7 @@
 //! warnings, gear, throttle and airspeed, every simulated frame. `SimConnect.dll` is loaded at run
 //! time from the simulator's SDK (`dll`), only while an effect asks.
 
+use crate::game_files::{steam_has, store_has};
 use shimmer_effects::{Game, Kind, set_game};
 use std::ffi::CStr;
 use std::path::{Path, PathBuf};
@@ -44,27 +45,15 @@ static LEASE: crate::Lease = crate::Lease::new(crate::GAMES);
 
 /// Keeps the simulator read for about a second.
 pub fn want() {
-    LEASE.want("flight", || {
-        crate::serve("Flight Simulator", &LEASE, capture, || {
-            set_game(Kind::FlightSim, Game::default())
-        })
+    LEASE.want("Flight Simulator", capture, || {
+        set_game(Kind::FlightSim, Game::default())
     });
 }
 
 /// Whether the simulator is installed, from Steam or the Microsoft Store.
 pub fn installed() -> bool {
     let steam = shimmer_platform::steam_folder();
-    let on_steam = steam.as_deref().is_some_and(|s| {
-        crate::game_state::libraries(s).any(|lib| {
-            let apps = lib.join("steamapps");
-            (STEAM_APPS.iter()).any(|id| apps.join(format!("appmanifest_{id}.acf")).is_file())
-        })
-    });
-    #[cfg(feature = "sim")]
-    let packages = Some(shimmer_platform::sim::dir().join("Packages"));
-    #[cfg(not(feature = "sim"))]
-    let packages = std::env::var_os("LOCALAPPDATA").map(|l| Path::new(&l).join("Packages"));
-    on_steam || packages.is_some_and(|p| STORE_PACKAGES.iter().any(|k| p.join(k).is_dir()))
+    steam.is_some_and(|s| steam_has(&s, &STEAM_APPS)) || store_has(&STORE_PACKAGES)
 }
 
 /// Where `SimConnect.dll` may be: the folders in the SDK installers' variables, then the default
@@ -300,15 +289,13 @@ impl Drop for Connection<'_> {
 
 /// Reads the simulator until nothing asked for a second; retries a failed connection every 2 s.
 fn capture() -> windows::core::Result<()> {
-    let lib = Library::load(&ready().map_err(|e| windows::core::Error::new(E_FAIL, e))?)?;
-    let mut asked = Instant::now();
+    let lib = Library::load(&ready().map_err(crate::failed)?)?;
+    let mut run = LEASE.run();
     let mut buffer = [0u8; 512];
     loop {
         let Some(h) = lib.connect() else {
             for _ in 0..10 {
-                if LEASE.asked() {
-                    asked = Instant::now();
-                } else if asked.elapsed() > Duration::from_secs(1) {
+                if !run.on() {
                     return Ok(());
                 }
                 std::thread::sleep(Duration::from_millis(200));
@@ -319,10 +306,7 @@ fn capture() -> windows::core::Result<()> {
         // taken as running until an event says otherwise
         let (mut running, mut paused, mut heard) = (true, false, None::<Instant>);
         loop {
-            if LEASE.asked() {
-                asked = Instant::now();
-            } else if asked.elapsed() > Duration::from_secs(1) {
-                set_game(Kind::FlightSim, Game::default());
+            if !run.on() {
                 return Ok(());
             }
             let mut quit = false;

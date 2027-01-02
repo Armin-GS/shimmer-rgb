@@ -7,6 +7,7 @@
 //! `burning` the scorer's team (0 blue, 1 orange), `planted` overtime, `mana` the viewed player's
 //! team, `stunned` demolished, `night` the viewed player's team won.
 
+use crate::game_files::{in_epic, in_steam};
 use serde_json::Value;
 use shimmer_effects::{Game, Kind, set_game};
 use std::io::{self, ErrorKind, Read};
@@ -29,10 +30,8 @@ pub const RATE: u32 = 30;
 
 /// Keeps the stream read for about a second.
 pub fn want() {
-    LEASE.want("rocket", || {
-        crate::serve("Rocket League's Stats API", &LEASE, capture, || {
-            set_game(Kind::RocketLeague, Game::default())
-        })
+    LEASE.want("Rocket League's Stats API", capture, || {
+        set_game(Kind::RocketLeague, Game::default())
     });
 }
 
@@ -266,17 +265,11 @@ fn messages(pending: &mut Vec<u8>) -> Vec<Value> {
 
 /// Reads the stream until nothing asked for a second. A closed port means no match, not a failure.
 fn capture() -> windows::core::Result<()> {
-    let (mut asked, mut state) = (Instant::now(), State::default());
+    let (mut run, mut state) = (LEASE.run(), State::default());
     let mut stream: Option<TcpStream> = None;
     let mut pending = Vec::new();
     let mut chunk = [0u8; 16 * 1024];
-    loop {
-        if LEASE.asked() {
-            asked = Instant::now();
-        } else if asked.elapsed() > Duration::from_secs(1) {
-            set_game(Kind::RocketLeague, Game::default());
-            return Ok(());
-        }
+    while run.on() {
         let now = Instant::now();
         match &mut stream {
             None => {
@@ -312,6 +305,7 @@ fn capture() -> windows::core::Result<()> {
         }
         set_game(Kind::RocketLeague, state.game(now));
     }
+    Ok(())
 }
 
 /// The Stats API's section of the ini.
@@ -370,17 +364,10 @@ fn rate(ini: &str) -> Option<f32> {
 /// The Stats API ini of each copy found (Steam and Epic Games): `TAStatsAPI.ini`, or
 /// `DefaultStatsAPI.ini` when only that exists.
 fn inis(steam: Option<&Path>) -> Vec<PathBuf> {
-    let from_steam = steam.and_then(|s| {
-        crate::game_state::find_cfg(s, r"steamapps\common\rocketleague\TAGame\Config")
-    });
-    #[cfg(feature = "sim")]
-    let manifests = Some(shimmer_platform::sim::dir().join("Epic"));
-    #[cfg(not(feature = "sim"))]
-    let manifests = std::env::var_os("ProgramData")
-        .map(|d| PathBuf::from(d).join(r"Epic\EpicGamesLauncher\Data\Manifests"));
+    let from_steam =
+        steam.and_then(|s| in_steam(s, r"steamapps\common\rocketleague\TAGame\Config"));
     // a per-user launcher keeps no manifests here; Windows' installed programs list its copy
-    let from_epic = manifests
-        .and_then(|m| epic_install(&m))
+    let from_epic = in_epic("Sugar", "rocket league")
         .or_else(|| shimmer_platform::installed_at("EpicGames-Sugar"))
         .map(|f| f.join(r"TAGame\Config"))
         .filter(|c| c.is_dir());
@@ -397,24 +384,6 @@ fn inis(steam: Option<&Path>) -> Vec<PathBuf> {
             }
         })
         .collect()
-}
-
-/// Rocket League's folder from the Epic Games launcher's manifests (`*.item`, JSON).
-fn epic_install(manifests: &Path) -> Option<PathBuf> {
-    std::fs::read_dir(manifests)
-        .ok()?
-        .flatten()
-        .filter(|e| e.path().extension().is_some_and(|x| x == "item"))
-        .find_map(|e| {
-            let v: Value = serde_json::from_slice(&std::fs::read(e.path()).ok()?).ok()?;
-            let rocket = v["AppName"] == "Sugar"
-                || v["DisplayName"]
-                    .as_str()
-                    .is_some_and(|n| n.to_lowercase().starts_with("rocket league"));
-            rocket
-                .then(|| v["InstallLocation"].as_str().map(PathBuf::from))
-                .flatten()
-        })
 }
 
 fn not_found() -> io::Error {
@@ -599,22 +568,6 @@ mod tests {
         );
         let g = s.game(now);
         assert!(g.goal_mine && g.goal_team == 2.0 && g.goal_power == 1.0);
-    }
-
-    #[test]
-    fn the_epic_games_copy_is_found_from_its_manifest() {
-        let dir = std::env::temp_dir().join(format!("shimmer-epic-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        std::fs::write(dir.join("A.item"), r#"{"AppName":"Other","DisplayName":"Another game","InstallLocation":"D:\\Games\\Other"}"#).unwrap();
-        std::fs::write(dir.join("notes.txt"), "not a manifest").unwrap();
-        assert_eq!(epic_install(&dir), None, "no Rocket League among the games");
-        std::fs::write(dir.join("B.item"), r#"{"AppName":"Sugar","DisplayName":"Rocket League®","InstallLocation":"D:\\Games\\rocketleague"}"#).unwrap();
-        assert_eq!(
-            epic_install(&dir),
-            Some(PathBuf::from(r"D:\Games\rocketleague"))
-        );
-        assert_eq!(epic_install(&dir.join("missing")), None);
-        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

@@ -2,25 +2,23 @@
 //! to 127.0.0.1:`PORT`, set up by a config file in its folder (`install`). Only posts carrying the
 //! token are read. The port is open only while an effect asks.
 
+use crate::game_files::in_steam;
+use crate::{at_port, http_post};
 use serde_json::Value;
 use shimmer_effects::{Game, Kind, clock, posted, set_game};
-use std::io::{self, ErrorKind, Read, Write};
+use std::io::{self, ErrorKind, Write};
 use std::net::{Ipv4Addr, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::time::{Duration, Instant};
 
 /// The HTTP port on 127.0.0.1.
 pub const PORT: u16 = if cfg!(feature = "sim") { 39470 } else { 29470 };
-/// Largest post read, in bytes.
-const MAX_POST: usize = 64 * 1024;
 /// Time without a post after which the state is cleared; longer than the config's `heartbeat`.
 const QUIET: Duration = Duration::from_secs(15);
 
 static TOKEN: Mutex<String> = Mutex::new(String::new());
-static ASKED: AtomicBool = AtomicBool::new(false);
-static STARTED: AtomicBool = AtomicBool::new(false);
+static LEASE: crate::Lease = crate::Lease::new(crate::GAMES);
 
 /// Sets the token posts must carry.
 pub fn set_token(token: &str) {
@@ -29,30 +27,7 @@ pub fn set_token(token: &str) {
 
 /// Keeps the port open for about a second, opening it if needed.
 pub fn want() {
-    ASKED.store(true, Relaxed);
-    crate::ask(crate::GAMES);
-    if !STARTED.swap(true, Relaxed) {
-        let _ = std::thread::Builder::new().name("game".into()).spawn(serve);
-    }
-}
-
-fn serve() {
-    let mut told = false;
-    loop {
-        if ASKED.swap(false, Relaxed) {
-            if let Err(e) = listen() {
-                if !told {
-                    told = true;
-                    if let Some(report) = crate::REPORT.get() {
-                        report(format!("Game state cannot be received on port {PORT}: {e}"));
-                    }
-                }
-                std::thread::sleep(Duration::from_secs(5));
-            }
-            clear();
-        }
-        std::thread::sleep(Duration::from_millis(200));
-    }
+    LEASE.want("Counter-Strike 2's and Dota 2's game state", capture, clear);
 }
 
 /// Clears both games' states.
@@ -62,11 +37,11 @@ fn clear() {
 }
 
 /// Reads posts until nothing asked for a second.
-fn listen() -> io::Result<()> {
-    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, PORT))?;
-    listener.set_nonblocking(true)?;
-    let (mut asked_at, mut heard_at) = (Instant::now(), None::<Instant>);
-    loop {
+fn capture() -> windows::core::Result<()> {
+    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, PORT)).map_err(at_port(PORT))?;
+    listener.set_nonblocking(true).map_err(at_port(PORT))?;
+    let (mut run, mut heard) = (LEASE.run(), None::<Instant>);
+    while run.on() {
         match listener.accept() {
             Ok((stream, _)) => {
                 if let Some((kind, g)) = receive(stream).ok().flatten() {
@@ -75,73 +50,29 @@ fn listen() -> io::Result<()> {
                         _ => g,
                     };
                     set_game(kind, g);
-                    heard_at = Some(Instant::now());
+                    heard = Some(Instant::now());
                 }
                 continue;
             }
             Err(e) if e.kind() == ErrorKind::WouldBlock => {}
-            Err(e) => return Err(e),
+            Err(e) => return Err(at_port(PORT)(e)),
         }
-        let now = Instant::now();
-        if ASKED.swap(false, Relaxed) {
-            asked_at = now;
-        } else if now - asked_at > Duration::from_secs(1) {
-            return Ok(());
-        }
-        if heard_at.is_some_and(|t| now - t > QUIET) {
-            heard_at = None;
+        if heard.is_some_and(|t| t.elapsed() > QUIET) {
+            heard = None;
             clear();
         }
         std::thread::sleep(Duration::from_millis(20));
     }
+    Ok(())
 }
 
 /// Reads and answers one HTTP post; the state it carries, if valid.
 fn receive(mut stream: TcpStream) -> io::Result<Option<(Kind, Game)>> {
-    let Some(body) = read_post(&mut stream)? else {
+    let Some(body) = http_post::read(&mut stream)? else {
         return Ok(None);
     };
     stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")?;
     Ok(state(&body, &TOKEN.lock().unwrap()))
-}
-
-/// The body of an HTTP post; None when it is too large or cut short.
-pub(crate) fn read_post(stream: &mut TcpStream) -> io::Result<Option<Vec<u8>>> {
-    stream.set_nonblocking(false)?;
-    stream.set_read_timeout(Some(Duration::from_secs(1)))?;
-    let mut buf = Vec::new();
-    let mut chunk = [0; 4096];
-    loop {
-        let n = stream.read(&mut chunk)?;
-        if n == 0 || buf.len() + n > MAX_POST {
-            return Ok(None);
-        }
-        buf.extend_from_slice(&chunk[..n]);
-        if let Some(end) = buf.windows(4).position(|w| w == b"\r\n\r\n") {
-            let total = (end + 4).saturating_add(content_length(&buf[..end]).unwrap_or(0));
-            if total > MAX_POST {
-                return Ok(None);
-            }
-            while buf.len() < total {
-                let n = stream.read(&mut chunk)?;
-                if n == 0 {
-                    return Ok(None);
-                }
-                buf.extend_from_slice(&chunk[..n]);
-            }
-            return Ok(Some(buf[end + 4..total].to_vec()));
-        }
-    }
-}
-
-fn content_length(head: &[u8]) -> Option<usize> {
-    let head = std::str::from_utf8(head).ok()?;
-    head.lines().find_map(|l| {
-        let (name, value) = l.split_once(':')?;
-        name.trim()
-            .eq_ignore_ascii_case("content-length")
-            .then(|| value.trim().parse().ok())?
-    })
 }
 
 /// The game and state in a post, if it carries `token`; an empty token never matches. Steam app
@@ -343,30 +274,6 @@ pub fn config(token: &str, parts: &[&str]) -> String {
 /// The config file's name.
 pub const CONFIG_FILE: &str = "gamestate_integration_shimmerrgb.cfg";
 
-/// The `cfg` folder in the first of Steam's library folders that has it.
-pub(crate) fn find_cfg(steam: &Path, cfg: &str) -> Option<PathBuf> {
-    libraries(steam)
-        .map(|lib| lib.join(cfg))
-        .find(|cfg| cfg.is_dir())
-}
-
-/// Steam's folder, then the libraries listed in its `steamapps/libraryfolders.vdf`.
-pub(crate) fn libraries(steam: &Path) -> impl Iterator<Item = PathBuf> {
-    let list = std::fs::read_to_string(steam.join("steamapps").join("libraryfolders.vdf"))
-        .unwrap_or_default();
-    let libraries: Vec<PathBuf> = list
-        .lines()
-        .filter_map(|l| {
-            let mut parts = l.split('"').skip(1).step_by(2);
-            if parts.next()? != "path" {
-                return None;
-            }
-            Some(PathBuf::from(parts.next()?.replace("\\\\", "\\")))
-        })
-        .collect();
-    std::iter::once(steam.to_path_buf()).chain(libraries)
-}
-
 /// Writes `game`'s config file with `token` and returns its path; for Rocket League, turns its
 /// Stats API on. `steam` is Steam's folder, None without Steam.
 pub fn install(steam: Option<&Path>, token: &str, game: Kind) -> io::Result<PathBuf> {
@@ -386,7 +293,7 @@ pub fn install(steam: Option<&Path>, token: &str, game: Kind) -> io::Result<Path
             format!("{} was not found in Steam's library folders", game.name()),
         )
     };
-    let folder = find_cfg(steam, cfg).ok_or_else(not_found)?.join(folder);
+    let folder = in_steam(steam, cfg).ok_or_else(not_found)?.join(folder);
     let file = folder.join(CONFIG_FILE);
     shimmer_platform::as_user(|| {
         std::fs::create_dir_all(&folder)?;
@@ -398,7 +305,7 @@ pub fn install(steam: Option<&Path>, token: &str, game: Kind) -> io::Result<Path
 /// The path of `game`'s config file; None when the game is not found.
 fn config_path(steam: &Path, game: Kind) -> Option<PathBuf> {
     let (cfg, folder, _) = place(game)?;
-    Some(find_cfg(steam, cfg)?.join(folder).join(CONFIG_FILE))
+    Some(in_steam(steam, cfg)?.join(folder).join(CONFIG_FILE))
 }
 
 /// Whether `game`'s config file exists.
@@ -428,6 +335,7 @@ pub fn remove(steam: Option<&Path>, game: Kind) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::io::Read;
 
     const POST: &str = r#"{"provider":{"name":"Counter-Strike: Global Offensive","appid":730,"steamid":"7"},
         "map":{"phase":"live"},"round":{"phase":"live","bomb":"planted"},
