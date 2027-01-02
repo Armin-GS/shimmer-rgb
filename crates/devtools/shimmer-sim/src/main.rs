@@ -7,6 +7,7 @@ mod devices;
 mod games;
 mod lights;
 mod remote_picture;
+mod reports;
 mod smart;
 
 use app::{Link, Outcome, Rgbd, Window, World, until};
@@ -63,6 +64,9 @@ fn main() {
         };
         let done = w.and_then(|mut w| serve(&mut w));
         return done.unwrap_or_else(|e| println!("{e}"));
+    }
+    if word == "reports" {
+        return reports::write(&root.join("reports")).unwrap_or_else(|e| println!("{e}"));
     }
     if word == "ui" {
         let order: Vec<String> = std::env::args().skip(2).collect();

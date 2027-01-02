@@ -13,6 +13,7 @@ the feature does not compile.
 |---|---|
 | `tools\sim.ps1` | Builds, then runs every check |
 | `tools\sim.ps1 <check>` | One check |
+| `tools\sim.ps1 reports` | Writes what each kind of board and hub is sent to `target/sim/debug/runs/reports/reports.txt`, to compare two builds |
 | `tools\sim.ps1 play` | Opens the window over a few simulated devices |
 | `tools\sim.ps1 serve` | Keeps a simulated PC running with the window off screen; `target\sim\debug\shimmer-sim.exe ui <order>` drives it from another shell (`shimmer-sim.exe serve again` starts once more on the last run's settings) |
 
