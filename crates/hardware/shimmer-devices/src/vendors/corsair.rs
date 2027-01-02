@@ -104,9 +104,9 @@ pub fn channel(pid: u16, channel: u8, colours: &[[u8; 3]], out: &mut Vec<[u8; LE
     }
 }
 
-/// Sends one report and reads its reply.
-pub fn send<H: Hid>(dev: &mut H, p: &[u8; LEN]) -> io::Result<()> {
-    if !allowed(p) {
+/// Sends one report to a hub with this many channels and reads its reply.
+pub fn send<H: Hid>(dev: &mut H, channels: usize, p: &[u8; LEN]) -> io::Result<()> {
+    if !allowed(channels, p) {
         return Err(io::Error::other(
             "a Corsair report outside the allowed commands",
         ));
@@ -115,20 +115,21 @@ pub fn send<H: Hid>(dev: &mut H, p: &[u8; LEN]) -> io::Result<()> {
     dev.read(&mut [0u8; REPLY], 15).map(|_| ())
 }
 
-/// Whether a report may be sent: the firmware request, software port control, the stream start,
-/// colours and `33 FF`. Anything else (effects, LED counts, hardware port control, fan and sensor
-/// commands) is refused.
-pub fn allowed(p: &[u8]) -> bool {
+/// Whether a report may be sent to a hub with this many channels: the firmware request, software
+/// port control, the stream start, colours and `33 FF`. Anything else (effects, LED counts,
+/// hardware port control, fan and sensor commands) is refused.
+pub fn allowed(channels: usize, p: &[u8]) -> bool {
+    let channel = |p: &[u8]| usize::from(p[2]) < channels;
     let zeros = |from: usize| p[from..].iter().all(|&b| b == 0);
     p.len() == LEN
         && p[0] == 0
         && match p[1] {
             0x02 => zeros(2),
-            0x38 => p[2] < 2 && p[3] == 0x02 && zeros(4),
-            0x34 => p[2] < 2 && zeros(3),
+            0x38 => channel(p) && p[3] == 0x02 && zeros(4),
+            0x34 => channel(p) && zeros(3),
             0x32 => {
                 let n = usize::from(p[4]);
-                p[2] < 2
+                channel(p)
                     && usize::from(p[3]) + n <= MAX_CHANNEL_LEDS
                     && n <= PER_REPORT
                     && p[5] < 3
@@ -307,10 +308,26 @@ mod tests {
         assert_eq!(out[4][16], 0, "nothing past LED 60");
         assert_eq!(&out[7][..4], &[0, 0x38, 1, 0x02]);
         assert_eq!(&out[14][..4], &[0, 0x33, 0xFF, 0]);
-        assert!(out.iter().all(|p| allowed(p)));
+        assert!(out.iter().all(|p| allowed(2, p)));
+        assert!(!allowed(1, &out[7]), "a channel the hub does not have");
         out.clear();
         frame(0x0C0B, &[Vec::new(), Vec::new()], &mut out);
         assert!(out.is_empty(), "nothing lit, nothing sent");
+    }
+
+    #[test]
+    fn every_channel_of_each_product_may_be_sent_and_none_past_them() {
+        for (_, pid, name, channels) in PRODUCTS {
+            let mut out = Vec::new();
+            let n = usize::from(channels);
+            frame(pid, &vec![vec![[9, 8, 7]; 200]; n], &mut out);
+            assert!(out.iter().all(|p| allowed(n, p)), "{name}");
+            let starts = out.iter().filter(|p| p[1] == 0x38).count();
+            assert_eq!(starts, n, "{name}");
+            out.clear();
+            channel(pid, channels, &[[9, 8, 7]], &mut out);
+            assert!(!out.iter().any(|p| allowed(n, p)), "{name}");
+        }
     }
 
     #[test]
@@ -324,9 +341,9 @@ mod tests {
             3 * 3,
             "108 LEDs at most"
         );
-        assert!(out.iter().all(|p| allowed(p)));
+        assert!(out.iter().all(|p| allowed(1, p)));
         assert_eq!(fixed(0x1D04, 2), [CASE_LEDS, 0]);
-        assert!(hello(0x0C0B).is_some_and(|p| allowed(&p)) && hello(0x0C10).is_none());
+        assert!(hello(0x0C0B).is_some_and(|p| allowed(2, &p)) && hello(0x0C10).is_none());
     }
 
     #[test]
@@ -335,12 +352,12 @@ mod tests {
             replies: vec![vec![0; REPLY]].into(),
             ..Default::default()
         };
-        send(&mut dev, &report(&[0x33, 0xFF])).unwrap();
+        send(&mut dev, 2, &report(&[0x33, 0xFF])).unwrap();
         assert!(dev.replies.is_empty());
         let fan = report(&[0x23, 0x00, 0x07, 0xD0]);
-        assert!(send(&mut dev, &fan).is_err());
-        assert!(!allowed(&report(&[0x38, 0, 0x01])), "hardware control");
-        assert!(!allowed(&report(&[0x35, 0])), "an effect");
-        assert!(!allowed(&report(&[0x3A, 0, 0, 60])), "LED count");
+        assert!(send(&mut dev, 2, &fan).is_err());
+        assert!(!allowed(2, &report(&[0x38, 0, 0x01])), "hardware control");
+        assert!(!allowed(2, &report(&[0x35, 0])), "an effect");
+        assert!(!allowed(2, &report(&[0x3A, 0, 0, 60])), "LED count");
     }
 }

@@ -1443,7 +1443,7 @@ fn stream_corsair(
 ) -> io::Result<()> {
     let send = |dev: &mut _, p: &[u8; corsair::LEN]| {
         let _held = turn.lock(500)?;
-        corsair::send(dev, p)
+        corsair::send(dev, fixed.len(), p)
     };
     if let Some(p) = corsair::hello(pid) {
         send(dev, &p)?;
