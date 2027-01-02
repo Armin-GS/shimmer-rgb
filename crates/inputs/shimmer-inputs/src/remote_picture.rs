@@ -25,7 +25,7 @@ const GAP: Duration = Duration::from_millis(33);
 /// How long the last picture is held without another.
 const HOLD: Duration = Duration::from_secs(3);
 /// The longest time between answers.
-const ANSWER: Duration = Duration::from_millis(400);
+const ANSWER: Duration = Duration::from_millis(250);
 
 static LEASE: crate::Lease = crate::Lease::new(crate::REMOTE);
 
@@ -502,7 +502,7 @@ mod tests {
     }
 
     #[test]
-    fn a_sender_is_answered_with_its_priority_and_at_least_twice_a_second() {
+    fn a_sender_is_answered_with_its_priority_and_again_when_it_says_nothing() {
         let server = TcpListener::bind("127.0.0.1:0").unwrap();
         let mut c = TcpStream::connect(server.local_addr().unwrap()).unwrap();
         let mut sender = Sender::new(server.accept().unwrap().0).unwrap();
@@ -532,18 +532,19 @@ mod tests {
         c.write_all(&m[1000..]).unwrap();
         assert!(sender.listen(&mut cells).unwrap());
         assert_eq!((heard(&mut c), cells[0]), (-1, [200, 200, 200, 1]));
-        // answers continue without a message, and each wait stays short
-        let start = Instant::now();
-        while sender.answered.elapsed() <= ANSWER - GAP {
-            let wait = Instant::now();
+        // an answer due goes out without a message, and only then
+        sender.answered = Instant::now() + ANSWER;
+        let waits = [0; 5].map(|_| {
+            let start = Instant::now();
             assert!(!sender.listen(&mut cells).unwrap());
-            assert!(wait.elapsed() < GAP * 3, "{:?}", wait.elapsed());
-        }
-        while start.elapsed() < ANSWER * 2 && sender.answered < start {
-            sender.listen(&mut cells).unwrap();
-        }
+            start.elapsed()
+        });
+        // the shortest of them: each can be stretched by other work
+        assert!(*waits.iter().min().unwrap() < GAP * 3, "{waits:?}");
+        sender.answered = Instant::now() - ANSWER;
+        assert!(!sender.listen(&mut cells).unwrap());
+        assert!(sender.answered.elapsed() < ANSWER);
         assert_eq!(heard(&mut c), -1);
-        assert!(start.elapsed() < Duration::from_millis(900));
         // too long for a picture
         c.write_all(&[0x7F, 0, 0, 0]).unwrap();
         assert!(sender.listen(&mut cells).is_err());

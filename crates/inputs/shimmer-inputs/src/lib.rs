@@ -198,14 +198,16 @@ mod tests {
                 assert!(start.elapsed() < Duration::from_secs(5), "{:?}", counts());
                 std::thread::sleep(Duration::from_millis(20));
             }
-            start.elapsed()
         };
+        let mut last = Instant::now();
         for _ in 0..15 {
+            last = Instant::now();
             want();
             std::thread::sleep(Duration::from_millis(100));
         }
         assert_eq!(counts(), (1, 0), "still running while asked");
-        assert!(reach((1, 1)) > Duration::from_millis(500), "a second more");
+        reach((1, 1));
+        assert!(last.elapsed() > Duration::from_secs(1), "a second more");
         want();
         reach((2, 2)); // cleared after a failure too
     }
