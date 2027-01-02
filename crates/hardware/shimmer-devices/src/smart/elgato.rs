@@ -1,9 +1,8 @@
 //! Elgato key lights and light strips: JSON over HTTP on port 9123. A strip takes a colour; a key
 //! light takes the colour's brightness and, as a white temperature, its warmth.
 
-use super::{At, Lamp, Rgb, hsv, json, one};
+use super::{At, Lamp, Rgb, Web, hsv, one};
 use serde_json::{Value, json as j};
-use shimmer_platform::http::Http;
 use std::io;
 use std::time::Duration;
 
@@ -30,7 +29,7 @@ fn state(c: Rgb, strip: bool) -> Value {
 }
 
 pub struct Light {
-    http: Http,
+    web: Web,
     before: Value,
     strip: bool,
     sent: Value,
@@ -38,18 +37,18 @@ pub struct Light {
 
 impl Light {
     pub fn open(at: &At) -> io::Result<Self> {
-        let http = Http::new(&at.host, at.port.unwrap_or(PORT), false)?;
-        let before = json(&http.ask("GET", PATH, "")?.1)?;
+        let web = Web::new(at, PORT, false)?;
+        let before = web.get(PATH)?;
         Ok(Self {
             strip: before["lights"][0]["hue"].is_number(),
-            http,
+            web,
             before,
             sent: Value::Null,
         })
     }
 
     fn put(&self, state: &Value) -> io::Result<()> {
-        self.http.ask("PUT", PATH, &state.to_string()).map(drop)
+        self.web.put(PATH, state).map(drop)
     }
 }
 
@@ -68,7 +67,7 @@ impl Lamp for Light {
     }
 
     fn check(&mut self) -> io::Result<bool> {
-        let now = json(&self.http.ask("GET", PATH, "")?.1)?;
+        let now = self.web.get(PATH)?;
         self.sent = Value::Null;
         Ok(now["lights"][0]["on"] != 0)
     }

@@ -1,24 +1,22 @@
 //! Philips Hue lamps through their bridge, over HTTPS. The bridge takes about ten changes a second
 //! for all lamps together, so each call changes the one lamp furthest from its colour.
 
-use super::{At, Lamp, Rgb, json};
+use super::{At, Lamp, Rgb, Web, json};
 use serde_json::{Value, json as j};
-use shimmer_platform::http::Http;
 use std::io;
 use std::time::Duration;
 
 /// A lamp's fade to a new colour, in tenths of a second.
 const FADE: u8 = 2;
 
-fn http(at: &At) -> io::Result<Http> {
-    let secure = cfg!(not(feature = "sim"));
-    Http::new(&at.host, at.port.unwrap_or(443), secure)
+fn web(at: &At) -> io::Result<Web> {
+    Web::new(at, 443, cfg!(not(feature = "sim")))
 }
 
 /// A key, after the bridge's button is pressed; `PermissionDenied` until then.
 pub fn pair(at: &At) -> io::Result<String> {
     let ask = r#"{"devicetype":"shimmer_rgb#pc"}"#;
-    let v = json(&http(at)?.ask("POST", "/api", ask)?.1)?;
+    let v = json(&web(at)?.post("/api", ask)?.1)?;
     match v[0]["success"]["username"].as_str() {
         Some(key) => Ok(key.into()),
         None => Err(io::ErrorKind::PermissionDenied.into()),
@@ -27,7 +25,7 @@ pub fn pair(at: &At) -> io::Result<String> {
 
 /// The bridge's dimmable lamps (ID, name), by ID.
 pub fn lamps(at: &At, key: &str) -> io::Result<Vec<(u32, String)>> {
-    let v = lights(&http(at)?, key)?;
+    let v = lights(&web(at)?, key)?;
     let mut all: Vec<(u32, String)> = (v.as_object().into_iter().flatten())
         .filter(|(_, l)| l["state"]["bri"].is_number())
         .filter_map(|(id, l)| Some((id.parse().ok()?, l["name"].as_str()?.to_string())))
@@ -36,11 +34,11 @@ pub fn lamps(at: &At, key: &str) -> io::Result<Vec<(u32, String)>> {
     Ok(all)
 }
 
-fn lights(http: &Http, key: &str) -> io::Result<Value> {
+fn lights(web: &Web, key: &str) -> io::Result<Value> {
     if key.is_empty() {
         return Err(io::ErrorKind::PermissionDenied.into());
     }
-    let v = json(&http.ask("GET", &format!("/api/{key}/lights"), "")?.1)?;
+    let v = web.get(&format!("/api/{key}/lights"))?;
     match v[0]["error"]["type"].as_u64() {
         Some(1) => Err(io::ErrorKind::PermissionDenied.into()),
         _ => Ok(v),
@@ -76,7 +74,7 @@ fn state(c: Rgb) -> Value {
 }
 
 pub struct Bridge {
-    http: Http,
+    web: Web,
     key: String,
     ids: Vec<String>,
     /// Each lamp's last colour sent.
@@ -86,11 +84,11 @@ pub struct Bridge {
 
 impl Bridge {
     pub fn open(at: &At, key: &str) -> io::Result<Self> {
-        let http = http(at)?;
-        let before = lights(&http, key)?;
+        let web = web(at)?;
+        let before = lights(&web, key)?;
         let ids: Vec<String> = at.rest.split(',').map(str::to_string).collect();
         Ok(Self {
-            http,
+            web,
             key: key.into(),
             sent: vec![None; ids.len()],
             ids,
@@ -101,7 +99,7 @@ impl Bridge {
     fn put(&self, lamp: usize, state: &Value) -> io::Result<()> {
         let path = format!("/api/{}/lights/{}/state", self.key, self.ids[lamp]);
         // one unreachable lamp does not fail the others
-        self.http.ask("PUT", &path, &state.to_string()).map(drop)
+        self.web.put(&path, state).map(drop)
     }
 }
 
@@ -133,7 +131,7 @@ impl Lamp for Bridge {
     }
 
     fn check(&mut self) -> io::Result<bool> {
-        let now = lights(&self.http, &self.key)?;
+        let now = lights(&self.web, &self.key)?;
         for (id, sent) in self.ids.iter().zip(&mut self.sent) {
             // a lamp switched off elsewhere stays off until its colour changes
             if now[id]["state"]["on"] != false {

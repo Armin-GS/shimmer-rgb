@@ -15,6 +15,8 @@ mod wiz;
 pub use hue::pair as pair_hue;
 pub use nanoleaf::pair as pair_nanoleaf;
 
+use serde_json::Value;
+use shimmer_platform::http::Http;
 use std::io;
 use std::time::Duration;
 
@@ -180,7 +182,35 @@ fn asked<T>(
     Err(io::ErrorKind::TimedOut.into())
 }
 
-fn json(body: &[u8]) -> io::Result<serde_json::Value> {
+/// A light that takes JSON over HTTP.
+struct Web(Http);
+
+impl Web {
+    /// `port` is used when the address names none; `secure` is HTTPS with any certificate.
+    fn new(at: &At, port: u16, secure: bool) -> io::Result<Self> {
+        Http::new(&at.host, at.port.unwrap_or(port), secure).map(Self)
+    }
+
+    /// The JSON at `path`; `PermissionDenied` when the light refuses the key.
+    fn get(&self, path: &str) -> io::Result<Value> {
+        match self.0.ask("GET", path, "")? {
+            (401 | 403, _) => Err(io::ErrorKind::PermissionDenied.into()),
+            (_, body) => json(&body),
+        }
+    }
+
+    /// The status and body of the answer to a POST of `body` (empty: none).
+    fn post(&self, path: &str, body: &str) -> io::Result<(u32, Vec<u8>)> {
+        self.0.ask("POST", path, body)
+    }
+
+    /// The status and body of the answer to a PUT of `body`.
+    fn put(&self, path: &str, body: &Value) -> io::Result<(u32, Vec<u8>)> {
+        self.0.ask("PUT", path, &body.to_string())
+    }
+}
+
+fn json(body: &[u8]) -> io::Result<Value> {
     serde_json::from_slice(body).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))
 }
 

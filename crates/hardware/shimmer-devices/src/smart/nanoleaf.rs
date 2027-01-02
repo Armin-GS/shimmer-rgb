@@ -1,9 +1,8 @@
 //! Nanoleaf panels: HTTP on port 16021 for the layout and for switching to external control, then
 //! colours over UDP.
 
-use super::{At, Lamp, Rgb, json, udp};
+use super::{At, Lamp, Rgb, Web, json, udp};
 use serde_json::{Value, json as j};
-use shimmer_platform::http::Http;
 use std::io;
 use std::net::UdpSocket;
 use std::time::Duration;
@@ -17,8 +16,7 @@ const FADE: u8 = 1;
 
 /// A key, while the controller is in pairing mode (power button held); else `PermissionDenied`.
 pub fn pair(at: &At) -> io::Result<String> {
-    let http = Http::new(&at.host, at.port.unwrap_or(PORT), false)?;
-    let (status, body) = http.ask("POST", "/api/v1/new", "")?;
+    let (status, body) = Web::new(at, PORT, false)?.post("/api/v1/new", "")?;
     match json(&body).ok().filter(|_| status == 200) {
         Some(v) if v["auth_token"].is_string() => Ok(v["auth_token"].as_str().unwrap().into()),
         _ => Err(io::ErrorKind::PermissionDenied.into()),
@@ -64,7 +62,7 @@ fn packet(first: bool, panels: &[u16], colours: &[Rgb]) -> Vec<u8> {
 }
 
 pub struct Panels {
-    http: Http,
+    web: Web,
     root: String,
     host: String,
     ids: Vec<u16>,
@@ -80,15 +78,11 @@ impl Panels {
         if key.is_empty() {
             return Err(io::ErrorKind::PermissionDenied.into());
         }
-        let http = Http::new(&at.host, at.port.unwrap_or(PORT), false)?;
+        let web = Web::new(at, PORT, false)?;
         let root = format!("/api/v1/{key}");
-        let (status, body) = http.ask("GET", &root, "")?;
-        if status == 401 || status == 403 {
-            return Err(io::ErrorKind::PermissionDenied.into());
-        }
-        let before = json(&body)?;
+        let before = web.get(&root)?;
         let mut l = Self {
-            http,
+            web,
             root,
             host: at.host.clone(),
             ids: panels(&before).into_iter().map(|p| p.0).collect(),
@@ -102,9 +96,7 @@ impl Panels {
     }
 
     fn put(&self, path: &str, body: &Value) -> io::Result<Vec<u8>> {
-        let (status, answer) =
-            self.http
-                .ask("PUT", &format!("{}/{path}", self.root), &body.to_string())?;
+        let (status, answer) = self.web.put(&format!("{}/{path}", self.root), body)?;
         match status / 100 {
             2 => Ok(answer),
             _ => Err(io::Error::other(format!("answered {status}"))),
@@ -140,9 +132,8 @@ impl Lamp for Panels {
     }
 
     fn check(&mut self) -> io::Result<bool> {
-        let get = |what: &str| self.http.ask("GET", &format!("{}/{what}", self.root), "");
-        let now =
-            get("state/on").and_then(|on| Ok((json(&on.1)?, json(&get("effects/select")?.1)?)));
+        let get = |what: &str| self.web.get(&format!("{}/{what}", self.root));
+        let now = get("state/on").and_then(|on| Ok((on, get("effects/select")?)));
         let was_away = std::mem::replace(&mut self.away, now.is_err());
         let (on, effect) = now?;
         let on = on["value"] != false;

@@ -341,8 +341,7 @@ pub fn parts(address: &str, key: &str) -> io::Result<(String, Vec<Part>)> {
             parts,
         ));
     }
-    let http = Http::new(&to.host, to.port.unwrap_or(nanoleaf::PORT), false)?;
-    let info = json(&http.ask("GET", &format!("/api/v1/{key}"), "")?.1)?;
+    let info = super::Web::new(&to, nanoleaf::PORT, false)?.get(&format!("/api/v1/{key}"))?;
     let mut spots: Vec<[f32; 2]> = nanoleaf::panels(&info).into_iter().map(|p| p.1).collect();
     // centre them
     let edge = |i: usize, f: fn(f32, f32) -> f32| spots.iter().map(|s| s[i]).reduce(f);
